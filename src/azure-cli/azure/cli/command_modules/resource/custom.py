@@ -1145,7 +1145,7 @@ def _get_template_for_deployment(template_uri, template_spec, template_file, tem
         # For URI and template spec deployments, use None (template_link will be used)
         return None
 
-    if template_content is None:
+    if is_bicepparam_file and template_content is None:
         # A .bicepparam file whose 'using' names a template spec: template_link is used
         return None
 
