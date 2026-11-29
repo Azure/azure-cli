@@ -348,7 +348,9 @@ class BatchArgumentTree:
         objects.
         """
         for name, details in self._arg_tree.items():
-            if self._is_bool(name):
+            if full_name(details) in pformat.SILENT_PARAMETERS:  # listed by its own path: hidden whatever its type
+                self._silence(details)
+            elif self._is_bool(name):
                 if self._request_param['name'].endswith('patch_parameter'):
                     self._help(name, "Specify either 'true' or 'false' to update the property.")
                 else:
@@ -363,12 +365,17 @@ class BatchArgumentTree:
                 details['options']['type'] = validators.duration_format
                 self._help(name, "Expected format is an ISO-8601 duration.")
             elif self._is_silent(name):
-                import argparse
-                details['options']['nargs'] = '?'
-                details['options']['help'] = argparse.SUPPRESS
-                details['options']['required'] = False
-                details['options']['action'] = IgnoreAction
+                self._silence(details)
             yield (name, CLICommandArgument(dest=name, **details['options']))
+
+    @staticmethod
+    def _silence(details):
+        """Keep the argument in the namespace for validators to set, but not on the command line or in the help"""
+        import argparse
+        details['options']['nargs'] = '?'
+        details['options']['help'] = argparse.SUPPRESS
+        details['options']['required'] = False
+        details['options']['action'] = IgnoreAction
 
     def existing(self, name):
         """Whether the argument name is already used by a pending

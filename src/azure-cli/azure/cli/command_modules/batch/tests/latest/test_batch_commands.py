@@ -730,7 +730,10 @@ class TestBatchLoader(unittest.TestCase):  # pylint: disable=protected-access
         # pylint: disable=too-many-statements
         handler = azure.batch._client.BatchClient.create_pool
         args = list(self.command_pool._load_transformed_arguments(handler))
-        self.assertEqual(len(args), 46)
+        self.assertEqual(len(args), 47)
+        # enable_auto_scale is loaded for validate_pool_settings to set from --auto-scale-formula, but stays hidden
+        import argparse
+        self.assertEqual(dict(args)['enable_auto_scale'].type.settings['help'], argparse.SUPPRESS)
         self.assertFalse('yes' in [a for a, _ in args])
         self.assertFalse('resource_tags' in [a for a, _ in args])
         self.assertTrue('json_file' in [a for a, _ in args])
@@ -1015,6 +1018,22 @@ class TestBatchSentRequests(unittest.TestCase):
 
         self.assertEqual(exit_code, 0)
         self.assertEqual(requests[0][1].get('If-Unmodified-Since'), 'Thu, 01 Jan 2026 00:00:00 GMT')
+
+    def test_batch_pool_create_auto_scale_formula(self):
+        # --auto-scale-formula turns on autoscale in the pool it creates; without it, enableAutoScale isn't sent
+        command = ('batch pool create --id pool1 --vm-size Standard_D4ds_v5 --image canonical:ubuntu-24_04-lts:server '
+                   '--node-agent-sku-id "batch.node.ubuntu 24.04"')
+        exit_code, requests = self._invoke(command, '--auto-scale-formula', '$TargetDedicatedNodes=1')
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(requests[0][0], 'POST /pools')
+        self.assertIs(requests[0][2]['enableAutoScale'], True)
+        self.assertEqual(requests[0][2]['autoScaleFormula'], '$TargetDedicatedNodes=1')
+        exit_code, requests = self._invoke(command, '--target-dedicated-nodes', '1')
+
+        self.assertEqual(exit_code, 0)
+        self.assertNotIn('enableAutoScale', requests[0][2])
+        self.assertNotIn('autoScaleFormula', requests[0][2])
 
 
 class TestBatchPoolCreate(unittest.TestCase):
