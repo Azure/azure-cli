@@ -913,6 +913,84 @@ class TestBatchDurationOptions(unittest.TestCase):
         self.assertEqual(bodies, {})
 
 
+class TestBatchSentRequests(unittest.TestCase):
+    """Run commands with the HTTP call mocked, and check the requests they send."""
+
+    ENDPOINT = 'https://test1.westus.batch.azure.com'
+    ACCOUNT_ARGS = ['--account-name', 'test1', '--account-key', 'ZmFrZV9hY29jdW50X2tleQ==',
+                    '--account-endpoint', ENDPOINT]
+
+    def setUp(self):
+        # No Batch settings from AZURE_BATCH_* environment variables or the CLI config
+        environ = {name: value for name, value in os.environ.items() if not name.startswith('AZURE_BATCH_')}
+        environ_patch = mock.patch.dict(os.environ, environ, clear=True)
+        environ_patch.start()
+        self.addCleanup(environ_patch.stop)
+        self.cli = DummyCli(random_config_dir=True)
+        self.addCleanup(self.cli.env_patch.stop)
+        self.addCleanup(rmtree_with_retry, self.cli.config.config_dir)
+
+    @staticmethod
+    def _response(request, **_):
+        # The status code the SDK expects: 201 for a create, 202 for a resize or its stop, 204 for a pool reset
+        path = request.url.split('?')[0]
+        if request.method == 'POST' and path.endswith(('/pools', '/jobs', '/tasks')):
+            status = 201
+        elif path.endswith(('/resize', '/stopresize')):
+            status = 202
+        else:
+            status = 204 if path.endswith('/updateproperties') else 200
+        response = mock.Mock(status_code=status, headers={})
+        response.json.return_value = {'id': 'pool1'}
+        return mock.Mock(http_response=response)
+
+    def _invoke(self, command, *args):
+        """Run the command; return its exit code and the requests it sends: method and path, headers, JSON body."""
+        with mock.patch('azure.core.pipeline.Pipeline.run', side_effect=self._response) as run:
+            try:
+                exit_code = self.cli.invoke(shlex.split(command) + list(args) + self.ACCOUNT_ARGS,
+                                            out_file=io.StringIO())
+            except SystemExit as ex:  # argument validation errors exit with code 2
+                exit_code = ex.code
+        requests = []
+        for call in run.call_args_list:
+            request = call.args[0]
+            path = request.url.split('?')[0][len(self.ENDPOINT):]
+            requests.append((f'{request.method} {path}', request.headers,
+                             json.loads(request.content) if request.content else None))
+        return exit_code, requests
+
+    def test_batch_node_scheduling_disable(self):
+        # The option's value is the request's nodeDisableSchedulingOption, also when it comes from --json-file
+        command = 'batch node scheduling disable --pool-id pool1 --node-id node1'
+        for option in ('requeue', 'terminate', 'taskcompletion'):
+            with self.subTest(option=option):
+                exit_code, requests = self._invoke(command, '--node-disable-scheduling-option', option)
+
+                self.assertEqual(exit_code, 0)
+                self.assertEqual([(r[0], r[2]) for r in requests],
+                                 [('POST /pools/pool1/nodes/node1/disablescheduling',
+                                   {'nodeDisableSchedulingOption': option})])
+        with tempfile.TemporaryDirectory() as folder:
+            json_file = os.path.join(folder, 'disable.json')
+            with open(json_file, 'w') as f:
+                json.dump({'nodeDisableSchedulingOption': 'terminate'}, f)
+            exit_code, requests = self._invoke(command, '--json-file', json_file)
+
+            self.assertEqual(exit_code, 0)
+            self.assertEqual(requests[0][2], {'nodeDisableSchedulingOption': 'terminate'})
+            with open(json_file, 'w') as f:  # a misspelt property fails, rather than leave the service default
+                json.dump({'nodeDisableSchedulingoption': 'terminate'}, f)
+            exit_code, requests = self._invoke(command, '--json-file', json_file)
+
+            self.assertNotEqual(exit_code, 0)
+            self.assertEqual(requests, [])
+        exit_code, requests = self._invoke(command)  # without the option, the service uses its default
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(requests[0][2], {})
+
+
 class TestBatchPoolCreate(unittest.TestCase):
     """Run 'az batch pool create' with the SDK's create_pool mocked, so nothing is sent to the service."""
 
