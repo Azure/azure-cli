@@ -3,13 +3,16 @@
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 
+import configparser
 import io
+import json
+import os
 import tempfile
 import time
 import unittest
 from unittest import mock
 
-from azure.mgmt.batch.models import Application, BatchAccount, BatchAccountIdentity
+from azure.mgmt.batch.models import Application, BatchAccount, BatchAccountIdentity, BatchAccountKeys
 from azure.cli.core.mock import DummyCli
 from azure.cli.core.util import rmtree_with_retry
 from azure.cli.command_modules.batch import _client_factory
@@ -115,13 +118,26 @@ class BatchMgmtScenarioTests(ScenarioTest):
         ])
 
 
-class BatchMgmtApplicationScenarioTests(ScenarioTest):
+class BatchMgmtApplicationScenarioTests(BatchMgmtScenarioMixin, ScenarioTest):
 
     def __init__(self, method_name):
         super().__init__(method_name, recording_processors=[
             StorageSASReplacer()
         ])
         register_batch_body_matcher(self.vcr)
+
+    def _application_summaries(self, timeout_seconds=300):
+        """The data plane's application summaries, once they list the application's package version"""
+        start_time = time.time()
+        while True:
+            summaries = self.batch_cmd('batch application summary list').get_output_in_json()
+            if any(summary['id'] == self.kwargs['app'] and self.kwargs['app_p'] in (summary.get('versions') or [])
+                   for summary in summaries):
+                return summaries
+            if time.time() - start_time > timeout_seconds:
+                raise TimeoutError('Timed out waiting for the application summaries to list the package version')
+            if self.is_live or self.in_recording:
+                time.sleep(10)
 
     def _download_package(self):
         """Download the newest blob of the application's packages from the account's storage account. The service
@@ -367,6 +383,24 @@ class BatchMgmtApplicationScenarioTests(ScenarioTest):
             self.check('name', '{app}'),
             self.check('defaultVersion', '{app_p}')])
 
+        self.cmd('batch application package list -g {rg} -n {acc} --application-name {app}').assert_with_checks([
+            self.check('length(@)', 1),
+            self.check('[0].name', '{app_p}'),
+            self.check('[0].state', 'Active'),
+            self.check('[0].format', 'zip')])
+        # az reads every page, so --maxresults shows only in the request's query, which playback matches
+        self.cmd('batch application package list -g {rg} -n {acc} --application-name {app} --maxresults 1')
+
+        # The data plane lists the application with its version. The commands sign in with Microsoft Entra ID, so
+        # no account key goes into the recording (this class doesn't replace keys).
+        self.set_account_info(account_name, resource_group)
+        summaries = self._application_summaries()
+        self.assertEqual([(summary['id'], summary['versions']) for summary in summaries],
+                         [(self.kwargs['app'], [self.kwargs['app_p']])])
+        self.batch_cmd('batch application summary show --application-id {app}').assert_with_checks([
+            self.check('id', '{app}'),
+            self.check('versions', [self.kwargs['app_p']])])
+
         # test batch applcation delete
         self.cmd('batch application package delete -g {rg} -n {acc} --application-name {app} '
                  '--version {app_p} --yes')
@@ -554,3 +588,88 @@ class TestBatchApplicationRequestBodies(unittest.TestCase):
     def test_batch_application_set_default_version_and_display_name(self):
         self.assertEqual(self._sent(' --default-version 1.0 --display-name app1'),
                          {'properties': {'defaultVersion': '1.0', 'displayName': 'app1'}})
+
+
+class TestBatchAccountLogin(unittest.TestCase):
+    """Run `batch account login` with its management client mocked, and check the account settings it saves in the
+    CLI config for the data-plane commands, and what --show prints, for both ways of signing in."""
+
+    ENDPOINT = 'https://acc.eastus.batch.azure.com/'
+
+    def setUp(self):
+        # No Batch settings from AZURE_BATCH_* environment variables: they take precedence over the CLI config
+        environ = {name: value for name, value in os.environ.items() if not name.startswith('AZURE_BATCH_')}
+        environ_patch = mock.patch.dict(os.environ, environ, clear=True)
+        environ_patch.start()
+        self.addCleanup(environ_patch.stop)
+        self.cli = DummyCli(random_config_dir=True)
+        self.addCleanup(self.cli.env_patch.stop)
+        self.addCleanup(rmtree_with_retry, self.cli.config.config_dir)
+        self.client = mock.Mock()
+        self.client.get.return_value = BatchAccount({
+            'name': 'acc', 'location': 'eastus', 'properties': {'accountEndpoint': 'acc.eastus.batch.azure.com'}})
+        self.client.get_keys.return_value = BatchAccountKeys({
+            'accountName': 'acc', 'primary': 'fakePrimaryKey==', 'secondary': 'fakeSecondaryKey=='})
+        factory_patch = mock.patch.object(_client_factory, 'mgmt_batch_account_client_factory',
+                                          return_value=self.client)
+        factory_patch.start()
+        self.addCleanup(factory_patch.stop)
+
+    def _login(self, options):
+        """Run `batch account login` with the given options; return what it prints, as JSON (None if nothing)."""
+        output = io.StringIO()
+        self.assertEqual(self.cli.invoke(f'batch account login -g rg -n acc {options} -o json'.split(),
+                                         out_file=output), 0)
+        self.client.get.assert_called_with(resource_group_name='rg', account_name='acc')
+        return json.loads(output.getvalue()) if output.getvalue().strip() else None
+
+    def _saved(self):
+        """The Batch settings in the CLI config file, as the next az command reads them"""
+        config = configparser.ConfigParser()
+        config.read(self.cli.config.config_path)
+        return dict(config['batch']) if config.has_section('batch') else {}
+
+    def test_batch_account_login_shared_key(self):
+        shared_key_settings = {'account': 'acc', 'endpoint': self.ENDPOINT, 'auth_mode': 'shared_key',
+                               'access_key': 'fakePrimaryKey=='}
+        # From an empty config
+        self.assertEqual(self._login('--shared-key-auth --show'), {
+            'account': 'acc', 'endpoint': self.ENDPOINT, 'primaryKey': 'fakePrimaryKey==',
+            'secondaryKey': 'fakeSecondaryKey=='})
+        self.client.get_keys.assert_called_once_with(resource_group_name='rg', account_name='acc')
+        self.assertEqual(self._saved(), shared_key_settings)
+
+        # From a Microsoft Entra ID login, without --show
+        self._login('')
+        self.assertEqual(self._saved()['auth_mode'], 'aad')
+        self.assertIsNone(self._login('--shared-key-auth'))
+        self.assertEqual(self._saved(), shared_key_settings)
+
+    def test_batch_account_login_entra_id(self):
+        entra_id_settings = {'account': 'acc', 'endpoint': self.ENDPOINT, 'auth_mode': 'aad'}
+        token = (('Bearer', 'fakeAccessToken', {'expiresOn': '2026-12-01 00:00:00.000000'}), 'fakeSubscription',
+                 'fakeTenant')
+        resource = self.cli.cloud.endpoints.batch_resource_id
+
+        # From a shared-key login: the saved key is removed
+        self._login('--shared-key-auth')
+        self.assertEqual(self._saved()['access_key'], 'fakePrimaryKey==')
+        self.client.get_keys.reset_mock()
+        with mock.patch('azure.cli.command_modules.batch.custom.Profile') as profile:
+            profile.return_value.get_raw_token.return_value = token
+            shown = self._login('--show')
+        profile.return_value.get_raw_token.assert_called_once_with(resource=resource)
+        self.assertEqual(shown, {
+            'account': 'acc', 'endpoint': self.ENDPOINT, 'tokenType': 'Bearer', 'accessToken': 'fakeAccessToken',
+            'expiresOn': '2026-12-01 00:00:00.000000', 'subscription': 'fakeSubscription', 'tenant': 'fakeTenant',
+            'resource': resource})
+        self.assertEqual(self._saved(), entra_id_settings)
+
+        # Again from a shared-key login, without --show: nothing printed and no token asked for
+        self._login('--shared-key-auth')
+        self.client.get_keys.reset_mock()
+        with mock.patch('azure.cli.command_modules.batch.custom.Profile') as profile:
+            self.assertIsNone(self._login(''))
+        profile.assert_not_called()
+        self.client.get_keys.assert_not_called()
+        self.assertEqual(self._saved(), entra_id_settings)
