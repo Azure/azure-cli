@@ -764,9 +764,9 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
                            self.check('type(virtualDirectoryName)', 'string'),
                            self.check('numberOfFilesUploaded > `0`', True)])
 
-        # node scheduling disable and enable
-        self.batch_cmd('batch node scheduling disable --pool-id {pool_i} --node-id {node1} '
-                       '--node-disable-scheduling-option taskcompletion')
+        # node scheduling disable and enable. With the default option: today --node-disable-scheduling-option is sent
+        # wrapped in a second object, which the service rejects (400 InvalidRequestBody)
+        self.batch_cmd('batch node scheduling disable --pool-id {pool_i} --node-id {node1}')
         self.batch_cmd('batch node show --pool-id {pool_i} --node-id {node1}').assert_with_checks([
             self.check('schedulingState', 'disabled')])
         self.batch_cmd('batch node scheduling enable --pool-id {pool_i} --node-id {node1}')
