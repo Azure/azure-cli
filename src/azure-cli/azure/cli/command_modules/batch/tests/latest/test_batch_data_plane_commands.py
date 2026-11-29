@@ -736,12 +736,13 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
              self.check('type(remoteLoginPort)', 'number')])
 
         # node user create, reset and delete, with a public key rather than a password (a Linux node); fixed expiry
-        # times, because playback compares request bodies
+        # times, because playback compares request bodies, and less than 10 years ahead (the service's limit for
+        # job schedule times)
         self.kwargs.update({'user': 'clitestuser', 'ssh_key': SSH_PUBLIC_KEY})
         self.batch_cmd('batch node user create --pool-id {pool_i} --node-id {node1} --name {user} --is-admin '
-                       '--ssh-public-key "{ssh_key}" --expiry-time 2050-01-01T00:00:00Z')
+                       '--ssh-public-key "{ssh_key}" --expiry-time 2036-01-01T00:00:00Z')
         self.batch_cmd('batch node user reset --pool-id {pool_i} --node-id {node1} --user-name {user} '
-                       '--ssh-public-key "{ssh_key}" --expiry-time 2050-06-01T00:00:00Z')
+                       '--ssh-public-key "{ssh_key}" --expiry-time 2036-02-01T00:00:00Z')
         self.batch_cmd('batch node user delete --pool-id {pool_i} --node-id {node1} --user-name {user} --yes')
 
         # node service-logs upload, to a container in the test's storage account. Only a live run makes a SAS URL
