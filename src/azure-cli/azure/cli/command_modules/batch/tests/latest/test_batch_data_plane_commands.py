@@ -316,6 +316,81 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
         self.batch_cmd('batch job delete --job-id {j_id} --yes')
 
     @ResourceGroupPreparer()
+    @BatchAccountPreparer()
+    def test_batch_job_schedule_cmd(self, resource_group, batch_account_name):
+        self.set_account_info(batch_account_name, resource_group)
+        self.kwargs.update({
+            'p_id': 'cli-test-schedule-pool',
+            'js_id': 'cli-test-job-schedule',
+            # Far in the future, so the schedule creates no job. A fixed value: playback compares request bodies.
+            'not_until': '2050-01-01T00:00:00Z'
+        })
+
+        # A pool with no nodes, so no VMs, for the jobs the schedule would create
+        self.batch_cmd('batch pool create --id {p_id} --vm-size Standard_DS1_v2 '
+                       '--image canonical:ubuntu-24_04-lts:server --node-agent-sku-id "batch.node.ubuntu 24.04"')
+
+        self.batch_cmd('batch job-schedule create --id {js_id} --pool-id {p_id} --do-not-run-until {not_until} '
+                       '--recurrence-interval PT6H --metadata stage=create --job-metadata source=schedule')
+        self.batch_cmd('batch job-schedule show --job-schedule-id {js_id}').assert_with_checks([
+            self.check('id', '{js_id}'),
+            self.check('state', 'active'),
+            self.check("starts_with(schedule.doNotRunUntil, '2050-01-01T00:00:00')", True),
+            self.check('schedule.recurrenceInterval', 'PT6H'),
+            self.check('jobSpecification.poolInfo.poolId', '{p_id}'),
+            self.check('length(metadata)', 1),
+            self.check('metadata[0].name', 'stage'),
+            self.check('metadata[0].value', 'create'),
+            self.check('length(jobSpecification.metadata)', 1),
+            self.check('jobSpecification.metadata[0].name', 'source'),
+            self.check('jobSpecification.metadata[0].value', 'schedule')])
+
+        self.batch_cmd('batch job-schedule list').assert_with_checks([
+            self.check('length(@)', 1),
+            self.check('[0].id', '{js_id}'),
+            self.check('[0].state', 'active')])
+
+        # set changes only what it's given
+        self.batch_cmd('batch job-schedule set --job-schedule-id {js_id} --metadata stage=set')
+        self.batch_cmd('batch job-schedule show --job-schedule-id {js_id}').assert_with_checks([
+            self.check('length(metadata)', 1),
+            self.check('metadata[0].name', 'stage'),
+            self.check('metadata[0].value', 'set'),
+            self.check("starts_with(schedule.doNotRunUntil, '2050-01-01T00:00:00')", True),
+            self.check('schedule.recurrenceInterval', 'PT6H'),
+            self.check('jobSpecification.poolInfo.poolId', '{p_id}'),
+            self.check('jobSpecification.metadata[0].value', 'schedule')])
+
+        # reset replaces the whole schedule, so it needs the same doNotRunUntil, or the schedule would create a job
+        # right away
+        self.batch_cmd('batch job-schedule reset --job-schedule-id {js_id} --pool-id {p_id} '
+                       '--do-not-run-until {not_until}')
+        self.batch_cmd('batch job-schedule show --job-schedule-id {js_id}').assert_with_checks([
+            self.check('state', 'active'),
+            self.check("starts_with(schedule.doNotRunUntil, '2050-01-01T00:00:00')", True),
+            self.check('schedule.recurrenceInterval', None),
+            self.check('jobSpecification.poolInfo.poolId', '{p_id}'),
+            self.check('length(metadata || `[]`)', 0),
+            self.check('length(jobSpecification.metadata || `[]`)', 0)])
+
+        self.batch_cmd('batch job-schedule disable --job-schedule-id {js_id}')
+        self.wait_for_job_schedule_state(self.kwargs['js_id'], 'disabled')
+
+        self.batch_cmd('batch job-schedule enable --job-schedule-id {js_id}')
+        self.wait_for_job_schedule_state(self.kwargs['js_id'], 'active')
+
+        # stop passes through terminating
+        self.batch_cmd('batch job-schedule stop --job-schedule-id {js_id}')
+        self.wait_for_job_schedule_state(self.kwargs['js_id'], 'completed')
+
+        # The schedule never created a job
+        self.batch_cmd('batch job list --job-schedule-id {js_id}').assert_with_checks([self.is_empty()])
+
+        self.batch_cmd('batch job-schedule delete --job-schedule-id {js_id} --yes')
+        self.wait_for_job_schedule_state(self.kwargs['js_id'], None)
+        self.batch_cmd('batch pool delete --pool-id {p_id} --yes')
+
+    @ResourceGroupPreparer()
     @BatchAccountPreparer(location='eastus2')
     def test_batch_task_create_cmd(self, resource_group, batch_account_name):
         self.set_account_info(batch_account_name, resource_group)
@@ -726,3 +801,18 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
 
             if self.is_live or self.in_recording:
                 time.sleep(30)
+
+    def wait_for_job_schedule_state(self, job_schedule_id, state, timeout_seconds=300):
+        """Wait for the job schedule to reach the state, or with state None to be deleted. It reads the list, so the
+        requests differ from those of a command that waits by reading the job schedule itself."""
+        start_time = time.time()
+        while True:
+            job_schedules = self.batch_cmd("batch job-schedule list").get_output_in_json()
+            current = next((js["state"] for js in job_schedules if js["id"] == job_schedule_id), None)
+            if current == state:
+                return
+            elapsed_seconds = time.time() - start_time
+            if elapsed_seconds > timeout_seconds:
+                raise TimeoutError(f"Timed out waiting for job schedule {job_schedule_id} to reach the {state} state")
+            if self.is_live or self.in_recording:
+                time.sleep(5)
