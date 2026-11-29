@@ -322,8 +322,9 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
         self.kwargs.update({
             'p_id': 'cli-test-schedule-pool',
             'js_id': 'cli-test-job-schedule',
-            # Far in the future, so the schedule creates no job. A fixed value: playback compares request bodies.
-            'not_until': '2050-01-01T00:00:00Z'
+            # In the future, so the schedule creates no job; the service allows at most 3650 days from now. A fixed
+            # value: playback compares request bodies.
+            'not_until': '2036-01-01T00:00:00Z'
         })
 
         # A pool with no nodes, so no VMs, for the jobs the schedule would create
@@ -335,7 +336,7 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
         self.batch_cmd('batch job-schedule show --job-schedule-id {js_id}').assert_with_checks([
             self.check('id', '{js_id}'),
             self.check('state', 'active'),
-            self.check("starts_with(schedule.doNotRunUntil, '2050-01-01T00:00:00')", True),
+            self.check("starts_with(schedule.doNotRunUntil, '2036-01-01T00:00:00')", True),
             self.check('schedule.recurrenceInterval', 'PT6H'),
             self.check('jobSpecification.poolInfo.poolId', '{p_id}'),
             self.check('length(metadata)', 1),
@@ -356,7 +357,7 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
             self.check('length(metadata)', 1),
             self.check('metadata[0].name', 'stage'),
             self.check('metadata[0].value', 'set'),
-            self.check("starts_with(schedule.doNotRunUntil, '2050-01-01T00:00:00')", True),
+            self.check("starts_with(schedule.doNotRunUntil, '2036-01-01T00:00:00')", True),
             self.check('schedule.recurrenceInterval', 'PT6H'),
             self.check('jobSpecification.poolInfo.poolId', '{p_id}'),
             self.check('jobSpecification.metadata[0].value', 'schedule')])
@@ -367,7 +368,7 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
                        '--do-not-run-until {not_until}')
         self.batch_cmd('batch job-schedule show --job-schedule-id {js_id}').assert_with_checks([
             self.check('state', 'active'),
-            self.check("starts_with(schedule.doNotRunUntil, '2050-01-01T00:00:00')", True),
+            self.check("starts_with(schedule.doNotRunUntil, '2036-01-01T00:00:00')", True),
             self.check('schedule.recurrenceInterval', None),
             self.check('jobSpecification.poolInfo.poolId', '{p_id}'),
             self.check('length(metadata || `[]`)', 0),
