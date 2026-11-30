@@ -28,6 +28,10 @@ _federated_id_token_lock = threading.Lock()
 # hanging token acquisition on a long-running CI job.
 _OIDC_HTTP_TIMEOUT = (10, 30)
 
+# A refresh can happen in the middle of a long-running job, so transient failures are retried.
+_OIDC_RETRY_DELAYS = (1, 2)  # seconds to wait before the 2nd and 3rd attempts
+_OIDC_RETRY_STATUS_CODES = (429, 500, 502, 503, 504)
+
 _DEFAULT_AAD_TOKEN_EXCHANGE_AUDIENCE = 'api://AzureADTokenExchange'
 
 _GITHUB_DISPLAY_NAME = 'GitHub Actions'
@@ -76,16 +80,40 @@ def _require_https(name, url, hint):
         raise CLIError(f"{name} isn't an https:// URL, so Azure CLI won't send the request token to it. {hint}")
 
 
+def _send_with_retries(display_name, method, url, headers):
+    """Send the ID token request, retrying timeouts, connection errors, 429 and 5xx responses.
+
+    Returns the last response, or raises a CLIError if the provider can't be reached.
+    """
+    import time
+    import requests
+    delays = list(_OIDC_RETRY_DELAYS)
+    while True:
+        try:
+            # Redirects aren't followed, so the bearer token is only ever sent to the validated HTTPS URL.
+            response = method(url, headers=headers, timeout=_OIDC_HTTP_TIMEOUT, allow_redirects=False)
+        except requests.exceptions.Timeout:
+            if not delays:
+                raise CLIError(f'Timed out requesting an ID token from {display_name}. Please retry.')
+            problem = 'timed out'
+        except requests.exceptions.ConnectionError as ex:
+            if not delays:
+                raise CLIError(f'Failed to reach the {display_name} OIDC endpoint: {ex}')
+            problem = 'connection failed'
+        except requests.exceptions.RequestException as ex:
+            raise CLIError(f'Failed to reach the {display_name} OIDC endpoint: {ex}')
+        else:
+            if not delays or response.status_code not in _OIDC_RETRY_STATUS_CODES:
+                return response
+            problem = f'{response.status_code} {response.reason}'
+        delay = delays.pop(0)
+        logger.debug('ID token request to %s failed (%s). Retrying in %d seconds.', display_name, problem, delay)
+        time.sleep(delay)
+
+
 def _request_id_token(display_name, method, url, headers, token_field):
     """Send an ID token request to the provider and return the token from the JSON response field."""
-    import requests
-    try:
-        # Redirects aren't followed, so the bearer token is only ever sent to the validated HTTPS URL.
-        response = method(url, headers=headers, timeout=_OIDC_HTTP_TIMEOUT, allow_redirects=False)
-    except requests.exceptions.Timeout:
-        raise CLIError(f'Timed out requesting an ID token from {display_name}. Please retry.')
-    except requests.exceptions.RequestException as ex:
-        raise CLIError(f'Failed to reach the {display_name} OIDC endpoint: {ex}')
+    response = _send_with_retries(display_name, method, url, headers)
     # Anything other than 2xx fails, including a 3xx redirect.
     if not 200 <= response.status_code < 300:
         raise CLIError(f'Failed to retrieve an ID token from {display_name}: '

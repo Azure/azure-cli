@@ -61,12 +61,41 @@ class TestFederatedCredential(unittest.TestCase):
             get_federated_id_token('github')
 
     @mock.patch.dict(os.environ, GITHUB_ENV, clear=True)
+    @mock.patch('time.sleep')
     @mock.patch('requests.get')
-    def test_get_federated_id_token_github_timeout(self, get_mock):
+    def test_get_federated_id_token_github_timeout(self, get_mock, sleep_mock):
         import requests
         get_mock.side_effect = requests.exceptions.Timeout()
         with self.assertRaisesRegex(CLIError, 'Timed out requesting an ID token from GitHub Actions'):
             get_federated_id_token('github')
+        # 3 attempts, waiting 1s and then 2s between them.
+        assert get_mock.call_count == 3
+        assert [c.args[0] for c in sleep_mock.call_args_list] == [1, 2]
+
+    @mock.patch.dict(os.environ, GITHUB_ENV, clear=True)
+    @mock.patch('time.sleep')
+    @mock.patch('requests.get')
+    def test_get_federated_id_token_github_retries_transient_failures(self, get_mock, sleep_mock):
+        import requests
+        get_mock.side_effect = [
+            requests.exceptions.ConnectionError('connection reset'),
+            mock.MagicMock(status_code=503, reason='Service Unavailable'),
+            mock.MagicMock(status_code=200, json=lambda: {'value': 'fresh_id_token'}),
+        ]
+
+        assert get_federated_id_token('github') == 'fresh_id_token'
+        assert get_mock.call_count == 3
+        assert [c.args[0] for c in sleep_mock.call_args_list] == [1, 2]
+
+    @mock.patch.dict(os.environ, GITHUB_ENV, clear=True)
+    @mock.patch('time.sleep')
+    @mock.patch('requests.get')
+    def test_get_federated_id_token_github_gives_up_on_persistent_5xx(self, get_mock, sleep_mock):
+        get_mock.return_value = mock.MagicMock(status_code=503, reason='Service Unavailable')
+        with self.assertRaisesRegex(CLIError, 'Failed to retrieve an ID token from GitHub Actions: '
+                                              '503 Service Unavailable'):
+            get_federated_id_token('github')
+        assert get_mock.call_count == 3
 
     @mock.patch.dict(os.environ, GITHUB_ENV, clear=True)
     @mock.patch('requests.get')
@@ -74,6 +103,8 @@ class TestFederatedCredential(unittest.TestCase):
         get_mock.return_value = mock.MagicMock(status_code=403, reason='Forbidden')
         with self.assertRaisesRegex(CLIError, 'Failed to retrieve an ID token from GitHub Actions: 403 Forbidden'):
             get_federated_id_token('github')
+        # Client errors won't succeed on retry, so they fail straight away.
+        get_mock.assert_called_once()
 
     @mock.patch.dict(os.environ, {**GITHUB_ENV, 'ACTIONS_ID_TOKEN_REQUEST_URL': 'http://github.example/token'},
                      clear=True)
@@ -117,6 +148,19 @@ class TestFederatedCredential(unittest.TestCase):
         assert headers['Authorization'] == 'bearer system_access_token'
         assert headers['X-TFS-FedAuthRedirect'] == 'Suppress'
         assert post_mock.call_args.kwargs['allow_redirects'] is False
+
+    @mock.patch.dict(os.environ, AZURE_PIPELINES_ENV, clear=True)
+    @mock.patch('time.sleep')
+    @mock.patch('requests.post')
+    def test_get_federated_id_token_azure_pipelines_retries_429(self, post_mock, sleep_mock):
+        post_mock.side_effect = [
+            mock.MagicMock(status_code=429, reason='Too Many Requests'),
+            mock.MagicMock(status_code=200, json=lambda: {'oidcToken': 'ado_id_token'}),
+        ]
+
+        assert get_federated_id_token('azure-pipelines') == 'ado_id_token'
+        assert post_mock.call_count == 2
+        sleep_mock.assert_called_once_with(1)
 
     @mock.patch.dict(os.environ, {**AZURE_PIPELINES_ENV,
                                   'SYSTEM_OIDCREQUESTURI': 'https://vstoken.dev.azure.com/org/?api-version=7.1'},
