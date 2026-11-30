@@ -3199,7 +3199,7 @@ _KUBECTL_REPOSITORY = 'aks/packages/cli/kubernetes/kubectl'
 
 def _k8s_install_cli_from_registry(cli_name, repository, client_version, install_location, arch,
                                    override_flag):
-    from azure.cli.command_modules.acs._cli_registry import install_binary_from_registry
+    from azure.cli.command_modules.acs._oci_binary_installer import install_binary_from_registry
 
     system = platform.system()
     if system == 'Windows':

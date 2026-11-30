@@ -14,7 +14,7 @@ import zipfile
 from unittest import mock
 
 import requests
-from azure.cli.command_modules.acs._cli_registry import (
+from azure.cli.command_modules.acs._oci_binary_installer import (
     MEDIA_TYPE_OCI_INDEX,
     OciRegistryClient,
     extract_single_file,
@@ -260,7 +260,7 @@ class TestKubeloginOci(unittest.TestCase):
             f.write(b"old")
         for registry, name in ((FakeRegistry(blob_override=b"tampered-archive!"), "kubelogin"),
                                (FakeRegistry(), "unexpected")):
-            with mock.patch("azure.cli.command_modules.acs._cli_registry.requests.Session") as session_cls:
+            with mock.patch("azure.cli.command_modules.acs._oci_binary_installer.requests.Session") as session_cls:
                 session_cls.return_value.get.side_effect = registry.get
                 with self.assertRaises(ClientRequestError):
                     install_binary_from_registry(REGISTRY, REPO, name, "v0.2.22", "linux", "amd64",
@@ -272,7 +272,7 @@ class TestKubeloginOci(unittest.TestCase):
     def test_install_latest(self):
         install_location = os.path.join(self.temp_dir, "kubelogin")
         registry = FakeRegistry()
-        with mock.patch("azure.cli.command_modules.acs._cli_registry.requests.Session") as session_cls:
+        with mock.patch("azure.cli.command_modules.acs._oci_binary_installer.requests.Session") as session_cls:
             session_cls.return_value.get.side_effect = registry.get
             version = install_binary_from_registry(REGISTRY, REPO, "kubelogin", "latest", "darwin", "arm64",
                                                    install_location)
@@ -282,7 +282,7 @@ class TestKubeloginOci(unittest.TestCase):
         self.assertEqual(os.listdir(self.temp_dir), ["kubelogin"])
 
     def _install(self, registry, *args):
-        with mock.patch("azure.cli.command_modules.acs._cli_registry.requests.Session") as session_cls:
+        with mock.patch("azure.cli.command_modules.acs._oci_binary_installer.requests.Session") as session_cls:
             session_cls.return_value.get.side_effect = registry.get
             return install_binary_from_registry(REGISTRY, REPO, *args)
 
@@ -326,7 +326,7 @@ class TestInstallKubeloginSource(unittest.TestCase):
         return cmd
 
     @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux")
-    @mock.patch("azure.cli.command_modules.acs._cli_registry.install_binary_from_registry")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
     @mock.patch("azure.cli.command_modules.acs.custom._urlretrieve")
     def test_china_cloud_installs_from_mcr_azure_cn(self, mock_urlretrieve, mock_install, _):
         from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
@@ -344,7 +344,7 @@ class TestInstallKubeloginSource(unittest.TestCase):
 
     @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Windows")
     @mock.patch("azure.cli.command_modules.acs.custom.handle_windows_post_install")
-    @mock.patch("azure.cli.command_modules.acs._cli_registry.install_binary_from_registry")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
     def test_china_cloud_windows_uses_windows_amd64(self, mock_install, _, __):
         from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
         mock_install.side_effect = lambda *args: open(args[6], "w").close()
@@ -355,7 +355,7 @@ class TestInstallKubeloginSource(unittest.TestCase):
                                              "latest", "windows", "amd64", location)
 
     @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux")
-    @mock.patch("azure.cli.command_modules.acs._cli_registry.install_binary_from_registry")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
     def test_china_cloud_registry_failure_is_not_silently_replaced(self, mock_install, _):
         from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
         mock_install.side_effect = ClientRequestError("Digest mismatch")
@@ -364,7 +364,7 @@ class TestInstallKubeloginSource(unittest.TestCase):
                                   install_location=self.install_location, arch="amd64")
         self.assertFalse(os.path.exists(self.install_location))
 
-    @mock.patch("azure.cli.command_modules.acs._cli_registry.install_binary_from_registry")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
     @mock.patch("azure.cli.command_modules.acs.custom._urlretrieve")
     def test_china_cloud_explicit_source_url_uses_zip(self, mock_urlretrieve, mock_install):
         from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
@@ -377,7 +377,7 @@ class TestInstallKubeloginSource(unittest.TestCase):
         self.assertEqual(mock_urlretrieve.call_args[0][0], "https://example.com/kubelogin/v0.2.22/kubelogin.zip")
         self.assertTrue(os.path.exists(location))
 
-    @mock.patch("azure.cli.command_modules.acs._cli_registry.install_binary_from_registry")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
     @mock.patch("azure.cli.command_modules.acs.custom._urlretrieve")
     def test_public_cloud_still_uses_github(self, mock_urlretrieve, mock_install):
         from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
@@ -405,7 +405,7 @@ class TestInstallKubectlSource(unittest.TestCase):
         return cmd
 
     @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux")
-    @mock.patch("azure.cli.command_modules.acs._cli_registry.install_binary_from_registry")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
     @mock.patch("azure.cli.command_modules.acs.custom._urlretrieve")
     @mock.patch("azure.cli.command_modules.acs.custom._urlopen_read")
     def test_china_cloud_installs_from_mcr_azure_cn(self, mock_urlopen_read, mock_urlretrieve, mock_install, _):
@@ -425,7 +425,7 @@ class TestInstallKubectlSource(unittest.TestCase):
 
     @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Windows")
     @mock.patch("azure.cli.command_modules.acs.custom.handle_windows_post_install")
-    @mock.patch("azure.cli.command_modules.acs._cli_registry.install_binary_from_registry")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
     def test_china_cloud_windows_uses_windows_amd64(self, mock_install, _, __):
         from azure.cli.command_modules.acs.custom import k8s_install_kubectl
         mock_install.side_effect = lambda *args: open(args[6], "w").close()
@@ -436,7 +436,7 @@ class TestInstallKubectlSource(unittest.TestCase):
                                              "v1.37.2", "windows", "amd64", location)
 
     @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux")
-    @mock.patch("azure.cli.command_modules.acs._cli_registry.install_binary_from_registry")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
     def test_china_cloud_registry_failure(self, mock_install, _):
         from azure.cli.command_modules.acs.custom import k8s_install_kubectl
         mock_install.side_effect = ClientRequestError("not available for platform linux/amd64")
@@ -446,7 +446,7 @@ class TestInstallKubectlSource(unittest.TestCase):
                                 arch="amd64")
         self.assertFalse(os.path.exists(location))
 
-    @mock.patch("azure.cli.command_modules.acs._cli_registry.install_binary_from_registry")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
     @mock.patch("azure.cli.command_modules.acs.custom._urlretrieve")
     def test_explicit_source_url_and_public_cloud_download_directly(self, mock_urlretrieve, mock_install):
         from azure.cli.command_modules.acs.custom import k8s_install_kubectl
