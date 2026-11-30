@@ -69,16 +69,25 @@ def _require_env(provider, names, hint):
     return values
 
 
+def _require_https(name, url, hint):
+    """Raise a CLIError unless url uses HTTPS. The request carries the CI system's bearer token."""
+    from urllib.parse import urlsplit
+    if urlsplit(url).scheme != 'https':
+        raise CLIError(f"{name} isn't an https:// URL, so Azure CLI won't send the request token to it. {hint}")
+
+
 def _request_id_token(display_name, method, url, headers, token_field):
     """Send an ID token request to the provider and return the token from the JSON response field."""
     import requests
     try:
-        response = method(url, headers=headers, timeout=_OIDC_HTTP_TIMEOUT)
+        # Redirects aren't followed, so the bearer token is only ever sent to the validated HTTPS URL.
+        response = method(url, headers=headers, timeout=_OIDC_HTTP_TIMEOUT, allow_redirects=False)
     except requests.exceptions.Timeout:
         raise CLIError(f'Timed out requesting an ID token from {display_name}. Please retry.')
     except requests.exceptions.RequestException as ex:
         raise CLIError(f'Failed to reach the {display_name} OIDC endpoint: {ex}')
-    if not response.ok:
+    # Anything other than 2xx fails, including a 3xx redirect.
+    if not 200 <= response.status_code < 300:
         raise CLIError(f'Failed to retrieve an ID token from {display_name}: '
                        f'{response.status_code} {response.reason}')
     try:
@@ -106,6 +115,8 @@ def _get_id_token_github(audience):
         PROVIDER_GITHUB,
         (_GITHUB_REQUEST_URL_ENV, _GITHUB_REQUEST_TOKEN_ENV),
         "Grant the workflow or job the 'id-token: write' permission.")
+    _require_https(_GITHUB_REQUEST_URL_ENV, request_url,
+                   "GitHub Actions sets this variable; check that the workflow doesn't override it.")
 
     # The request URL normally already has a query string (api-version), so append with the right separator.
     separator = '&' if '?' in request_url else '?'
@@ -139,6 +150,8 @@ def _get_id_token_azure_pipelines():
         (_ADO_REQUEST_URL_ENV, _ADO_REQUEST_TOKEN_ENV, _ADO_SERVICE_CONNECTION_ENV),
         "Map System.AccessToken into the step's env as SYSTEM_ACCESSTOKEN, and run az in an AzureCLI@2 task, "
         "which sets AZURESUBSCRIPTION_SERVICE_CONNECTION_ID.")
+    _require_https(_ADO_REQUEST_URL_ENV, request_url,
+                   "Azure Pipelines sets this variable; check that the pipeline doesn't override it.")
 
     parts = urlsplit(request_url)
     query = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True)

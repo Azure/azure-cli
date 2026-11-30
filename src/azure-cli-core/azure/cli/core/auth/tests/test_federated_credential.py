@@ -29,7 +29,7 @@ class TestFederatedCredential(unittest.TestCase):
                      clear=True)
     @mock.patch('requests.get')
     def test_get_federated_id_token_github(self, get_mock):
-        get_mock.return_value = mock.MagicMock(ok=True, json=lambda: {'value': 'fresh_id_token'})
+        get_mock.return_value = mock.MagicMock(status_code=200, json=lambda: {'value': 'fresh_id_token'})
 
         token = get_federated_id_token('github')
 
@@ -40,12 +40,14 @@ class TestFederatedCredential(unittest.TestCase):
         assert get_mock.call_args.kwargs['headers']['Authorization'] == 'bearer request_token'
         # A timeout is always passed so a network stall fails fast instead of hanging the CI job.
         assert get_mock.call_args.kwargs['timeout'] is not None
+        # Redirects aren't followed, so the bearer token can't be forwarded to another URL.
+        assert get_mock.call_args.kwargs['allow_redirects'] is False
 
     @mock.patch.dict(os.environ, GITHUB_ENV, clear=True)
     @mock.patch('requests.get')
     def test_get_federated_id_token_github_custom_audience(self, get_mock):
         # When the request URL has no query string, the audience is appended with '?'.
-        get_mock.return_value = mock.MagicMock(ok=True, json=lambda: {'value': 'fresh_id_token'})
+        get_mock.return_value = mock.MagicMock(status_code=200, json=lambda: {'value': 'fresh_id_token'})
 
         get_federated_id_token('github', 'api://AzureADTokenExchangeUSGov')
 
@@ -69,21 +71,40 @@ class TestFederatedCredential(unittest.TestCase):
     @mock.patch.dict(os.environ, GITHUB_ENV, clear=True)
     @mock.patch('requests.get')
     def test_get_federated_id_token_github_http_error(self, get_mock):
-        get_mock.return_value = mock.MagicMock(ok=False, status_code=403, reason='Forbidden')
+        get_mock.return_value = mock.MagicMock(status_code=403, reason='Forbidden')
         with self.assertRaisesRegex(CLIError, 'Failed to retrieve an ID token from GitHub Actions: 403 Forbidden'):
             get_federated_id_token('github')
+
+    @mock.patch.dict(os.environ, {**GITHUB_ENV, 'ACTIONS_ID_TOKEN_REQUEST_URL': 'http://github.example/token'},
+                     clear=True)
+    @mock.patch('requests.get')
+    def test_get_federated_id_token_github_rejects_http_url(self, get_mock):
+        # The request carries the CI bearer token, so it's never sent over plain HTTP.
+        with self.assertRaisesRegex(CLIError, "ACTIONS_ID_TOKEN_REQUEST_URL isn't an https:// URL, so Azure CLI "
+                                              "won't send the request token to it. GitHub Actions sets this"):
+            get_federated_id_token('github')
+        get_mock.assert_not_called()
+
+    @mock.patch.dict(os.environ, GITHUB_ENV, clear=True)
+    @mock.patch('requests.get')
+    def test_get_federated_id_token_github_redirect_fails(self, get_mock):
+        get_mock.return_value = mock.MagicMock(status_code=302, reason='Found',
+                                               headers={'Location': 'http://elsewhere.example/'})
+        with self.assertRaisesRegex(CLIError, 'Failed to retrieve an ID token from GitHub Actions: 302 Found'):
+            get_federated_id_token('github')
+        get_mock.assert_called_once()
 
     @mock.patch.dict(os.environ, GITHUB_ENV, clear=True)
     @mock.patch('requests.get')
     def test_get_federated_id_token_github_invalid_json(self, get_mock):
-        get_mock.return_value = mock.MagicMock(ok=True, json=mock.MagicMock(side_effect=ValueError('not json')))
+        get_mock.return_value = mock.MagicMock(status_code=200, json=mock.MagicMock(side_effect=ValueError('not json')))
         with self.assertRaisesRegex(CLIError, 'did not return an ID token'):
             get_federated_id_token('github')
 
     @mock.patch.dict(os.environ, AZURE_PIPELINES_ENV, clear=True)
     @mock.patch('requests.post')
     def test_get_federated_id_token_azure_pipelines(self, post_mock):
-        post_mock.return_value = mock.MagicMock(ok=True, json=lambda: {'oidcToken': 'ado_id_token'})
+        post_mock.return_value = mock.MagicMock(status_code=200, json=lambda: {'oidcToken': 'ado_id_token'})
 
         token = get_federated_id_token('azure-pipelines')
 
@@ -95,19 +116,29 @@ class TestFederatedCredential(unittest.TestCase):
         headers = post_mock.call_args.kwargs['headers']
         assert headers['Authorization'] == 'bearer system_access_token'
         assert headers['X-TFS-FedAuthRedirect'] == 'Suppress'
+        assert post_mock.call_args.kwargs['allow_redirects'] is False
 
     @mock.patch.dict(os.environ, {**AZURE_PIPELINES_ENV,
                                   'SYSTEM_OIDCREQUESTURI': 'https://vstoken.dev.azure.com/org/?api-version=7.1'},
                      clear=True)
     @mock.patch('requests.post')
     def test_get_federated_id_token_azure_pipelines_existing_query(self, post_mock):
-        post_mock.return_value = mock.MagicMock(ok=True, json=lambda: {'oidcToken': 'ado_id_token'})
+        post_mock.return_value = mock.MagicMock(status_code=200, json=lambda: {'oidcToken': 'ado_id_token'})
 
         get_federated_id_token('azure-pipelines')
 
         # The existing api-version is kept rather than added twice.
         called_url = post_mock.call_args.args[0]
         assert called_url == 'https://vstoken.dev.azure.com/org?api-version=7.1&serviceConnectionId=sc-guid'
+
+    @mock.patch.dict(os.environ, {**AZURE_PIPELINES_ENV, 'SYSTEM_OIDCREQUESTURI': 'http://vstoken.dev.azure.com/org/'},
+                     clear=True)
+    @mock.patch('requests.post')
+    def test_get_federated_id_token_azure_pipelines_rejects_http_url(self, post_mock):
+        with self.assertRaisesRegex(CLIError, "SYSTEM_OIDCREQUESTURI isn't an https:// URL, so Azure CLI "
+                                              "won't send the request token to it. Azure Pipelines sets this"):
+            get_federated_id_token('azure-pipelines')
+        post_mock.assert_not_called()
 
     @mock.patch.dict(os.environ, {}, clear=True)
     def test_get_federated_id_token_azure_pipelines_missing_env(self):
