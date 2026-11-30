@@ -387,7 +387,8 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
             self.batch_cmd('batch job create --json-file "{j_file}"')
             self.batch_cmd('batch task create --job-id {j_id} --json-file "{ts_file}"')
 
-            self.wait_for_task_complete("xplatJobForTaskTests", 3)
+            # The 3 Windows nodes take several minutes to start and run their start task before the tasks run
+            self.wait_for_task_complete("xplatJobForTaskTests", 3, timeout_seconds=900)
 
             temp_dir = self.create_temp_dir()
 
@@ -821,7 +822,7 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
                 return
             elapsed_seconds = time.time() - start_time
             if elapsed_seconds > timeout_seconds:
-                raise TimeoutError("Timed out waiting for pool to reach steady state")
+                raise TimeoutError(f"Timed out waiting for {tasks} tasks of job {job_id} to complete")
 
             if self.is_live or self.in_recording:
                 time.sleep(30)
