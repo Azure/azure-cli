@@ -407,8 +407,9 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
 
             self.assertGreater(os.path.getsize(task_stdout), os.path.getsize(task_stdout_range), f'File {task_stdout_range} should be smaller due to range limits.')
 
-            # verify node file download
+            # verify node file download, on a node that has run its start task (so its startup files exist)
             nodes = self.batch_cmd('batch node list --pool-id {p_id}').get_output_in_json()
+            nodes = [node for node in nodes if (node.get('startTaskInfo') or {}).get('result') == 'success']
             self.assertTrue(len(nodes) > 0)
             self.kwargs.update({'node1': nodes[0]['id']})
 
