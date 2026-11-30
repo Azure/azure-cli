@@ -6,6 +6,7 @@
 import json
 import urllib.parse
 import os
+import shutil
 import subprocess
 import sys
 import re
@@ -14,13 +15,15 @@ from pathlib import Path
 
 from knack.log import get_logger
 from azure.cli.core.decorators import retry
+from azure.cli.core.util import sdk_no_wait
 
 import azure.core.rest
 
 from azure.mgmt.cognitiveservices.models import Account as CognitiveServicesAccount, Sku, \
     VirtualNetworkRule, IpRule, NetworkRuleSet, NetworkRuleAction, \
     AccountProperties as CognitiveServicesAccountProperties, ApiProperties as CognitiveServicesAccountApiProperties, \
-    Identity, ResourceIdentityType as IdentityType, \
+    Identity, ResourceIdentityType as IdentityType, UserAssignedIdentity, \
+    ManagedClusterAgentHostingConfiguration, \
     Deployment, DeploymentModel, DeploymentScaleSettings, DeploymentProperties, \
     CommitmentPlan, CommitmentPlanProperties, CommitmentPeriod, \
     ConnectionPropertiesV2BasicResource, ConnectionUpdateContent, \
@@ -30,7 +33,8 @@ from azure.mgmt.cognitiveservices.models import Account as CognitiveServicesAcco
     ManagedNetworkSettingsEx, \
     OutboundRuleBasicResource, FqdnOutboundRule, \
     PrivateEndpointOutboundRule, PrivateEndpointOutboundRuleDestination, \
-    ServiceTagOutboundRule, ServiceTagOutboundRuleDestination
+    ServiceTagOutboundRule, ServiceTagOutboundRuleDestination, \
+    Compute, ClusterComputeProperties, Pool
 from azure.cli.command_modules.cognitiveservices._client_factory import cf_accounts, cf_resource_skus
 from azure.cli.core.azclierror import (
     BadRequestError,
@@ -147,7 +151,30 @@ def _kind_uses_project_management(kind):
     return kind in ["AIServices"]
 
 
-def create(
+def _build_agent_hosting_models(
+    agent_hosting_cluster,
+    agent_hosting_storage,
+    agent_hosting_management_identity,
+    agent_hosting_workload_identity,
+):
+    if agent_hosting_cluster is None:
+        return None, None
+
+    hosting_configuration = ManagedClusterAgentHostingConfiguration(
+        name="default",
+        hosting_management_identity_resource_id=agent_hosting_management_identity,
+        workload_identity_resource_id=agent_hosting_workload_identity,
+        cluster_resource_id=agent_hosting_cluster,
+        storage_account_resource_id=agent_hosting_storage,
+    )
+    user_assigned_identities = {
+        agent_hosting_management_identity: UserAssignedIdentity()
+    }
+    return [hosting_configuration], user_assigned_identities
+
+
+def create(  # pylint: disable=too-many-locals
+    cmd,
     client,
     resource_group_name,
     account_name,
@@ -162,6 +189,10 @@ def create(
     encryption=None,
     allow_project_management=None,
     yes=None,
+    agent_hosting_cluster=None,
+    agent_hosting_storage=None,
+    agent_hosting_management_identity=None,
+    agent_hosting_workload_identity=None,
 ):  # pylint: disable=unused-argument
     """
     Create an Azure Cognitive Services account.
@@ -187,11 +218,47 @@ def create(
     if encryption is not None:
         properties.encryption = json.loads(encryption)
 
+    from ._agent_hosting import prepare_agent_hosting
+    from ._agent_hosting_preflight import validate_resource_ids
+    validate_resource_ids(
+        cluster=agent_hosting_cluster, storage=agent_hosting_storage,
+        management_identity=agent_hosting_management_identity,
+        workload_identity=agent_hosting_workload_identity)
+    if agent_hosting_cluster is not None:
+        resolved = prepare_agent_hosting(
+            cmd, resource_group_name, account_name, location, tags,
+            kind=kind, custom_domain=custom_domain,
+            cluster=agent_hosting_cluster, storage=agent_hosting_storage,
+            management_identity=agent_hosting_management_identity,
+            workload_identity=agent_hosting_workload_identity)
+        agent_hosting_storage = resolved['storage']
+        agent_hosting_management_identity = resolved['management_identity']
+        agent_hosting_workload_identity = resolved['workload_identity']
+
+    hosting_configurations, user_assigned_identities = _build_agent_hosting_models(
+        agent_hosting_cluster,
+        agent_hosting_storage,
+        agent_hosting_management_identity,
+        agent_hosting_workload_identity,
+    )
+    if hosting_configurations is not None:
+        properties.agent_hosting_configurations = hosting_configurations
+
     properties.allow_project_management = allow_project_management
     params = CognitiveServicesAccount(sku=sku, kind=kind, location=location,
                                       properties=properties, tags=tags)
-    if assign_identity or allow_project_management:
-        params.identity = Identity(type=IdentityType.SYSTEM_ASSIGNED)
+    has_system_identity = bool(assign_identity or allow_project_management)
+    if has_system_identity or user_assigned_identities:
+        if has_system_identity and user_assigned_identities:
+            identity_type = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED
+        elif user_assigned_identities:
+            identity_type = IdentityType.USER_ASSIGNED
+        else:
+            identity_type = IdentityType.SYSTEM_ASSIGNED
+        params.identity = Identity(
+            type=identity_type,
+            user_assigned_identities=user_assigned_identities,
+        )
 
     return client.begin_create(resource_group_name, account_name, params)
 
@@ -370,12 +437,40 @@ def deployment_begin_create_or_update(
         model_format, model_name, model_version, model_source=None,
         sku_name=None, sku_capacity=None,
         scale_settings_scale_type=None, scale_settings_capacity=None,
-        spillover_deployment_name=None):
+        spillover_deployment_name=None,
+        organization_name=None, industry=None, country=None):
     """
     Create a deployment for Azure Cognitive Services account.
     """
+    provider_data = None
+    provider_arguments = {
+        '--organization-name': organization_name,
+        '--industry': industry,
+        '--country': country,
+    }
+    if model_format.lower() == 'anthropic' or any(value is not None for value in provider_arguments.values()):
+        for option, value in provider_arguments.items():
+            if value is None:
+                raise RequiredArgumentMissingError(
+                    f"Specify {option} together with --organization-name, --industry, and --country.")
+            if not value.strip():
+                raise InvalidArgumentValueError(f"{option} must not be empty or whitespace.")
+
+        country_code = country.strip()
+        if not re.fullmatch(r'[A-Za-z]{2}', country_code):
+            raise InvalidArgumentValueError(
+                "--country must be a two-letter ISO 3166-1 alpha-2 country code, such as 'US'.")
+        provider_data = {
+            'organizationName': organization_name,
+            'industry': industry,
+            'countryCode': country_code.upper(),
+        }
+
     dpy = Deployment()
     dpy.properties = DeploymentProperties()
+    if provider_data is not None:
+        # The SDK has no typed property for this field yet; its mapping interface preserves it on the wire.
+        dpy.properties['modelProviderData'] = provider_data
     dpy.properties.model = DeploymentModel()
     dpy.properties.model.format = model_format
     dpy.properties.model.name = model_name
@@ -454,6 +549,43 @@ def managed_compute_deployment_delete(client, resource_group_name, account_name,
     Delete a managed compute deployment from Azure Cognitive Services account.
     """
     return client.begin_delete(resource_group_name, account_name, deployment_name)
+
+
+def adapter_deployment_create(
+        client, resource_group_name, account_name, adapter_deployment_name,
+        source_model_id, target_deployment_name):
+    """
+    Create (or replace / re-target) a LoRA adapter deployment attached to a managed compute deployment.
+    """
+    from azure.mgmt.cognitiveservices.models import AdapterDeployment, AdapterDeploymentProperties
+    properties = AdapterDeploymentProperties(
+        source_model_id=source_model_id,
+        target_deployment_name=target_deployment_name,
+    )
+    adapter_deployment = AdapterDeployment(properties=properties)
+    return client.begin_create_or_update(
+        resource_group_name, account_name, adapter_deployment_name, adapter_deployment)
+
+
+def adapter_deployment_show(client, resource_group_name, account_name, adapter_deployment_name):
+    """
+    Show an adapter deployment for Azure Cognitive Services account.
+    """
+    return client.get(resource_group_name, account_name, adapter_deployment_name)
+
+
+def adapter_deployment_list(client, resource_group_name, account_name):
+    """
+    List adapter deployments for Azure Cognitive Services account.
+    """
+    return client.list(resource_group_name, account_name)
+
+
+def adapter_deployment_delete(client, resource_group_name, account_name, adapter_deployment_name):
+    """
+    Delete an adapter deployment from Azure Cognitive Services account.
+    """
+    return client.begin_delete(resource_group_name, account_name, adapter_deployment_name)
 
 
 def commitment_plan_create_or_update(
@@ -624,6 +756,34 @@ def _has_dockerfile(source_dir, dockerfile_name='Dockerfile'):
     return os.path.isfile(dockerfile_path)
 
 
+def _resolve_docker_command():
+    """Resolve Docker to an absolute path and reject binaries in the current directory."""
+    resolved_path = shutil.which('docker')
+    if not resolved_path:
+        return None
+
+    resolved_path = os.path.abspath(resolved_path)
+    resolved_real_path = os.path.realpath(resolved_path)
+    cwd = os.path.abspath(os.getcwd())
+
+    def _is_same_dir(first_dir, second_dir):
+        try:
+            return os.path.samefile(first_dir, second_dir)
+        except (OSError, ValueError):
+            return (os.path.normcase(os.path.normpath(first_dir)) ==
+                    os.path.normcase(os.path.normpath(second_dir)))
+
+    if (_is_same_dir(os.path.dirname(resolved_path), cwd) or
+            _is_same_dir(os.path.dirname(resolved_real_path), cwd)):
+        logger.warning(
+            "Refusing to use Docker executable '%s' because it is located in the current working directory.",
+            resolved_real_path,
+        )
+        return None
+
+    return resolved_path
+
+
 def _is_docker_running():
     """
     Check if Docker daemon is accessible.
@@ -631,9 +791,13 @@ def _is_docker_running():
     Returns:
         bool: True if Docker is running, False otherwise
     """
+    docker_command = _resolve_docker_command()
+    if not docker_command:
+        return False
+
     try:
         result = subprocess.run(
-            ['docker', 'info'],
+            [docker_command, 'info'],
             capture_output=True,
             text=True,
             timeout=5
@@ -679,6 +843,9 @@ def _build_image_locally(cmd, source_dir, image_name, dockerfile_name='Dockerfil
 
     # Get timeout from environment variable or use default (30 minutes)
     build_timeout = int(os.environ.get('AZURE_CLI_DOCKER_BUILD_TIMEOUT', 1800))
+    docker_command = _resolve_docker_command()
+    if not docker_command:
+        raise CLIInternalError("Docker executable was not found in a trusted location.")
 
     try:
         # Build the image
@@ -689,7 +856,7 @@ def _build_image_locally(cmd, source_dir, image_name, dockerfile_name='Dockerfil
         # Azure Container Apps/Foundry runs on AMD64, not ARM64
         # This ensures images built on Apple Silicon Macs work in Azure
         build_cmd = [
-            'docker', 'build',
+            docker_command, 'build',
             '--platform', 'linux/amd64',
             '-t', image_name,
             '-f', docker_file_arg,
@@ -762,6 +929,9 @@ def _push_image_to_registry(_cmd, image_name, registry_name):  # pylint: disable
 
     # Get timeout from environment variable or use default (30 minutes)
     push_timeout = int(os.environ.get('AZURE_CLI_DOCKER_PUSH_TIMEOUT', 1800))
+    docker_command = _resolve_docker_command()
+    if not docker_command:
+        raise CLIInternalError("Docker executable was not found in a trusted location.")
 
     try:
         # Login to ACR using Azure CLI credentials
@@ -789,7 +959,7 @@ def _push_image_to_registry(_cmd, image_name, registry_name):  # pylint: disable
         logger.info("ACR login successful")
 
         # Push the image
-        push_cmd = ['docker', 'push', image_name]
+        push_cmd = [docker_command, 'push', image_name]
         logger.warning("Pushing image to ACR: %s", registry_uri)
         logger.info("Running: %s", ' '.join(push_cmd))
         logger.info("Push timeout: %d seconds", push_timeout)
@@ -2638,3 +2808,48 @@ def project_connection_update(
     """
     project_connection = ConnectionUpdateContent(properties=instance.properties)
     return project_connection
+
+
+def compute_begin_create_or_update(
+        client, resource_group_name, account_name, compute_name,
+        location, pool_name, instance_type, node_count,
+        vm_priority=None, no_wait=False):
+    """
+    Create a compute resource for Azure Cognitive Services account.
+    """
+    properties = ClusterComputeProperties(
+        location=location,
+        pools=[
+            Pool(
+                name=pool_name,
+                instance_type=instance_type,
+                node_count=node_count,
+                vm_priority=vm_priority,
+            )
+        ],
+    )
+    resource = Compute(properties=properties)
+    return sdk_no_wait(
+        no_wait,
+        client.begin_create_or_update,
+        resource_group_name=resource_group_name,
+        account_name=account_name,
+        compute_name=compute_name,
+        resource=resource,
+    )
+
+
+def compute_list(client, resource_group_name, account_name):
+    return client.list(resource_group_name, account_name)
+
+
+def compute_show(client, resource_group_name, account_name, compute_name):
+    return client.get(resource_group_name, account_name, compute_name)
+
+
+def compute_delete(client, resource_group_name, account_name, compute_name, no_wait=False):
+    return sdk_no_wait(
+        no_wait,
+        client.begin_delete,
+        resource_group_name, account_name, compute_name,
+    )

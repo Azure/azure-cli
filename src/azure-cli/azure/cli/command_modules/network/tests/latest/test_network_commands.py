@@ -1,4 +1,4 @@
-﻿# --------------------------------------------------------------------------------------------
+# --------------------------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
@@ -52,6 +52,46 @@ class NetworkApplicationSecurityGroupScenario(ScenarioTest):
         self.cmd('network asg delete -g {rg} -n {asg}')
         count3 = len(self.cmd('network asg list').get_output_in_json())
         self.assertTrue(count3 == count1)
+
+    @ResourceGroupPreparer(name_prefix='cli_test_asg_prefix_set', location='eastus2euap')
+    def test_network_asg_address_prefix_set(self, resource_group):
+        self.kwargs.update({
+            'asg': self.create_random_name('asg', 12),
+            'prefix_set': self.create_random_name('prefixset', 16),
+        })
+
+        self.cmd('network asg create -g {rg} -n {asg}')
+        self.cmd(
+            'network asg address-prefix-set create -g {rg} --asg-name {asg} -n {prefix_set} '
+            '--address-prefixes 10.0.0.0/24 2001:db8::/32',
+            checks=[
+                self.check('name', '{prefix_set}'),
+                self.check('provisioningState', 'Succeeded'),
+                self.check('addressPrefixes', ['10.0.0.0/24', '2001:db8::/32']),
+            ]
+        )
+        self.cmd(
+            'network asg address-prefix-set show -g {rg} --application-security-group-name {asg} '
+            '--address-prefix-set-name {prefix_set}',
+            checks=self.check('addressPrefixes', ['10.0.0.0/24', '2001:db8::/32'])
+        )
+        self.cmd(
+            'network asg address-prefix-set list -g {rg} --asg-name {asg}',
+            checks=[
+                self.check('length(@)', 1),
+                self.check('[0].name', '{prefix_set}'),
+            ]
+        )
+        self.cmd(
+            'network asg address-prefix-set update -g {rg} --asg-name {asg} -n {prefix_set} '
+            '--address-prefixes 10.2.0.0/24',
+            checks=self.check('addressPrefixes', ['10.2.0.0/24'])
+        )
+        self.cmd('network asg address-prefix-set delete -g {rg} --asg-name {asg} -n {prefix_set}')
+        self.cmd(
+            'network asg address-prefix-set list -g {rg} --asg-name {asg}',
+            checks=self.check('length(@)', 0)
+        )
 
 
 class NetworkLoadBalancerWithSku(ScenarioTest):
@@ -562,6 +602,101 @@ class NetworkPublicIpWithSku(ScenarioTest):
         ])
 
 
+class NetworkFirstPartyServiceTagScenarioTest(ScenarioTest):
+
+    @ResourceGroupPreparer(name_prefix='cli_test_first_party_service_tag', location='eastus2')
+    def test_network_first_party_service_tag(self, resource_group):
+        self.kwargs.update({
+            'service_tag': self.create_random_name('fpst-', 16),
+            'service_tag2': self.create_random_name('fpst-', 16),
+            'public_ip': self.create_random_name('pip-', 16),
+            'public_ip_prefix': self.create_random_name('pipprefix-', 24),
+        })
+
+        self.cmd(
+            'network first-party-service-tag create -g {rg} -n {service_tag} '
+            '--value /NrpBIServiceTag --tags environment=test --no-wait'
+        )
+        self.cmd('network first-party-service-tag wait -g {rg} -n {service_tag} --created')
+        service_tag = self.cmd(
+            'network first-party-service-tag show -g {rg} -n {service_tag}',
+            checks=[
+                self.check('name', '{service_tag}'),
+                self.exists('resourceGuid'),
+                self.check('properties.value', '/NrpBIServiceTag'),
+                self.check('tags.environment', 'test'),
+            ]
+        ).get_output_in_json()
+        self.kwargs['service_tag_id'] = service_tag['id']
+
+        self.cmd(
+            'network first-party-service-tag list -g {rg}',
+            checks=self.check("length([?name == '{service_tag}'])", 1)
+        )
+
+        self.cmd(
+            'network first-party-service-tag create -g {rg} -n {service_tag2} '
+            '--value /NrpBIServiceTag'
+        )
+        self.cmd('network first-party-service-tag delete -g {rg} -n {service_tag2} --yes')
+        self.cmd(
+            'network first-party-service-tag list -g {rg}',
+            checks=self.check("length([?name == '{service_tag2}'])", 0)
+        )
+
+        self.cmd(
+            'network first-party-service-tag update -g {rg} -n {service_tag} '
+            '--tags environment=updated'
+        )
+        self.cmd(
+            'network first-party-service-tag show -g {rg} -n {service_tag}',
+            checks=self.check('tags.environment', 'updated')
+        )
+        self.cmd(
+            'network public-ip create -g {rg} -n {public_ip} --sku Standard '
+            '--ip-tags FirstPartyUsage=/NrpBIServiceTag --first-party-service-tag-id {service_tag_id}',
+            checks=[
+                self.check('publicIp.ipTags[0].ipTagType', 'FirstPartyUsage'),
+                self.check('publicIp.ipTags[0].tag', '/NrpBIServiceTag'),
+                self.check('publicIp.ipTags[0].firstPartyServiceTagId', '{service_tag_id}'),
+            ]
+        )
+        self.cmd(
+            'network public-ip update -g {rg} -n {public_ip} '
+            '--ip-tags FirstPartyUsage=/NrpBIServiceTag --first-party-service-tag-id {service_tag_id}',
+            checks=[
+                self.check('ipTags[0].tag', '/NrpBIServiceTag'),
+                self.check('ipTags[0].firstPartyServiceTagId', '{service_tag_id}'),
+            ]
+        )
+        self.cmd(
+            'network public-ip show -g {rg} -n {public_ip}',
+            checks=self.check('ipTags[0].firstPartyServiceTagId', '{service_tag_id}')
+        )
+
+        self.cmd(
+            'network public-ip prefix create -g {rg} -n {public_ip_prefix} --length 31 '
+            '--ip-tags FirstPartyUsage=/NrpBIServiceTag --first-party-service-tag-id {service_tag_id}',
+            checks=[
+                self.check('ipTags[0].ipTagType', 'FirstPartyUsage'),
+                self.check('ipTags[0].tag', '/NrpBIServiceTag'),
+                self.check('ipTags[0].firstPartyServiceTagId', '{service_tag_id}'),
+            ]
+        )
+        self.cmd(
+            'network public-ip prefix update -g {rg} -n {public_ip_prefix} '
+            '--ip-tags FirstPartyUsage=/NrpBIServiceTag --first-party-service-tag-id {service_tag_id}',
+            checks=[
+                self.check('ipTags[0].tag', '/NrpBIServiceTag'),
+                self.check('ipTags[0].firstPartyServiceTagId', '{service_tag_id}'),
+            ]
+        )
+        self.cmd(
+            'network public-ip prefix show -g {rg} -n {public_ip_prefix}',
+            checks=self.check('ipTags[0].firstPartyServiceTagId', '{service_tag_id}')
+        )
+
+
 class NetworkCustomIPPrefix(ScenarioTest):
     @ResourceGroupPreparer(name_prefix="cli_test_network_custom_ip_prefix_", location="eastus2")
     def test_network_custom_ip_prefix_crud(self):
@@ -1052,13 +1187,14 @@ class NetworkAppGatewaySslProfileScenarioTest(ScenarioTest):
             'ip': 'ip1',
             'name': 'name',
             'name1': 'name1',
+            'name2': 'name2',
         })
 
         # create an ag with ssl profile
         self.cmd('network public-ip create -g {rg} -n {ip} --sku Standard --ip-tags FirstPartyUsage=/NonProd')
         self.cmd(
             "network application-gateway create -n {gw} -g {rg} --public-ip-address {ip} --sku Standard_v2 --priority 1001 "
-            "--ssl-profile name={name} min-protocol-version=TLSv1_0 cipher-suites=TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 policy-type=Custom client-auth-configuration=True",
+            "--ssl-profile name={name} min-protocol-version=TLSv1_2 cipher-suites=TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 policy-type=Custom client-auth-configuration=True",
             checks=[
                 self.check("length(applicationGateway.sslProfiles)", 1),
                 self.check("applicationGateway.sslProfiles[0].properties.clientAuthConfiguration.verifyClientCertIssuerDN", True),
@@ -1067,15 +1203,18 @@ class NetworkAppGatewaySslProfileScenarioTest(ScenarioTest):
         )
         # set client cert revocation option
         self.cmd(
-            "network application-gateway update -n {gw} -g {rg} --ssl-profiles [0].client-auth-configuration.verify-client-revocation=OCSP",
+            "network application-gateway update -n {gw} -g {rg} "
+            "--ssl-profiles [0].client-auth-configuration.verify-client-revocation=OCSP "
+            "--set sslPolicy.policyType=Predefined sslPolicy.policyName=AppGwSslPolicy20170401S",
             checks=[
+                self.check("sslPolicy.policyName", "AppGwSslPolicy20170401S"),
                 self.check("sslProfiles[0].clientAuthConfiguration.verifyClientCertIssuerDN", True),
                 self.check("sslProfiles[0].clientAuthConfiguration.verifyClientRevocation", "OCSP"),
             ]
         )
 
         self.cmd('network application-gateway ssl-profile add -g {rg} --gateway-name {gw} --name {name1} '
-                 '--client-auth-configuration True --min-protocol-version TLSv1_0 '
+                 '--client-auth-configuration True --min-protocol-version TLSv1_2 '
                  '--cipher-suites TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 --policy-type Custom',
                  checks=[self.check('length(sslProfiles)', 2)])
 
@@ -1088,6 +1227,31 @@ class NetworkAppGatewaySslProfileScenarioTest(ScenarioTest):
 
         self.cmd('network application-gateway ssl-profile list -g {rg} --gateway-name {gw}',
                  checks=[self.check('length(@)', 2)])
+
+        self.cmd('network application-gateway ssl-profile add -g {rg} --gateway-name {gw} --name {name2} '
+                 '--auth-configuration verify-client-auth-mode=Passthrough '
+                 '--policy-type Custom --min-protocol-version TLSv1_2 '
+                 '--cipher-suites TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256',
+                 checks=[
+                     self.check('length(sslProfiles)', 3),
+                     self.check('sslProfiles[2].clientAuthConfiguration.verifyClientAuthMode', 'Passthrough'),
+                 ])
+
+        self.cmd('network application-gateway ssl-profile show -g {rg} --gateway-name {gw} --name {name2}',
+                 checks=[self.check('clientAuthConfiguration.verifyClientAuthMode', 'Passthrough')])
+
+        self.cmd('network application-gateway ssl-profile update -g {rg} --gateway-name {gw} --name {name2} '
+                 '--auth-configuration verify-client-auth-mode=Strict',
+                 checks=[self.check('sslProfiles[2].clientAuthConfiguration.verifyClientAuthMode', 'Strict')])
+
+        self.cmd('network application-gateway ssl-profile show -g {rg} --gateway-name {gw} --name {name2}',
+                 checks=[self.check('clientAuthConfiguration.verifyClientAuthMode', 'Strict')])
+
+        self.cmd('network application-gateway ssl-profile update -g {rg} --gateway-name {gw} --name {name2} '
+                 '--auth-configuration verify-client-auth-mode=Passthrough',
+                 checks=[self.check('sslProfiles[2].clientAuthConfiguration.verifyClientAuthMode', 'Passthrough')])
+
+        self.cmd('network application-gateway ssl-profile remove -g {rg} --gateway-name {gw} --name {name2}')
 
         self.cmd('network application-gateway ssl-profile remove -g {rg} --gateway-name {gw} --name {name} ')
 
@@ -1413,6 +1577,7 @@ class NetworkAppGatewaySslCertManagedHsmScenarioTest(ScenarioTest):
             'init_admin': init_admin,
             'cert_name': 'hsmSslCert',
             'cert_name2': 'hsmSslCert2',
+            'listener_name': 'hsmListener',
         })
 
         # create managed identity
@@ -1469,7 +1634,7 @@ class NetworkAppGatewaySslCertManagedHsmScenarioTest(ScenarioTest):
         self.cmd('network application-gateway create -g {rg} -n {ag} '
                  '--sku Standard_v2 --public-ip-address {ip} '
                  '--identity {identity_id} --priority 1001 --no-wait')
-        self.cmd('network application-gateway wait -g {rg} -n {ag} --exists')
+        self.cmd('network application-gateway wait -g {rg} -n {ag} --created')
 
         # test validation: --hsm key-id without public-cert-data should fail
         self.cmd('network application-gateway ssl-cert create -g {rg} --gateway-name {ag} '
@@ -1499,6 +1664,33 @@ class NetworkAppGatewaySslCertManagedHsmScenarioTest(ScenarioTest):
                  checks=[
                      self.check('name', '{cert_name}'),
                      self.check('hsm.keyId', '{hsm_key_id2}'),
+                 ])
+
+        # test creating a listener preserves the existing HSM-backed certificate
+        self.cmd('network application-gateway frontend-port create -g {rg} --gateway-name {ag} '
+                 '-n port_443 --port 443')
+        self.cmd('network application-gateway http-listener create -g {rg} --gateway-name {ag} '
+                 '-n {listener_name} --frontend-ip appGatewayFrontendIP '
+                 '--frontend-port port_443 --ssl-cert {cert_name} '
+                 '--host-name contoso.com',
+                 checks=[
+                     self.check('name', '{listener_name}'),
+                     self.check('hostName', 'contoso.com'),
+                     self.check("contains(sslCertificate.id, '{cert_name}')", True),
+                 ])
+
+        # test parent show and update preserve the HSM-backed certificate
+        self.cmd('network application-gateway show -g {rg} -n {ag}', checks=[
+            self.check('sslCertificates[0].hsm.keyId', '{hsm_key_id2}'),
+            self.exists('sslCertificates[0].hsm.publicCertData'),
+        ])
+        self.cmd('network application-gateway update -g {rg} -n {ag} --tags hsm=preserved',
+                 checks=self.check('tags.hsm', 'preserved'))
+        self.cmd('network application-gateway ssl-cert show -g {rg} --gateway-name {ag} '
+                 '-n {cert_name}',
+                 checks=[
+                     self.check('hsm.keyId', '{hsm_key_id2}'),
+                     self.exists('hsm.publicCertData'),
                  ])
 
         # test ssl-cert list includes the hsm cert
@@ -2060,6 +2252,107 @@ class NetworkAppGatewaySubresourceScenarioTest(ScenarioTest):
         self.cmd('network application-gateway url-path-map list -g {rg} --gateway-name {ag}',
                  checks=[self.check('length(@)', 0)])
 
+    @ResourceGroupPreparer(name_prefix='cli_test_ag_advanced_routing')
+    def test_network_ag_advanced_routing(self, resource_group):
+        self.kwargs.update({
+            'ip': 'pip1',
+            'ag': 'ag1',
+            'cs': 'network application-gateway advanced-routing-set',
+            'map': 'network application-gateway advanced-routing-map',
+            'pool': 'appGatewayBackendPool',
+            'settings': 'appGatewayBackendHttpSettings',
+            'conds1': '[{condition-type:Header,property-name:x-env,property-values:[canary]}]',
+            'conds2': "[{condition-type:Path,property-value-matcher:{pattern:'/api/*'}},"
+                      "{condition-type:QueryString,property-name:version,property-values:[v2]}]",
+            'conds3': '[{condition-type:ClientIP,property-values:[10.0.0.0/8]}]',
+        })
+        self.cmd('network public-ip create -g {rg} -n {ip} --sku Standard')
+        ag = self.cmd('network application-gateway create -g {rg} -n {ag} --public-ip-address {ip} --sku Standard_v2 '
+                      '--priority 1001').get_output_in_json()['applicationGateway']
+        self.kwargs['pool_id'] = ag['backendAddressPools'][0]['id']
+        self.kwargs['settings_id'] = ag['backendHttpSettingsCollection'][0]['id']
+
+        # condition set and nested conditions
+        self.kwargs['cs1_id'] = self.cmd('{cs} create -g {rg} --gateway-name {ag} -n cs1 --routing-conditions "{conds1}"', checks=[
+            self.check('properties.routingConditions[0].conditionType', 'Header'),
+            self.check('properties.routingConditions[0].propertyName', 'x-env'),
+        ]).get_output_in_json()['id']
+        self.kwargs['cs2_id'] = self.cmd('{cs} create -g {rg} --gateway-name {ag} -n cs2 --routing-conditions "{conds2}"', checks=[
+            self.check('properties.routingConditions[0].propertyValueMatcher.pattern', '/api/*'),
+            self.check('properties.routingConditions[1].conditionType', 'QueryString'),
+        ]).get_output_in_json()['id']
+        self.cmd('{cs} condition create -g {rg} --gateway-name {ag} --condition-set-name cs1 --condition-type Method '
+                 '--property-values GET HEAD', checks=self.check('propertyValues', ['GET', 'HEAD']))
+        self.cmd('{cs} condition update -g {rg} --gateway-name {ag} --condition-set-name cs1 --index 1 --property-values POST',
+                 checks=self.check('propertyValues', ['POST']))
+        self.cmd('{cs} condition show -g {rg} --gateway-name {ag} --condition-set-name cs1 --index 1',
+                 checks=self.check('conditionType', 'Method'))
+        self.cmd('{cs} condition list -g {rg} --gateway-name {ag} --condition-set-name cs1', checks=self.check('length(@)', 2))
+        self.cmd('{cs} condition delete -g {rg} --gateway-name {ag} --condition-set-name cs1 --index 1')
+        self.cmd('{cs} condition list -g {rg} --gateway-name {ag} --condition-set-name cs1', checks=self.check('length(@)', 1))
+        self.cmd('{cs} update -g {rg} --gateway-name {ag} -n cs1 --routing-conditions "{conds3}"',
+                 checks=self.check('properties.routingConditions[0].conditionType', 'ClientIP'))
+        self.cmd('{cs} show -g {rg} --gateway-name {ag} -n cs1',
+                 checks=self.check('properties.routingConditions[0].propertyValues', ['10.0.0.0/8']))
+        self.cmd('{cs} list -g {rg} --gateway-name {ag}', checks=self.check('length(@)', 2))
+
+        # advanced routing map and nested rules
+        self.kwargs['map_id'] = self.cmd(
+            '{map} create -g {rg} --gateway-name {ag} -n map1 --default-address-pool {pool} --default-http-settings {settings} '
+            '--rule-name r1 --priority 10 --condition-set cs1 --address-pool {pool} --http-settings {settings}', checks=[
+                self.check('properties.defaultBackendAddressPool.id', '{pool_id}'),
+                self.check('properties.defaultBackendHttpSettings.id', '{settings_id}'),
+                self.check('properties.advancedRoutingRules[0].name', 'r1'),
+                self.check('properties.advancedRoutingRules[0].properties.priority', 10),
+                self.check('properties.advancedRoutingRules[0].properties.advancedRoutingConditionSet.id', '{cs1_id}'),
+                self.check('properties.advancedRoutingRules[0].properties.backendAddressPool.id', '{pool_id}'),
+            ]).get_output_in_json()['id']
+        self.kwargs['set_id'] = self.cmd(
+            'network application-gateway rewrite-rule set create -g {rg} --gateway-name {ag} -n set1').get_output_in_json()['id']
+        self.cmd('{map} update -g {rg} --gateway-name {ag} -n map1 --default-rewrite-rule-set set1',
+                 checks=self.check('properties.defaultRewriteRuleSet.id', '{set_id}'))
+        self.cmd('{map} update -g {rg} --gateway-name {ag} -n map1 --default-rewrite-rule-set null',
+                 checks=self.check('properties.defaultRewriteRuleSet', None))
+        self.cmd('{map} show -g {rg} --gateway-name {ag} -n map1', checks=self.check('name', 'map1'))
+        self.cmd('{map} list -g {rg} --gateway-name {ag}', checks=self.check('length(@)', 1))
+        self.cmd('{map} rule create -g {rg} --gateway-name {ag} --map-name map1 -n r2 --priority 20 --condition-set cs2 '
+                 '--address-pool {pool} --http-settings {settings}', checks=[
+                     self.check('properties.priority', 20),
+                     self.check('properties.advancedRoutingConditionSet.id', '{cs2_id}'),
+                     self.check('properties.backendHttpSettings.id', '{settings_id}'),
+                 ])
+        self.cmd('{map} rule update -g {rg} --gateway-name {ag} --map-name map1 -n r2 --priority 30',
+                 checks=self.check('properties.priority', 30))
+        self.cmd('{map} rule show -g {rg} --gateway-name {ag} --map-name map1 -n r2',
+                 checks=self.check('properties.backendAddressPool.id', '{pool_id}'))
+        self.cmd('{map} rule list -g {rg} --gateway-name {ag} --map-name map1', checks=self.check('length(@)', 2))
+
+        # request routing rule using the advanced routing map
+        self.cmd('network application-gateway frontend-port create -g {rg} --gateway-name {ag} -n port2 --port 8080')
+        self.cmd('network application-gateway http-listener create -g {rg} --gateway-name {ag} -n listener2 --frontend-port port2')
+        self.cmd('network application-gateway rule create -g {rg} --gateway-name {ag} -n rule2 --http-listener listener2 '
+                 '--rule-type AdvancedRouting --advanced-routing-map map1 --priority 200')
+        self.cmd('network application-gateway rule show -g {rg} --gateway-name {ag} -n rule2', checks=[
+            self.check('ruleType', 'AdvancedRouting'),
+            self.check('advancedRoutingMap.id', '{map_id}'),
+            self.check('backendAddressPool', None),
+            self.check('backendHttpSettings', None),
+        ])
+        self.cmd('network application-gateway rule update -g {rg} --gateway-name {ag} -n rule2 --advanced-routing-map {map_id} '
+                 '--priority 201', checks=[
+                     self.check('advancedRoutingMap.id', '{map_id}'),
+                     self.check('priority', 201),
+                 ])
+
+        self.cmd('network application-gateway rule delete -g {rg} --gateway-name {ag} -n rule2')
+        self.cmd('{map} rule delete -g {rg} --gateway-name {ag} --map-name map1 -n r2')
+        self.cmd('{map} rule list -g {rg} --gateway-name {ag} --map-name map1', checks=self.check('length(@)', 1))
+        self.cmd('{map} delete -g {rg} --gateway-name {ag} -n map1')
+        self.cmd('{map} list -g {rg} --gateway-name {ag}', checks=self.check('length(@)', 0))
+        self.cmd('{cs} delete -g {rg} --gateway-name {ag} -n cs1')
+        self.cmd('{cs} delete -g {rg} --gateway-name {ag} -n cs2')
+        self.cmd('{cs} list -g {rg} --gateway-name {ag}', checks=self.check('length(@)', 0))
+
 
     @ResourceGroupPreparer(name_prefix='cli_test_ag_url_path_map_edge_case')
     def test_network_ag_url_path_map_edge_case(self, resource_group):
@@ -2475,6 +2768,230 @@ class NetworkAppGatewaySubresourceScenarioTest(ScenarioTest):
                  '--resource-group {rg} '
                  '--gateway-name {gateway-name}',
                  checks=self.check('length(@)', 0))
+
+
+class NetworkAuthenticationPolicyScenarioTest(ScenarioTest):
+    _ISSUER = 'https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/'
+    _CLIENT_ID = '11111111-1111-1111-1111-111111111111'
+
+    def _jwt_props(self, audience='api://11111111-1111-1111-1111-111111111111'):
+        return ("{issuer:'" + self._ISSUER + "',client-id:" + self._CLIENT_ID +
+                ",jwks-uri:'" + self._ISSUER + "discovery/v2.0/keys',audience:'" + audience + "'}")
+
+    def _signin_props(self, secret_url):
+        return ("{issuer:'" + self._ISSUER + "',client-id:" + self._CLIENT_ID + ",client-secret:'" + secret_url +
+                "',scope:[openid,profile],session-timeout:'3600',session-cookie-name:MyAuthCookie}")
+
+    @staticmethod
+    def _auth_configs(name, policy_id):
+        return '[{name:' + name + ',authentication-policy:{id:' + policy_id + '}}]'
+
+    @ResourceGroupPreparer(name_prefix='cli_test_authentication_policy_', location='westus')
+    def test_network_authentication_policy(self, resource_group):
+        self.kwargs.update({
+            'jwt': 'jwtpolicy',
+            'signin': 'signinpolicy',
+            'jwt_props': self._jwt_props(),
+            'signin_props': self._signin_props('https://myvault.vault.azure.net/secrets/mysecret'),
+            'audience2': 'api://22222222-2222-2222-2222-222222222222',
+        })
+        self.kwargs['id1'] = self.cmd('identity create -g {rg} -n id1').get_output_in_json()['id']
+        self.kwargs['id2'] = self.cmd('identity create -g {rg} -n id2').get_output_in_json()['id']
+
+        # JWT validation policy, --user-trust-provider-type defaults to entra
+        self.cmd('network authentication-policy create -g {rg} -n {jwt} --auth-props "{jwt_props}" '
+                 '--on-unauth-req deny --tags env=test', checks=[
+                     self.check('name', '{jwt}'),
+                     self.check('type', 'Microsoft.Network/authenticationPolicies'),
+                     self.check('properties.provisioningState', 'Succeeded'),
+                     self.check('properties.userTrustProviderType', 'entra'),
+                     self.check('properties.onUnauthenticatedRequest', 'deny'),
+                     self.check('properties.authenticationProperties.issuer', self._ISSUER),
+                     self.check('properties.authenticationProperties.clientId', self._CLIENT_ID),
+                     self.check('properties.authenticationProperties.jwksUri', self._ISSUER + 'discovery/v2.0/keys'),
+                     self.check('properties.authenticationProperties.audience',
+                                'api://11111111-1111-1111-1111-111111111111'),
+                     self.check('tags.env', 'test'),
+                     self.check('identity', None),
+                 ])
+
+        # user sign-in policy with a user-assigned identity, --on-unauth-req defaults to authenticate
+        self.cmd('network authentication-policy create -g {rg} -n {signin} --auth-props "{signin_props}" '
+                 '--trust-provider-type entra --mi-user-assigned {id1} --no-wait')
+        self.cmd('network authentication-policy wait -g {rg} -n {signin} --created')
+        self.cmd('network authentication-policy show -g {rg} -n {signin}', checks=[
+            self.check('properties.provisioningState', 'Succeeded'),
+            self.check('properties.userTrustProviderType', 'entra'),
+            self.check('properties.onUnauthenticatedRequest', 'authenticate'),
+            self.check('properties.authenticationProperties.clientSecret',
+                       'https://myvault.vault.azure.net/secrets/mysecret'),
+            self.check('properties.authenticationProperties.scope', ['openid', 'profile']),
+            self.check('properties.authenticationProperties.sessionTimeout', '3600'),
+            self.check('properties.authenticationProperties.sessionCookieName', 'MyAuthCookie'),
+            self.check('identity.type', 'userAssigned'),
+            self.check('length(identity.userAssignedIdentities)', 1),
+        ])
+
+        self.cmd('network authentication-policy update -g {rg} -n {jwt} --auth-props "audience=\'{audience2}\'" '
+                 '--on-unauth-req allow --user-trust-provider-type entra --tags env=prod', checks=[
+                     self.check('properties.onUnauthenticatedRequest', 'allow'),
+                     self.check('properties.authenticationProperties.audience', '{audience2}'),
+                     self.check('properties.authenticationProperties.clientId', self._CLIENT_ID),
+                     self.check('properties.authenticationProperties.jwksUri', self._ISSUER + 'discovery/v2.0/keys'),
+                     self.check('tags.env', 'prod'),
+                 ])
+        self.cmd('network authentication-policy update -g {rg} -n {signin} '
+                 '--auth-props "session-timeout=\'7200\'" "scope=[openid,profile,email]" --on-unauth-req deny', checks=[
+                     self.check('properties.onUnauthenticatedRequest', 'deny'),
+                     self.check('properties.authenticationProperties.sessionTimeout', '7200'),
+                     self.check('properties.authenticationProperties.scope', ['openid', 'profile', 'email']),
+                     self.check('properties.authenticationProperties.clientSecret',
+                                'https://myvault.vault.azure.net/secrets/mysecret'),
+                     self.check('length(identity.userAssignedIdentities)', 1),
+                 ])
+        self.cmd('network authentication-policy show -g {rg} -n {jwt}', checks=[
+            self.check('name', '{jwt}'),
+            self.check('properties.authenticationProperties.audience', '{audience2}'),
+        ])
+        self.cmd('network authentication-policy list -g {rg}', checks=self.check('length(@)', 2))
+        self.cmd('network authentication-policy list', checks=self.check("length([?resourceGroup=='{rg}'])", 2))
+
+        # user-assigned identities
+        self.cmd('network authentication-policy identity assign -g {rg} -n {jwt} --user-assigned {id2}', checks=[
+            self.check('type', 'userAssigned'),
+            self.check('length(userAssignedIdentities)', 1),
+        ])
+        self.cmd('network authentication-policy identity assign -g {rg} -n {signin} --mi-user-assigned {id2}',
+                 checks=self.check('length(userAssignedIdentities)', 2))
+        self.cmd('network authentication-policy identity show -g {rg} -n {signin}', checks=[
+            self.check('type', 'userAssigned'),
+            self.check('length(userAssignedIdentities)', 2),
+        ])
+        self.cmd('network authentication-policy identity remove -g {rg} -n {signin} --user-assigned {id2}', checks=[
+            self.check('type', 'userAssigned'),
+            self.check('length(userAssignedIdentities)', 1),
+        ])
+        self.cmd('network authentication-policy identity remove -g {rg} -n {jwt} --user-assigned {id2}',
+                 checks=self.check('type', 'none'))
+
+        self.cmd('network authentication-policy delete -g {rg} -n {jwt} --yes')
+        self.cmd('network authentication-policy delete -g {rg} -n {signin} --yes')
+        self.cmd('network authentication-policy list -g {rg}', checks=self.check('length(@)', 0))
+
+    @ResourceGroupPreparer(name_prefix='cli_test_ag_authentication_policy_', location='westus')
+    @KeyVaultPreparer(name_prefix='cli-test-kv-ap-', location='westus',
+                      additional_params='--enable-rbac-authorization false')
+    def test_network_ag_authentication_policy(self, resource_group):
+        self.kwargs.update({
+            'ag': 'ag1',
+            'ip': 'pip1',
+            'cert_path': os.path.join(TEST_DIR, 'TestCert.pfx'),
+            'jwt': 'jwtpolicy',
+            'signin': 'signinpolicy',
+            'jwt_props': self._jwt_props(),
+            'cs': 'network application-gateway advanced-routing-set',
+            'map': 'network application-gateway advanced-routing-map',
+            'pool': 'appGatewayBackendPool',
+            'settings': 'appGatewayBackendHttpSettings',
+            'conds': '[{condition-type:Header,property-name:x-env,property-values:[canary]}]',
+        })
+        identity = self.cmd('identity create -g {rg} -n id1').get_output_in_json()
+        self.kwargs.update({'id1': identity['id'], 'principal': identity['principalId']})
+
+        # the application gateway reads the client secret of user sign-in policies from Key Vault
+        self.cmd('keyvault set-policy -g {rg} -n {kv} --object-id {principal} --secret-permissions get')
+        secret_id = self.cmd('keyvault secret set --vault-name {kv} -n clientsecret --value dummy-client-secret'
+                             ).get_output_in_json()['id']
+        self.kwargs['signin_props'] = self._signin_props(secret_id.rsplit('/', 1)[0])
+
+        # authentication policies can only be bound to v2 gateways and routing rules with HTTPS listeners
+        self.cmd('network public-ip create -g {rg} -n {ip} --sku Standard')
+        self.cmd('network application-gateway create -g {rg} -n {ag} --public-ip-address {ip} --sku Standard_v2 '
+                 '--cert-file "{cert_path}" --cert-password password --identity {id1} --priority 1001')
+
+        self.kwargs['jwt_id'] = self.cmd('network authentication-policy create -g {rg} -n {jwt} '
+                                         '--auth-props "{jwt_props}"').get_output_in_json()['id']
+        self.kwargs['signin_id'] = self.cmd('network authentication-policy create -g {rg} -n {signin} '
+                                            '--auth-props "{signin_props}" --mi-user-assigned {id1}'
+                                            ).get_output_in_json()['id']
+        self.kwargs.update({
+            'basic_jwt': self._auth_configs('ac-basic', self.kwargs['jwt_id']),
+            'basic_signin': self._auth_configs('ac-basic', self.kwargs['signin_id']),
+            'map_default': self._auth_configs('ac-map-default', self.kwargs['jwt_id']),
+            'map_rule_signin': self._auth_configs('ac-map-rule', self.kwargs['signin_id']),
+            'map_rule1_jwt': self._auth_configs('ac-map-rule1', self.kwargs['jwt_id']),
+        })
+
+        # basic request routing rule
+        self.cmd('network application-gateway frontend-port create -g {rg} --gateway-name {ag} -n port2 --port 8443')
+        self.cmd('network application-gateway http-listener create -g {rg} --gateway-name {ag} -n listener2 '
+                 '--frontend-port port2 --ssl-cert {ag}SslCert')
+        self.cmd('network application-gateway rule create -g {rg} --gateway-name {ag} -n rule2 --http-listener listener2 '
+                 '--priority 200 --auth-configs "{basic_jwt}"')
+        self.cmd('network application-gateway rule show -g {rg} --gateway-name {ag} -n rule2', checks=[
+            self.check('length(authConfigs)', 1),
+            self.check('authConfigs[0].name', 'ac-basic'),
+            self.check('authConfigs[0].authenticationPolicy.id', '{jwt_id}'),
+        ])
+        self.cmd('network application-gateway rule update -g {rg} --gateway-name {ag} -n rule2 '
+                 '--auth-configs "{basic_signin}"', checks=[
+                     self.check('authConfigs[0].name', 'ac-basic'),
+                     self.check('authConfigs[0].authenticationPolicy.id', '{signin_id}'),
+                 ])
+
+        # advanced routing map, which must be reachable from a routing rule with an HTTPS listener
+        self.cmd('{cs} create -g {rg} --gateway-name {ag} -n cs1 --routing-conditions "{conds}"')
+        self.cmd('{map} create -g {rg} --gateway-name {ag} -n map1 --default-address-pool {pool} '
+                 '--default-http-settings {settings} --priority 10 --condition-set cs1 --address-pool {pool} '
+                 '--http-settings {settings}')
+        self.cmd('network application-gateway frontend-port create -g {rg} --gateway-name {ag} -n port3 --port 9443')
+        self.cmd('network application-gateway http-listener create -g {rg} --gateway-name {ag} -n listener3 '
+                 '--frontend-port port3 --ssl-cert {ag}SslCert')
+        self.cmd('network application-gateway rule create -g {rg} --gateway-name {ag} -n rule3 --http-listener listener3 '
+                 '--rule-type AdvancedRouting --advanced-routing-map map1 --priority 300')
+
+        # default rule of the advanced routing map
+        self.cmd('{map} update -g {rg} --gateway-name {ag} -n map1 --default-auth-configs "{map_default}"', checks=[
+            self.check('length(properties.defaultAuthConfigs)', 1),
+            self.check('properties.defaultAuthConfigs[0].name', 'ac-map-default'),
+            self.check('properties.defaultAuthConfigs[0].authenticationPolicy.id', '{jwt_id}'),
+        ])
+        # specific advanced routing rules
+        self.cmd('{map} rule create -g {rg} --gateway-name {ag} --map-name map1 -n r2 --priority 20 --condition-set cs1 '
+                 '--address-pool {pool} --http-settings {settings} --auth-configs "{map_rule_signin}"', checks=[
+                     self.check('length(properties.authConfigs)', 1),
+                     self.check('properties.authConfigs[0].name', 'ac-map-rule'),
+                     self.check('properties.authConfigs[0].authenticationPolicy.id', '{signin_id}'),
+                 ])
+        self.cmd('{map} rule update -g {rg} --gateway-name {ag} --map-name map1 -n rule1 '
+                 '--auth-configs "{map_rule1_jwt}"', checks=[
+                     self.check('properties.authConfigs[0].name', 'ac-map-rule1'),
+                     self.check('properties.authConfigs[0].authenticationPolicy.id', '{jwt_id}'),
+                 ])
+        self.cmd('{map} show -g {rg} --gateway-name {ag} -n map1', checks=[
+            self.check('properties.defaultAuthConfigs[0].authenticationPolicy.id', '{jwt_id}'),
+            self.check("properties.advancedRoutingRules[?name=='rule1'].properties.authConfigs[0].name | [0]",
+                       'ac-map-rule1'),
+            self.check("properties.advancedRoutingRules[?name=='r2'].properties.authConfigs[0].name | [0]",
+                       'ac-map-rule'),
+        ])
+
+        # policies that are still bound to the gateway cannot be deleted
+        self.cmd('network authentication-policy delete -g {rg} -n {jwt} --yes', expect_failure=True)
+
+        # unbind the policies
+        self.cmd('{map} rule update -g {rg} --gateway-name {ag} --map-name map1 -n rule1 --auth-configs null',
+                 checks=self.check('properties.authConfigs', None))
+        self.cmd('{map} rule update -g {rg} --gateway-name {ag} --map-name map1 -n r2 --auth-configs null',
+                 checks=self.check('properties.authConfigs', None))
+        self.cmd('{map} update -g {rg} --gateway-name {ag} -n map1 --default-auth-configs null',
+                 checks=self.check('properties.defaultAuthConfigs', None))
+        self.cmd('network application-gateway rule update -g {rg} --gateway-name {ag} -n rule2 --auth-configs null',
+                 checks=self.check('authConfigs', None))
+
+        self.cmd('network authentication-policy delete -g {rg} -n {jwt} --yes')
+        self.cmd('network authentication-policy delete -g {rg} -n {signin} --yes')
+        self.cmd('network authentication-policy list -g {rg}', checks=self.check('length(@)', 0))
 
 
 class NetworkAppGatewayRewriteRuleset(ScenarioTest):
@@ -3003,6 +3520,24 @@ class NetworkAppGatewayWafPolicyScenarioTest(ScenarioTest):
                      self.check('policySettings.logScrubbing.state', 'Enabled')
                  ])
 
+    @ResourceGroupPreparer(name_prefix="cli_test_ag_waf_policy_managed_rules_")
+    def test_ag_waf_policy_managed_rules(self, resource_group):
+        self.kwargs.update({
+            "rg": resource_group,
+            "policy_name": self.create_random_name('waf', 7)
+        })
+
+        self.cmd(
+            "network application-gateway waf-policy create -g {rg} -n {policy_name} --managed-rules '{{managed-rule-sets:[{{rule-set-type:Microsoft_DefaultRuleSet,rule-set-version:2.1}},{{rule-set-type:Microsoft_BotManagerRuleSet,rule-set-version:1.1}}]}}'",
+            checks=[
+                self.check("name", "{policy_name}"),
+                self.check("managedRules.managedRuleSets[0].ruleSetType", "Microsoft_DefaultRuleSet"),
+                self.check("managedRules.managedRuleSets[0].ruleSetVersion", "2.1"),
+                self.check("managedRules.managedRuleSets[1].ruleSetType", "Microsoft_BotManagerRuleSet"),
+                self.check("managedRules.managedRuleSets[1].ruleSetVersion", "1.1"),
+            ]
+        )
+
     @ResourceGroupPreparer(name_prefix='cli_test_app_gateway_waf_policy_managed_rules_')
     def test_network_app_gateway_waf_policy_managed_rules(self, resource_group):
         self.kwargs.update({
@@ -3360,6 +3895,7 @@ class NetworkAppGatewayWafPolicyScenarioTest(ScenarioTest):
             'policy_type': 'OWASP',
             'policy_version': 3.2,
             'rule_group_name': 'REQUEST-921-PROTOCOL-ATTACK',
+            'empty_rule_group_name': 'REQUEST-920-PROTOCOL-ENFORCEMENT',
             'rule_id': '921120'
         })
 
@@ -3420,6 +3956,19 @@ class NetworkAppGatewayWafPolicyScenarioTest(ScenarioTest):
                  '--version {policy_version} '
                  '--group-name {rule_group_name}',
                  checks=[self.not_exists('managedRules.managedRuleSets[0].computedDisabledRules')])
+
+        self.cmd('network application-gateway waf-policy managed-rule rule-set update -g {rg} '
+                 '--policy-name {policy_name} '
+                 '--type {policy_type} '
+                 '--version {policy_version} '
+                 '--group-name {empty_rule_group_name}',
+                 checks=[
+                     self.check('managedRules.managedRuleSets[0].ruleGroupOverrides[0].ruleGroupName',
+                                self.kwargs['empty_rule_group_name']),
+                     self.check('managedRules.managedRuleSets[0].ruleGroupOverrides[0].rules | length(@)', 0),
+                     self.check('managedRules.managedRuleSets[0].computedDisabledRules[0].ruleGroupName',
+                                self.kwargs['empty_rule_group_name']),
+                 ])
 
 
 class NetworkDdosProtectionScenarioTest(LiveScenarioTest):
@@ -3730,6 +4279,51 @@ class NetworkExpressRouteScenarioTest(ScenarioTest):
 
         with self.assertRaisesRegex(CLIError, 'Please provide a complete resource ID'):
             self.cmd('network express-route gateway connection show --ids /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/myrg/providers/Microsoft.Network/expressRouteGateways/aaa')
+
+    @live_only()  # live_only as MultiCloud circuits need a real partner cloud account, contact service team for one
+    @unittest.skipUnless(
+        os.environ.get('AZURE_TEST_EXPRESS_ROUTE_PARTNER_ACCOUNT_ID') or
+        os.environ.get('AZURE_TEST_EXPRESS_ROUTE_ACTIVATION_KEY'),
+        'Set AZURE_TEST_EXPRESS_ROUTE_PARTNER_ACCOUNT_ID and/or AZURE_TEST_EXPRESS_ROUTE_ACTIVATION_KEY for live tests.')
+    @ResourceGroupPreparer(name_prefix='cli_test_express_route_multicloud', location='westus2')
+    def test_network_express_route_multicloud(self, resource_group):
+        workflows = [
+            ('account', '--partner-account-id', 'partnerAccountId',
+             os.environ.get('AZURE_TEST_EXPRESS_ROUTE_PARTNER_ACCOUNT_ID')),
+            ('activation', '--activation-key', 'activationKey',
+             os.environ.get('AZURE_TEST_EXPRESS_ROUTE_ACTIVATION_KEY')),
+        ]
+        for workflow, parameter, field, value in workflows:
+            if not value:
+                continue
+            with self.subTest(workflow=workflow):
+                self.kwargs.update({
+                    'rg': resource_group,
+                    'er': 'mccircuit-' + workflow,
+                    'parameter': parameter,
+                    'provisioning_value': value,
+                })
+                checks = [
+                    self.check('sku.name', 'MultiCloud_MeteredData'),
+                    self.check('sku.tier', 'MultiCloud'),
+                    self.check('sku.family', 'MeteredData'),
+                    self.check(field, '{provisioning_value}'),
+                    self.check("contains(['Standard', 'High', 'Maximum'], resiliencyLevel)", True),
+                ]
+                self.cmd('network express-route create -g {rg} -n {er} --bandwidth 1000 --provider aws --peering-location uswest2 '
+                         '--sku-tier MultiCloud --sku-family MeteredData {parameter} "{provisioning_value}"',
+                         checks=checks)
+                # No update step: the service currently returns InternalServerError on any re-PUT of a
+                # MultiCloud circuit. Add `express-route update` here once the service supports it.
+                self.cmd('network express-route show -g {rg} -n {er}', checks=checks)
+                self.cmd('network express-route list -g {rg}', checks=[
+                    self.check('length(@)', 1),
+                    self.check('[0].sku.name', 'MultiCloud_MeteredData'),
+                    self.check('[0].' + field, '{provisioning_value}'),
+                    self.check("contains(['Standard', 'High', 'Maximum'], [0].resiliencyLevel)", True),
+                ])
+                self.cmd('network express-route delete -g {rg} -n {er}')
+                self.cmd('network express-route list -g {rg}', checks=self.is_empty())
 
     @unittest.skip('Test is wrong, please fix. rg not found')
     @ResourceGroupPreparer(name_prefix='cli_test_express_route')
@@ -5471,8 +6065,127 @@ class NetworkRouteTableOperationScenarioTest(ScenarioTest):
         self.cmd('network route-table delete -g {rg} -n {table}')
         self.cmd('network route-table delete -g {rg} -n {table2}')
 
+    @ResourceGroupPreparer(name_prefix='cli_test_route_table_ecmp', location='eastasia')
+    def test_network_route_table_ecmp_route(self, resource_group):
+        self.kwargs.update({
+            'table': 'cli-test-rt-ecmp',
+            'route': 'ecmp-route',
+            'ip1': '10.0.0.1',
+            'ip2': '10.0.0.2',
+            'ip3': '10.0.0.3',
+            'prefix': '10.1.0.0/16'
+        })
+
+        # create route table
+        self.cmd('network route-table create -n {table} -g {rg}')
+
+        # create route with VirtualApplianceEcmp next hop type and ECMP IP addresses
+        self.cmd('network route-table route create --address-prefix {prefix} -n {route} -g {rg} '
+                 '--next-hop-type VirtualApplianceEcmp --route-table-name {table} '
+                 '--next-hop next-hop-ip-addresses="[{ip1},{ip2}]"',
+                 checks=[
+                     self.check('nextHopType', 'VirtualApplianceEcmp'),
+                     self.check('nextHop.nextHopIpAddresses[0]', '{ip1}'),
+                     self.check('nextHop.nextHopIpAddresses[1]', '{ip2}'),
+                     self.check('length(nextHop.nextHopIpAddresses)', 2)
+                 ])
+
+        # show route and verify ECMP next hop properties
+        self.cmd('network route-table route show -g {rg} --route-table-name {table} -n {route}',
+                 checks=[
+                     self.check('nextHopType', 'VirtualApplianceEcmp'),
+                     self.check('nextHop.nextHopIpAddresses[0]', '{ip1}'),
+                     self.check('nextHop.nextHopIpAddresses[1]', '{ip2}'),
+                     self.check('length(nextHop.nextHopIpAddresses)', 2)
+                 ])
+
+        # list routes and verify ECMP properties
+        self.cmd('network route-table route list -g {rg} --route-table-name {table}',
+                 checks=[
+                     self.check('length(@)', 1),
+                     self.check('[0].nextHopType', 'VirtualApplianceEcmp')
+                 ])
+
+        # update route to change ECMP IP addresses (add a third IP)
+        self.cmd('network route-table route update -g {rg} -n {route} --route-table-name {table} '
+                 '--next-hop next-hop-ip-addresses="[{ip1},{ip2},{ip3}]"',
+                 checks=[
+                     self.check('nextHopType', 'VirtualApplianceEcmp'),
+                     self.check('length(nextHop.nextHopIpAddresses)', 3),
+                     self.check('nextHop.nextHopIpAddresses[0]', '{ip1}'),
+                     self.check('nextHop.nextHopIpAddresses[1]', '{ip2}'),
+                     self.check('nextHop.nextHopIpAddresses[2]', '{ip3}')
+                 ])
+
+        self.cmd('network route-table route delete -g {rg} --route-table-name {table} -n {route}')
+        self.cmd('network route-table delete -g {rg} -n {table}')
+
 
 class NetworkVNetScenarioTest(ScenarioTest):
+
+    @ResourceGroupPreparer(name_prefix='cli_move_ip_configurations', location='eastus2euap')
+    def test_network_vnet_move_ip_configurations(self, resource_group):
+        self.kwargs.update({
+            'vnet': self.create_random_name('vnet', 12),
+            'subnet': self.create_random_name('subnet', 12),
+            'source_nic': self.create_random_name('srcnic', 12),
+            'target_nic': self.create_random_name('dstnic', 12),
+            'source_config': 'source-secondary',
+            'source_config_2': 'source-tertiary',
+            'target_config': 'target-secondary',
+            'target_config_2': 'target-tertiary',
+            'source_ip': '10.0.0.10',
+            'source_ip_2': '10.0.0.11',
+        })
+
+        self.cmd('network vnet create -g {rg} -n {vnet} --address-prefixes 10.0.0.0/16')
+        self.cmd(
+            'network vnet subnet create -g {rg} --vnet-name {vnet} -n {subnet} '
+            '--address-prefixes 10.0.0.0/24 --default-outbound false'
+        )
+        self.cmd('network nic create -g {rg} -n {source_nic} --vnet-name {vnet} --subnet {subnet}')
+        self.cmd('network nic create -g {rg} -n {target_nic} --vnet-name {vnet} --subnet {subnet}')
+        target_nic_id = self.cmd(
+            'network nic show -g {rg} -n {target_nic}'
+        ).get_output_in_json()['id']
+        self.kwargs['target_id'] = '{}/ipConfigurations/{}'.format(target_nic_id, self.kwargs['target_config'])
+        self.kwargs['target_id_2'] = '{}/ipConfigurations/{}'.format(
+            target_nic_id, self.kwargs['target_config_2']
+        )
+        self.kwargs['source_id'] = self.cmd(
+            'network nic ip-config create -g {rg} --nic-name {source_nic} -n {source_config} '
+            '--private-ip-address {source_ip}',
+            checks=self.check('privateIPAddress', '{source_ip}')
+        ).get_output_in_json()['id']
+        self.kwargs['source_id_2'] = self.cmd(
+            'network nic ip-config create -g {rg} --nic-name {source_nic} -n {source_config_2} '
+            '--private-ip-address {source_ip_2}',
+            checks=self.check('privateIPAddress', '{source_ip_2}')
+        ).get_output_in_json()['id']
+
+        self.cmd(
+            'network vnet move-ip-configurations -g {rg} -n {vnet} '
+            '--move-items "[0].source-ip-configuration.id={source_id}" '
+            '"[0].target-ip-configuration.id={target_id}" '
+            '"[1].source-ip-configuration.id={source_id_2}" '
+            '"[1].target-ip-configuration.id={target_id_2}"'
+        )
+
+        self.cmd(
+            'network nic ip-config list -g {rg} --nic-name {source_nic}',
+            checks=[
+                self.check("[?name == '{source_config}'] | length(@)", 0),
+                self.check("[?name == '{source_config_2}'] | length(@)", 0),
+            ]
+        )
+        self.cmd(
+            'network nic ip-config show -g {rg} --nic-name {target_nic} -n {target_config}',
+            checks=self.check('privateIPAddress', '{source_ip}')
+        )
+        self.cmd(
+            'network nic ip-config show -g {rg} --nic-name {target_nic} -n {target_config_2}',
+            checks=self.check('privateIPAddress', '{source_ip_2}')
+        )
 
     @AllowLargeResponse()
     @ResourceGroupPreparer(name_prefix='cli_vnet_test')
@@ -8058,6 +8771,12 @@ class NetworkTrafficManagerScenarioTest(ScenarioTest):
             ]
         )
 
+        # Confirm record-type cannot be changed after it has been set
+        with self.assertRaisesRegex(
+                HttpResponseError,
+                'Record type cannot be modified once set.'):
+            self.cmd('network traffic-manager profile update -n {tm} -g {rg} --record-type AAAA')
+
         # Clean up
         self.cmd('network traffic-manager endpoint delete -g {rg} --profile-name {tm} -t externalEndpoints -n {endpoint}')
         self.cmd('network traffic-manager profile delete -g {rg} -n {tm}')
@@ -8742,6 +9461,98 @@ class NetworkVirtualApplianceReimageScenarioTest(ScenarioTest):
             provisioning_state = self.cmd('network virtual-appliance show -g {rg} -n {nva_name}').get_output_in_json()['provisioningState']
 
         # Ensure that the provisioning state is 'Succeeded' after reimaging
+        self.cmd('network virtual-appliance show -g {rg} -n {nva_name}',
+                 checks=[
+                     self.check('provisioningState', 'Succeeded')
+                 ])
+
+class NetworkVirtualApplianceMigrationScenarioTest(ScenarioTest):
+    @live_only()
+    @ResourceGroupPreparer(location='eastus2euap', name_prefix='test_network_virtual_appliance_migration')
+    @AllowLargeResponse(size_kb=9999)
+    def test_network_virtual_appliance_migration(self, resource_group):
+        from time import sleep
+
+        # Variables to use in the test
+        subscriptionId = self.get_subscription_id()
+        self.kwargs.update({
+            'vwan': 'clitestvwan',  # Virtual WAN name
+            'vhub': 'clivhub',  # Virtual Hub name
+            'nva_name': 'clivirtualappliancemigration',  # NVA name
+            'rg': resource_group,
+            'subscription': subscriptionId,
+            'migration_type': 'MigrateToNewILBArchitecture',
+        })
+
+        # Add the required extension
+        self.cmd('extension add -n virtual-wan')
+
+        # Create Virtual WAN
+        self.cmd('network vwan create -n {vwan} -g {rg} --type Standard', checks=[
+            self.check('name', '{vwan}'),
+            self.check('type', 'Microsoft.Network/virtualWans')
+        ])
+
+        # Create Virtual Hub within the Virtual WAN
+        self.cmd('network vhub create -g {rg} -n {vhub} --vwan {vwan} --address-prefix 10.5.0.0/16 --sku Standard', checks=[
+            self.check('name', '{vhub}'),
+        ])
+
+        routing_state = self.cmd('network vhub show -g {rg} -n {vhub}').get_output_in_json()['routingState']
+        retry_count = 0
+        while routing_state != 'Provisioned':
+            if retry_count == 20:
+                break
+            retry_count += 1
+            sleep(360)
+            routing_state = self.cmd('network vhub show -g {rg} -n {vhub}').get_output_in_json()['routingState']
+
+        # Create the NVA
+        self.cmd('network virtual-appliance create -n {nva_name} -g {rg} --vhub {vhub} --vendor "checkpoint" '
+                 '--scale-unit 2 -v latest --asn 64512 --init-config "echo $abc"',
+                 checks=[
+                     self.check('name', '{nva_name}'),
+                     self.check('virtualApplianceAsn', 64512),
+                     self.check('cloudInitConfiguration', 'echo $abc')
+                 ])
+
+        # Phase 1: prepare the migration to the new ILB architecture
+        self.cmd('network virtual-appliance migration prepare -g {rg} -n {nva_name} --migration-type {migration_type}')
+
+        provisioning_state = self.cmd('network virtual-appliance show -g {rg} -n {nva_name}').get_output_in_json()['provisioningState']
+        retry_count = 0
+        while provisioning_state != 'Succeeded':
+            if retry_count == 20:
+                raise Exception(f"Prepare migration did not complete successfully. Last known provisioningState: {provisioning_state}")
+            retry_count += 1
+            sleep(60)
+            provisioning_state = self.cmd('network virtual-appliance show -g {rg} -n {nva_name}').get_output_in_json()['provisioningState']
+
+        # Phase 2: execute the migration
+        self.cmd('network virtual-appliance migration execute -g {rg} -n {nva_name} --migration-type {migration_type}')
+
+        provisioning_state = self.cmd('network virtual-appliance show -g {rg} -n {nva_name}').get_output_in_json()['provisioningState']
+        retry_count = 0
+        while provisioning_state != 'Succeeded':
+            if retry_count == 20:
+                raise Exception(f"Execute migration did not complete successfully. Last known provisioningState: {provisioning_state}")
+            retry_count += 1
+            sleep(60)
+            provisioning_state = self.cmd('network virtual-appliance show -g {rg} -n {nva_name}').get_output_in_json()['provisioningState']
+
+        # Phase 3: commit the migration to finalize the new ILB architecture
+        self.cmd('network virtual-appliance migration commit -g {rg} -n {nva_name} --migration-type {migration_type}')
+
+        # Ensure that the provisioning state is 'Succeeded' after committing the migration
+        provisioning_state = self.cmd('network virtual-appliance show -g {rg} -n {nva_name}').get_output_in_json()['provisioningState']
+        retry_count = 0
+        while provisioning_state != 'Succeeded':
+            if retry_count == 20:
+                raise Exception(f"Commit migration did not complete successfully. Last known provisioningState: {provisioning_state}")
+            retry_count += 1
+            sleep(60)
+            provisioning_state = self.cmd('network virtual-appliance show -g {rg} -n {nva_name}').get_output_in_json()['provisioningState']
+
         self.cmd('network virtual-appliance show -g {rg} -n {nva_name}',
                  checks=[
                      self.check('provisioningState', 'Succeeded')
@@ -9587,6 +10398,54 @@ class NetworkVirtualNetworkApplianceScenario(ScenarioTest):
 
         self.assertTrue(vna_list[0].get('id') == vna2_id)
 
+    @ResourceGroupPreparer(name_prefix='test_vna_capacity_provider', location='westus2')
+    def test_network_virtual_network_appliance_capacity_provider(self, resource_group):
+        self.kwargs.update({
+            'vnet_provider': 'vnet-provider',
+            'vnet_consumer': 'vnet-consumer',
+            'vnet_address': '10.10.0.0/16',
+            'subnet': 'VirtualNetworkApplianceSubnet',
+            'subnet_address': '10.10.0.0/24',
+            'capacity_provider': 'capacity-provider',
+            'vna': 'vna',
+        })
+
+        self.cmd('network vnet create -g {rg} -n {vnet_provider} --address-prefixes {vnet_address}')
+        self.kwargs['provider_subnet_id'] = self.cmd(
+            'network vnet subnet create -g {rg} -n {subnet} --vnet-name {vnet_provider} '
+            '--address-prefix {subnet_address} --default-outbound false --query id'
+        ).get_output_in_json()
+        self.kwargs['capacity_provider_id'] = self.cmd(
+            'network virtual-network-appliance create -g {rg} -n {capacity_provider} '
+            '--bandwidth-in-gbps 200 --subnet \"{{id:{provider_subnet_id}}}\" --query id'
+        ).get_output_in_json()
+
+        self.cmd('network vnet create -g {rg} -n {vnet_consumer} --address-prefixes {vnet_address}')
+        self.kwargs['consumer_subnet_id'] = self.cmd(
+            'network vnet subnet create -g {rg} -n {subnet} --vnet-name {vnet_consumer} '
+            '--address-prefix {subnet_address} --default-outbound false --query id'
+        ).get_output_in_json()
+
+        self.cmd(
+            'network virtual-network-appliance create -g {rg} -n {vna} '
+            '--subnet \"{{id:{consumer_subnet_id}}}\" '
+            '--capacity-provider \"{{id:{capacity_provider_id}}}\"',
+            checks=self.check('capacityProvider.id', '{capacity_provider_id}')
+        )
+        self.cmd(
+            'network virtual-network-appliance update -g {rg} -n {vna} '
+            '--capacity-provider \'{{"id":"{capacity_provider_id}"}}\'',
+            checks=self.check('capacityProvider.id', '{capacity_provider_id}')
+        )
+        self.cmd(
+            'network virtual-network-appliance show -g {rg} -n {vna}',
+            checks=self.check('capacityProvider.id', '{capacity_provider_id}')
+        )
+
+        vna_list = self.cmd('network virtual-network-appliance list -g {rg}').get_output_in_json()
+        consumer = next(item for item in vna_list if item['name'] == self.kwargs['vna'])
+        self.assertEqual(consumer['capacityProvider']['id'], self.kwargs['capacity_provider_id'])
+
     @ResourceGroupPreparer(name_prefix='test_vna_ip_version', location='eastus')
     def test_network_virtual_network_appliance_private_ip_address_version(self, resource_group):
         self.kwargs.update({
@@ -9716,6 +10575,116 @@ class DdosCustomPolicyScenarioTest(ScenarioTest):
 
         self.cmd('network ddos-custom-policy delete -g {rg} -n {policy_name} -y', checks=self.is_empty())
 
+    @ResourceGroupPreparer(name_prefix='test_ddos_cuspol_mr', location='centraluseuap')
+    def test_ddos_custom_policy_mitigation_rules(self, resource_group):
+        self.kwargs.update({
+            'policy_name': 'policy1',
+            'policy_name2': 'policy2',
+            'tcp_rule': '{name:mrTcp,traffic-scope:Tcp,'
+                        'tcp-default-mitigations:{per-source-rate-limiting:{packets-per-second:100000},'
+                        'per-source-connection-rate-limiting:{connections-per-second:1000}},'
+                        'source-policy-overrides:['
+                        '{policy-action:{action-type:Deny},conditions:{ip-prefixes:[198.51.100.0/24],geo-matches:[{country-code:CA}]}},'
+                        '{policy-action:{action-type:Permit},conditions:{ip-prefixes:[203.0.113.0/24],geo-matches:[{continent:NorthAmerica}]}}]}',
+            'udp_rule': '{name:mrUdp,traffic-scope:Udp,udp-default-mitigations:{per-source-rate-limiting:{packets-per-second:50000}}}',
+            'deny_override': '[{"policyAction":{"actionType":"Deny"},"conditions":{"ipPrefixes":["192.0.2.0/24"],'
+                             '"geoMatches":[{"continent":"Europe","countryCode":"FR"}]}}]',
+            'invalid_rule': '[{name:mrBad,traffic-scope:Udp,tcp-default-mitigations:{per-source-rate-limiting:{packets-per-second:1000}}}]',
+            'invalid_rate': '[{name:mrBad,traffic-scope:Udp,udp-default-mitigations:{per-source-rate-limiting:{packets-per-second:-1}}}]',
+        })
+        tcp_rule_checks = [
+            self.check('mitigationRules[0].name', 'mrTcp'),
+            self.check('mitigationRules[0].properties.trafficScope', 'Tcp'),
+            self.check('mitigationRules[0].properties.tcpDefaultMitigations.perSourceRateLimiting.packetsPerSecond', 100000),
+            self.check('mitigationRules[0].properties.tcpDefaultMitigations.perSourceConnectionRateLimiting.connectionsPerSecond', 1000),
+            self.check('mitigationRules[0].properties.sourcePolicyOverrides[0].policyAction.actionType', 'Deny'),
+            self.check('mitigationRules[0].properties.sourcePolicyOverrides[0].conditions.ipPrefixes[0]', '198.51.100.0/24'),
+            self.check('mitigationRules[0].properties.sourcePolicyOverrides[0].conditions.geoMatches[0].countryCode', 'CA'),
+            self.check('mitigationRules[0].properties.sourcePolicyOverrides[1].policyAction.actionType', 'Permit'),
+            self.check('mitigationRules[0].properties.sourcePolicyOverrides[1].conditions.ipPrefixes[0]', '203.0.113.0/24'),
+            self.check('mitigationRules[0].properties.sourcePolicyOverrides[1].conditions.geoMatches[0].continent', 'NorthAmerica'),
+        ]
+        udp_rule_checks = [
+            self.check('mitigationRules[1].name', 'mrUdp'),
+            self.check('mitigationRules[1].properties.trafficScope', 'Udp'),
+            self.check('mitigationRules[1].properties.udpDefaultMitigations.perSourceRateLimiting.packetsPerSecond', 50000),
+        ]
+
+        # detection and mitigation rules together
+        self.cmd('network ddos-custom-policy create -g {rg} -n {policy_name} --detection-rule-name dr1 '
+                 '--detection-mode TrafficThreshold --traffic-type Tcp --packets-per-second 1000000 '
+                 '--mitigation-rules [{tcp_rule}]', checks=[
+            self.check('length(detectionRules)', 1),
+            self.check('length(mitigationRules)', 1),
+        ] + tcp_rule_checks)
+
+        # re-running create merges new mitigation rules by name and keeps existing detection/mitigation rules
+        self.cmd('network ddos-custom-policy create -g {rg} -n {policy_name} --mitigation-rules [{udp_rule}]', checks=[
+            self.check('detectionRules[0].name', 'dr1'),
+            self.check('length(mitigationRules)', 2),
+        ] + tcp_rule_checks + udp_rule_checks)
+
+        self.cmd('network ddos-custom-policy show -g {rg} -n {policy_name}', checks=[
+            self.check('length(detectionRules)', 1),
+            self.check('length(mitigationRules)', 2),
+        ] + tcp_rule_checks + udp_rule_checks)
+
+        # replace, then clear, one rule's source policy overrides without touching other rules
+        self.cmd('network ddos-custom-policy update -g {rg} -n {policy_name} '
+                 '--set mitigationRules[0].properties.sourcePolicyOverrides=\'{deny_override}\'', checks=[
+            self.check('length(detectionRules)', 1),
+            self.check('length(mitigationRules[0].properties.sourcePolicyOverrides)', 1),
+            self.check('mitigationRules[0].properties.sourcePolicyOverrides[0].conditions.ipPrefixes[0]', '192.0.2.0/24'),
+            self.check('mitigationRules[0].properties.sourcePolicyOverrides[0].conditions.geoMatches[0].continent', 'Europe'),
+            self.check('mitigationRules[0].properties.sourcePolicyOverrides[0].conditions.geoMatches[0].countryCode', 'FR'),
+            self.check('mitigationRules[0].properties.tcpDefaultMitigations.perSourceRateLimiting.packetsPerSecond', 100000),
+        ] + udp_rule_checks)
+        self.cmd('network ddos-custom-policy update -g {rg} -n {policy_name} '
+                 '--remove mitigationRules[0].properties.sourcePolicyOverrides', checks=[
+            self.check('length(detectionRules)', 1),
+            self.check('length(mitigationRules[0].properties.sourcePolicyOverrides || `[]`)', 0),
+        ] + udp_rule_checks)
+
+        # unrelated update keeps all rules
+        self.cmd('network ddos-custom-policy update -g {rg} -n {policy_name} --tags env=test', checks=[
+            self.check('tags.env', 'test'),
+            self.check('length(detectionRules)', 1),
+            self.check('length(mitigationRules)', 2),
+        ])
+
+        # update --mitigation-rules replaces the whole collection and keeps detection rules
+        self.cmd('network ddos-custom-policy update -g {rg} -n {policy_name} --mitigation-rules [{udp_rule}]', checks=[
+            self.check('detectionRules[0].name', 'dr1'),
+            self.check('length(mitigationRules)', 1),
+            self.check('mitigationRules[0].name', 'mrUdp'),
+            self.check('mitigationRules[0].properties.udpDefaultMitigations.perSourceRateLimiting.packetsPerSecond', 50000),
+        ])
+
+        # mitigation-only policy
+        self.cmd('network ddos-custom-policy create -g {rg} -n {policy_name2} --mitigation-rules [{udp_rule}]', checks=[
+            self.check('length(detectionRules || `[]`)', 0),
+            self.check('length(mitigationRules)', 1),
+            self.check('mitigationRules[0].properties.udpDefaultMitigations.perSourceRateLimiting.packetsPerSecond', 50000),
+        ])
+
+        self.cmd('network ddos-custom-policy list -g {rg}', checks=[
+            self.check('length(@)', 2),
+            self.check("length([?name=='{policy_name}'] | [0].mitigationRules)", 1),
+            self.check("[?name=='{policy_name2}'] | [0].mitigationRules[0].name", 'mrUdp'),
+        ])
+        self.cmd('network ddos-custom-policy list', checks=[
+            self.check("[?name=='{policy_name2}' && contains(id, '{rg}')] | [0].mitigationRules[0].name", 'mrUdp'),
+        ])
+
+        # service-side validation errors are surfaced
+        with self.assertRaisesRegex(HttpResponseError, 'DdosCustomPolicyHasInvalidProperties'):
+            self.cmd('network ddos-custom-policy create -g {rg} -n policy3 --mitigation-rules "{invalid_rule}"')
+        with self.assertRaisesRegex(HttpResponseError, 'DdosCustomPolicyHasInvalidProperties'):
+            self.cmd('network ddos-custom-policy create -g {rg} -n policy3 --mitigation-rules "{invalid_rate}"')
+
+        self.cmd('network ddos-custom-policy delete -g {rg} -n {policy_name} -y')
+        self.cmd('network ddos-custom-policy delete -g {rg} -n {policy_name2} -y')
+
     @ResourceGroupPreparer(name_prefix='test_ddos_cuspol_lb', location='eastus')
     def test_ddos_custom_policy_attach_to_lb_fip(self, resource_group):
         self.kwargs.update({
@@ -9752,6 +10721,68 @@ class DdosCustomPolicyScenarioTest(ScenarioTest):
         ])
 
         self.cmd('network ddos-custom-policy delete -g {rg} -n {policy_name} -y')
+
+    @ResourceGroupPreparer(name_prefix='test_ddos_cuspol_pip', location='eastus')
+    def test_ddos_custom_policy_attach_to_public_ip(self, resource_group):
+        self.kwargs.update({
+            'policy_name': 'policy1',
+            'policy_name2': 'policy2',
+            'pip_name': 'pip1',
+        })
+
+        dcp = self.cmd('network ddos-custom-policy create -g {rg} -n {policy_name} '
+                       '--detection-rule-name rule1 --detection-mode TrafficThreshold '
+                       '--traffic-type Tcp --packets-per-second 1000000', checks=[
+            self.check('name', '{policy_name}'),
+        ]).get_output_in_json()
+        self.kwargs['dcp_id'] = dcp['id']
+
+        dcp2 = self.cmd('network ddos-custom-policy create -g {rg} -n {policy_name2} '
+                        '--detection-rule-name rule1 --detection-mode TrafficThreshold '
+                        '--traffic-type Tcp --packets-per-second 2000000', checks=[
+            self.check('name', '{policy_name2}'),
+        ]).get_output_in_json()
+        self.kwargs['dcp_id2'] = dcp2['id']
+
+        # A DDoS custom policy can only be attached to an instance-level public IP,
+        # i.e. a public IP associated with a NIC's IP configuration. Create the public
+        # IP and associate it with a NIC to make it eligible.
+        self.cmd('network public-ip create -g {rg} -n {pip_name} --sku Standard '
+                 '--allocation-method Static', checks=[
+            self.check('publicIp.name', '{pip_name}'),
+            self.check('publicIp.provisioningState', 'Succeeded'),
+        ])
+
+        self.cmd('network vnet create -g {rg} -n vnet1 --subnet-name subnet1')
+        self.cmd('network nic create -g {rg} -n nic1 --vnet-name vnet1 --subnet subnet1 '
+                 '--public-ip-address {pip_name}')
+
+        # Attach the DDoS custom policy to the (now instance-level) public IP
+        self.cmd('network public-ip update -g {rg} -n {pip_name} '
+                 '--ddos-custom-policy id={dcp_id}', checks=[
+            self.check('ddosSettings.ddosCustomPolicy.id', '{dcp_id}'),
+        ])
+
+        self.cmd('network public-ip show -g {rg} -n {pip_name}', checks=[
+            self.check('ddosSettings.ddosCustomPolicy.id', '{dcp_id}'),
+        ])
+
+        # Replace the attached policy on the existing public IP
+        self.cmd('network public-ip update -g {rg} -n {pip_name} '
+                 '--ddos-custom-policy id={dcp_id2}', checks=[
+            self.check('ddosSettings.ddosCustomPolicy.id', '{dcp_id2}'),
+        ])
+
+        # Remove the policy from the public IP
+        self.cmd('network public-ip update -g {rg} -n {pip_name} '
+                 '--ddos-custom-policy null', checks=[
+            self.check('ddosSettings.ddosCustomPolicy', None),
+        ])
+
+        self.cmd('network nic delete -g {rg} -n nic1')
+        self.cmd('network public-ip delete -g {rg} -n {pip_name}')
+        self.cmd('network ddos-custom-policy delete -g {rg} -n {policy_name} -y')
+        self.cmd('network ddos-custom-policy delete -g {rg} -n {policy_name2} -y')
 
 
 class NetworkPrivateEndpointScenarioTest(ScenarioTest):
@@ -9889,6 +10920,95 @@ class NetworkPrivateEndpointScenarioTest(ScenarioTest):
         # Basic list checks
         self.cmd('network private-endpoint list -g {rg}', checks=[
             self.check('length(@)', 3)
+        ])
+
+    @ResourceGroupPreparer(name_prefix='test_network_private_endpoint_billing_sku', location='eastus2')
+    @StorageAccountPreparer(name_prefix='sapebsku', kind='StorageV2')
+    def test_network_private_endpoint_billing_sku(self, resource_group, storage_account):
+        self.kwargs.update({
+            'sa': storage_account,
+            'rg': resource_group,
+            'location': 'eastus2',
+
+            'vnet': 'vnetbsku',
+            'subnet_pe': 'subnetpe',
+            'subnet_pe_prefix': '10.0.1.0/24',
+            'vnet_prefix': '10.0.0.0/16',
+
+            'pe_conn': 'cn',
+            'pe_fixed': 'pefixed',
+            'pe_paygo': 'pepaygo',
+            'nic_fixed': 'nicfixed',
+            'nic_paygo': 'nicpaygo',
+        })
+
+        # VNet + Private Endpoint subnet
+        self.cmd(
+            'network vnet create -g {rg} -n {vnet} -l {location} '
+            '--address-prefixes {vnet_prefix} '
+            '--subnet-name {subnet_pe} --subnet-prefixes {subnet_pe_prefix}'
+        )
+        self.cmd(
+            'network vnet subnet update -g {rg} -n {subnet_pe} --vnet-name {vnet} '
+            '--disable-private-endpoint-network-policies'
+        )
+
+        # Storage PLR
+        pr = self.cmd(
+            'storage account private-link-resource list --account-name {sa} -g {rg}'
+        ).get_output_in_json()
+        self.kwargs['group_id'] = pr[0]['groupId']
+
+        storage = self.cmd(
+            'storage account show -n {sa} -g {rg}'
+        ).get_output_in_json()
+        self.kwargs['sa_id'] = storage['id']
+
+        # Create with billing sku Fixed
+        self.cmd(
+            'network private-endpoint create -g {rg} -n {pe_fixed} '
+            '--vnet-name {vnet} --subnet {subnet_pe} '
+            '--group-id {group_id} '
+            '--private-connection-resource-id {sa_id} '
+            '--connection-name {pe_conn} '
+            '-l {location} --nic-name {nic_fixed} '
+            '--billing-sku Fixed',
+            checks=[
+                self.check('name', '{pe_fixed}'),
+                self.check('provisioningState', 'Succeeded'),
+                self.check('billingSku', 'Fixed'),
+            ]
+        )
+
+        # Create with billing sku PayAsYouGo
+        self.cmd(
+            'network private-endpoint create -g {rg} -n {pe_paygo} '
+            '--vnet-name {vnet} --subnet {subnet_pe} '
+            '--group-id {group_id} '
+            '--private-connection-resource-id {sa_id} '
+            '--connection-name {pe_conn} '
+            '-l {location} --nic-name {nic_paygo} '
+            '--billing-sku PayAsYouGo',
+            checks=[
+                self.check('name', '{pe_paygo}'),
+                self.check('provisioningState', 'Succeeded'),
+                self.check('billingSku', 'PayAsYouGo'),
+            ]
+        )
+
+        # Update billing sku PayAsYouGo -> Fixed
+        self.cmd(
+            'network private-endpoint update -g {rg} -n {pe_paygo} '
+            '--billing-sku Fixed',
+            checks=[
+                self.check('name', '{pe_paygo}'),
+                self.check('provisioningState', 'Succeeded'),
+                self.check('billingSku', 'Fixed'),
+            ]
+        )
+
+        self.cmd('network private-endpoint show -g {rg} -n {pe_fixed}', checks=[
+            self.check('billingSku', 'Fixed'),
         ])
 
 

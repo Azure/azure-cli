@@ -9,10 +9,12 @@ import os
 import re
 import time
 import tempfile
+import zipfile
 import requests
 import datetime
 
-from azure.cli.testsdk.scenario_tests import AllowLargeResponse, record_only
+from azure.cli.testsdk.scenario_tests import AllowLargeResponse, RecordingProcessor, record_only
+from azure.cli.testsdk.scenario_tests.utilities import is_text_payload
 from azure.cli.testsdk import (ScenarioTest, LocalContextScenarioTest, LiveScenarioTest, ResourceGroupPreparer,
                                StorageAccountPreparer, KeyVaultPreparer, JMESPathCheck, live_only, VirtualNetworkPreparer)
 from azure.cli.testsdk.checkers import JMESPathCheckNotExists, JMESPathPatternCheck
@@ -30,6 +32,45 @@ LINUX_ASP_LOCATION_WEBAPP = 'eastus2'
 LINUX_ASP_LOCATION_FUNCTIONAPP = 'ukwest'
 FLEX_ASP_LOCATION_FUNCTIONAPP = 'eastasia'
 WINDOWS_ASP_LOCATION_CHINACLOUD_WEBAPP = 'chinaeast'
+STORAGE_LOCAL_AUTH_POLICY_SKIP_TAGS = {'Az.Sec.DisableLocalAuth.Storage::Skip': 'true'}
+
+
+def _create_containerapp_managed_environment(test, resource_group, environment_name, location, display_location):
+    vnet_name = test.create_random_name('containerappvnet', 24)
+    test.cmd('network vnet create --address-prefixes 14.0.0.0/23 -g {} -n {} -l {}'
+             .format(resource_group, vnet_name, location))
+    subnet_id = test.cmd(
+        'network vnet subnet create --address-prefixes 14.0.0.0/23 '
+        '--delegations Microsoft.App/environments -n infrastructure -g {} --vnet-name {}'
+        .format(resource_group, vnet_name)
+    ).get_output_in_json()['id']
+
+    return test.cmd(
+        'containerapp env create --name {} --resource-group {} --location {} '
+        '--logs-destination none --infrastructure-subnet-resource-id {}'
+        .format(environment_name, resource_group, location, subnet_id)
+    ).assert_with_checks([
+        JMESPathCheck('name', environment_name),
+        JMESPathCheck('resourceGroup', resource_group),
+        JMESPathCheck('location', display_location)
+    ])
+
+
+class StorageSasSignatureReplacer(RecordingProcessor):
+    def _replace(self, value):
+        return re.sub(r'(?i)(sig=)[^&"\'\s\\]+', r'\1fakeSasSignature', value)
+
+    def process_request(self, request):
+        request.uri = self._replace(request.uri)
+        if is_text_payload(request) and request.body:
+            body = request.body.decode('utf-8') if isinstance(request.body, bytes) else str(request.body)
+            request.body = self._replace(body)
+        return request
+
+    def process_response(self, response):
+        if is_text_payload(response) and response['body']['string']:
+            response['body']['string'] = self._replace(response['body']['string'])
+        return response
 
 
 class FunctionappACRScenarioTest(ScenarioTest):
@@ -171,11 +212,11 @@ class FunctionappACRDeploymentScenarioTest(ScenarioTest):
 
 class FunctionAppReservedInstanceTest(ScenarioTest):
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_reserved_instance(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappwithreservedinstance', 40)
-        self.cmd('functionapp create -g {} -n {} -c {} -s {} --os-type Windows --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -c {} -s {} --os-type Windows --functions-version 4 --runtime dotnet-isolated --runtime-version 10'
                  .format(resource_group, functionapp_name, WINDOWS_ASP_LOCATION_FUNCTIONAPP, storage_account)).assert_with_checks([
                      JMESPathCheck('state', 'Running'),
                      JMESPathCheck('name', functionapp_name),
@@ -193,19 +234,19 @@ class FunctionAppReservedInstanceTest(ScenarioTest):
 
 class FunctionAppHttpsOnlyTest(ScenarioTest):
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_https_only(self, resource_group, storage_account):
         functionapp_name = self.create_random_name('function', 40)
         linux_plan = "linux_plan"
         windows_plan = "windows_plan"
         self.cmd(f'appservice plan create -n {linux_plan} -g {resource_group} --is-linux')
-        self.cmd(f'appservice plan create -n {windows_plan} -g {resource_group}')
+        self.cmd(f'appservice plan create -n {windows_plan} -g {resource_group} --is-linux false')
 
-        self.cmd(f'functionapp create -g {resource_group} -n {functionapp_name} --plan {windows_plan} --os-type windows -s {storage_account} --https-only --functions-version 4').assert_with_checks([JMESPathCheck('httpsOnly', True)])
+        self.cmd(f'functionapp create -g {resource_group} -n {functionapp_name} --plan {windows_plan} --os-type windows --runtime dotnet-isolated --runtime-version 10 -s {storage_account} --https-only --functions-version 4').assert_with_checks([JMESPathCheck('httpsOnly', True)])
         functionapp_name = self.create_random_name('function', 40)
         self.cmd(f'functionapp create -g {resource_group} -n {functionapp_name} --plan {linux_plan} --os-type linux --runtime python -s {storage_account} --https-only true --functions-version 4').assert_with_checks([JMESPathCheck('httpsOnly', True)])
         functionapp_name = self.create_random_name('function', 40)
-        self.cmd(f'functionapp create -g {resource_group} -n {functionapp_name} --plan {windows_plan} --os-type windows -s {storage_account} --functions-version 4').assert_with_checks([JMESPathCheck('httpsOnly', False)])
+        self.cmd(f'functionapp create -g {resource_group} -n {functionapp_name} --plan {windows_plan} --os-type windows --runtime dotnet-isolated --runtime-version 10 -s {storage_account} --functions-version 4').assert_with_checks([JMESPathCheck('httpsOnly', False)])
         functionapp_name = self.create_random_name('function', 40)
         self.cmd(f'functionapp create -g {resource_group} -n {functionapp_name} --plan {linux_plan} --os-type linux --runtime python -s {storage_account} --https-only false --functions-version 4').assert_with_checks([JMESPathCheck('httpsOnly', False)])
 
@@ -253,7 +294,7 @@ class FunctionAppWithPlanE2ETest(ScenarioTest):
             'func-e2e', 24), self.create_random_name('func-e2e', 24)
         plan = self.create_random_name('func-e2e-plan', 24)
         storage, storage2 = self.create_random_name('funcstorage1', 24), self.create_random_name('funcstorage2', 24)
-        plan_id = self.cmd('appservice plan create -g {} -n {}'.format(
+        plan_id = self.cmd('appservice plan create -g {} -n {} --is-linux false'.format(
             resource_group, plan)).get_output_in_json()['id']
         self.cmd('appservice plan list -g {}'.format(resource_group))
         self.cmd(
@@ -261,13 +302,13 @@ class FunctionAppWithPlanE2ETest(ScenarioTest):
         storage_account_id2 = self.cmd('storage account create --name {} -g {} -l {} --sku Standard_LRS --allow-blob-public-access false'.format(
             storage2, resource_group2, WINDOWS_ASP_LOCATION_FUNCTIONAPP)).get_output_in_json()['id']
 
-        self.cmd('functionapp create -g {} -n {} -p {} -s {} --functions-version 4'.format(resource_group, functionapp_name, plan, storage), checks=[
+        self.cmd('functionapp create -g {} -n {} -p {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'.format(resource_group, functionapp_name, plan, storage), checks=[
             JMESPathCheck('state', 'Running'),
             JMESPathCheck('name', functionapp_name),
             JMESPathCheck('hostNames[0]',
                           functionapp_name + '.azurewebsites.net')
         ])
-        self.cmd('functionapp create -g {} -n {} -p {} -s {} --functions-version 4'.format(resource_group2,
+        self.cmd('functionapp create -g {} -n {} -p {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'.format(resource_group2,
                                                                      functionapp_name2, plan_id, storage_account_id2))
         self.cmd(
             'functionapp delete -g {} -n {}'.format(resource_group, functionapp_name))
@@ -322,8 +363,8 @@ class FunctionAppWithPlanE2ETest(ScenarioTest):
         self.cmd('functionapp config show -g {} -n {}'.format(resource_group, functionapp), checks=[
             JMESPathCheck('linuxFxVersion', 'Java|11')])
 
-    @ResourceGroupPreparer(location=LINUX_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @ResourceGroupPreparer(location='eastus')
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_on_linux_app_service_powershell(self, resource_group, storage_account):
         plan = self.create_random_name(prefix='funcapplinplan', length=24)
         functionapp = self.create_random_name(
@@ -345,10 +386,10 @@ class FunctionAppWithPlanE2ETest(ScenarioTest):
         self.assertTrue('functionapp,linux' in result[0]['kind'])
 
         self.cmd('functionapp config show -g {} -n {}'.format(resource_group, functionapp), checks=[
-            JMESPathCheck('linuxFxVersion', 'PowerShell|7.4')])
+            JMESPathCheck('linuxFxVersion', 'PowerShell|7.6')])
 
-    @ResourceGroupPreparer(location=LINUX_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @ResourceGroupPreparer(location='eastus')
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_on_linux_app_service_powershell_with_runtime_version(self, resource_group, storage_account):
         plan = self.create_random_name(prefix='funcapplinplan', length=24)
         functionapp = self.create_random_name(
@@ -358,7 +399,7 @@ class FunctionAppWithPlanE2ETest(ScenarioTest):
             JMESPathCheck('reserved', True),
             JMESPathCheck('sku.name', 'S1'),
         ])
-        self.cmd('functionapp create -g {} -n {} --plan {} -s {} --runtime powershell --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} --plan {} -s {} --runtime powershell --runtime-version 7.6 --functions-version 4'
                  .format(resource_group, functionapp, plan, storage_account),
                  checks=[
                      JMESPathCheck('name', functionapp)
@@ -370,36 +411,36 @@ class FunctionAppWithPlanE2ETest(ScenarioTest):
         self.assertTrue('functionapp,linux' in result[0]['kind'])
 
         self.cmd('functionapp config show -g {} -n {}'.format(resource_group, functionapp), checks=[
-            JMESPathCheck('linuxFxVersion', 'PowerShell|7.4')])
+            JMESPathCheck('linuxFxVersion', 'PowerShell|7.6')])
 
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_on_windows_app_service_dotnet_with_runtime_version(self, resource_group, storage_account):
         plan = self.create_random_name(prefix='funcapplinplan', length=24)
         functionapp = self.create_random_name(
             prefix='functionapp-windows', length=24)
         self.cmd('functionapp plan create -g {} -n {} --sku S1'.format(resource_group, plan))
-        self.cmd('functionapp create -g {} -n {} --plan {} -s {} --runtime dotnet-isolated --runtime-version 8 --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} --plan {} -s {} --runtime dotnet-isolated --runtime-version 10 --functions-version 4'
                  .format(resource_group, functionapp, plan, storage_account))
         self.cmd('functionapp config show -g {} -n {}'.format(resource_group, functionapp), checks=[
-            JMESPathCheck('netFrameworkVersion', 'v8.0')])
+            JMESPathCheck('netFrameworkVersion', 'v10.0')])
 
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_on_linux_app_service_dotnet_with_runtime_version(self, resource_group, storage_account):
         plan = self.create_random_name(prefix='funcapplinplan', length=24)
         functionapp = self.create_random_name(
             prefix='functionapp-linux', length=24)
         self.cmd('functionapp plan create -g {} -n {} --sku S1 --is-linux'.format(resource_group, plan))
-        self.cmd('functionapp create -g {} -n {} --plan {} -s {} --runtime dotnet-isolated --runtime-version 8 --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} --plan {} -s {} --runtime dotnet-isolated --runtime-version 10 --functions-version 4'
                  .format(resource_group, functionapp, plan, storage_account))
         self.cmd('functionapp config show -g {} -n {}'.format(resource_group, functionapp), checks=[
-            JMESPathCheck('linuxFxVersion', 'DOTNET-ISOLATED|8.0')])
+            JMESPathCheck('linuxFxVersion', 'DOTNET-ISOLATED|10.0')])
 
 
 class FunctionUpdatePlan(ScenarioTest):
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_move_plan_to_elastic(self, resource_group, storage_account):
         functionapp_name = self.create_random_name('functionappelastic', 40)
         ep_plan_name = self.create_random_name('somerandomplan', 40)
@@ -418,7 +459,7 @@ class FunctionUpdatePlan(ScenarioTest):
             JMESPathCheck('sku.name', 'S1')
         ])
 
-        self.cmd('functionapp create -g {} -n {} --plan {} -s {} --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} --plan {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'
                  .format(resource_group, functionapp_name, second_plan_name, storage_account)).assert_with_checks([
                      JMESPathCheck('state', 'Running'),
                      JMESPathCheck('name', functionapp_name),
@@ -466,12 +507,12 @@ class FunctionUpdatePlan(ScenarioTest):
 
 class FunctionAppWithConsumptionPlanE2ETest(ScenarioTest):
     @ResourceGroupPreparer(name_prefix='azurecli-functionapp-c-e2e', location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_consumption_e2e(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappconsumption', 40)
 
-        self.cmd('functionapp create -g {} -n {} -c {} -s {} --runtime dotnet --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -c {} -s {} --runtime dotnet-isolated --runtime-version 10 --functions-version 4'
                  .format(resource_group, functionapp_name, WINDOWS_ASP_LOCATION_FUNCTIONAPP, storage_account)).assert_with_checks([
                      JMESPathCheck('state', 'Running'),
                      JMESPathCheck('name', functionapp_name),
@@ -494,12 +535,12 @@ class FunctionAppWithConsumptionPlanE2ETest(ScenarioTest):
             'functionapp delete -g {} -n {}'.format(resource_group, functionapp_name))
 
     @ResourceGroupPreparer(name_prefix='azurecli-functionapp-c-e2e-ragrs', location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer(sku='Standard_RAGRS')
+    @StorageAccountPreparer(sku='Standard_RAGRS', kind='StorageV2')
     def test_functionapp_consumption_ragrs_storage_e2e(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappconsumption', 40)
 
-        self.cmd('functionapp create -g {} -n {} -c {} -s {} --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -c {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'
                  .format(resource_group, functionapp_name, WINDOWS_ASP_LOCATION_FUNCTIONAPP, storage_account)).assert_with_checks([
                      JMESPathCheck('state', 'Running'),
                      JMESPathCheck('name', functionapp_name),
@@ -518,7 +559,7 @@ class FunctionAppWithConsumptionPlanE2ETest(ScenarioTest):
 class FunctionWorkloadProfile(ScenarioTest):
     @AllowLargeResponse()
     @ResourceGroupPreparer(location='northeurope')
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_workloadprofiles(self, resource_group, storage_account):
         
         functionapp_name = self.create_random_name(
@@ -630,6 +671,7 @@ class FunctionAppWithLinuxConsumptionPlanTest(ScenarioTest):
         self.cmd('functionapp config appsettings list -g {} -n {}'.format(resource_group, functionapp_name), checks=[
             JMESPathCheck("[?name=='FUNCTIONS_WORKER_RUNTIME'].value|[0]", 'java')])
 
+    @unittest.skip('PowerShell 7.4 reached end-of-life; Linux Consumption does not support PowerShell 7.6.')
     @ResourceGroupPreparer(name_prefix='azurecli-functionapp-linux', location=LINUX_ASP_LOCATION_FUNCTIONAPP)
     @StorageAccountPreparer()
     def test_functionapp_consumption_linux_powershell(self, resource_group, storage_account):
@@ -652,6 +694,7 @@ class FunctionAppWithLinuxConsumptionPlanTest(ScenarioTest):
         self.cmd('functionapp config show -g {} -n {}'.format(resource_group, functionapp_name), checks=[
             JMESPathCheck('linuxFxVersion', 'PowerShell|7.4')])
 
+    @unittest.skip('Supported .NET versions reached end-of-life; Linux Consumption does not support .NET 10.')
     @ResourceGroupPreparer(name_prefix='azurecli-functionapp-linux', location=LINUX_ASP_LOCATION_FUNCTIONAPP)
     @StorageAccountPreparer()
     def test_functionapp_consumption_linux_dotnet_isolated(self, resource_group, storage_account):
@@ -671,8 +714,8 @@ class FunctionAppWithLinuxConsumptionPlanTest(ScenarioTest):
 
 
 class FunctionappDaprConfig(ScenarioTest):
-    @ResourceGroupPreparer(location='northeurope')
-    @StorageAccountPreparer()
+    @ResourceGroupPreparer(location='northeurope', additional_tags=STORAGE_LOCAL_AUTH_POLICY_SKIP_TAGS)
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_enable_dapr(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappdapr', 32)
@@ -680,10 +723,10 @@ class FunctionappDaprConfig(ScenarioTest):
             'managedenvironment', 40
         )
 
-        self.cmd('containerapp env create --name {} --resource-group {} --location northeurope --logs-destination none'
-            .format(managed_environment_name, resource_group))
+        _create_containerapp_managed_environment(
+            self, resource_group, managed_environment_name, 'northeurope', 'North Europe')
 
-        self.cmd('functionapp create -g {} -n {} -s {} --environment {} --functions-version 4 --enable-dapr false'.format(
+        self.cmd('functionapp create -g {} -n {} -s {} --image mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0 --environment {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10 --enable-dapr false'.format(
             resource_group,
             functionapp_name,
             storage_account,
@@ -1344,6 +1387,199 @@ class FunctionAppFlexMigrationTest(LiveScenarioTest):
         self.assertTrue(tgt_cors_config['supportCredentials'])
 
 
+class FunctionAppFlexMigrationInPlaceTest(ScenarioTest):
+    _STAGE_RESOURCE_LOCATION = 'northcentralus'
+    _STAGE_SITE_LOCATION = 'North Central US (Stage)'
+
+    def __init__(self, method_name):
+        super().__init__(method_name, recording_processors=[StorageSasSignatureReplacer()])
+
+    def _create_stage_consumption_app(self, resource_group, storage_account, app_name):
+        plan_name = self.create_random_name('inplace-plan', 24)
+        subscription_id = self.get_subscription_id()
+        if self.in_recording:
+            self.name_replacer.register_name_pair(
+                subscription_id, '00000000-0000-0000-0000-000000000000')
+        plan_id = (
+            '/subscriptions/{}/resourceGroups/{}/providers/Microsoft.Web/serverfarms/{}'
+            .format(subscription_id, resource_group, plan_name)
+        )
+        plan_url = 'https://management.azure.com{}?api-version=2024-11-01'.format(plan_id)
+
+        self.kwargs.update({
+            'plan_url': plan_url,
+            'plan_body': json.dumps({
+                'location': self._STAGE_SITE_LOCATION,
+                'kind': 'linux',
+                'sku': {
+                    'name': 'Y1',
+                    'tier': 'Dynamic',
+                    'size': 'Y1',
+                    'family': 'Y',
+                    'capacity': 0
+                },
+                'properties': {
+                    'reserved': True
+                }
+            }),
+        })
+        self.cmd("rest --method put --url '{plan_url}' --body '{plan_body}'")
+
+        connection_string = self.cmd(
+            'storage account show-connection-string -g {} -n {} --query connectionString -o tsv'
+            .format(resource_group, storage_account)
+        ).output.strip()
+        container_name = 'source-packages'
+        blob_name = '{}.zip'.format(app_name)
+        package_path = os.path.join(tempfile.gettempdir(), blob_name)
+        try:
+            with zipfile.ZipFile(package_path, 'w') as package:
+                package.writestr('host.json', '{"version":"2.0"}')
+                package.writestr('hello/function.json', json.dumps({
+                    'bindings': [
+                        {
+                            'authLevel': 'anonymous',
+                            'type': 'httpTrigger',
+                            'direction': 'in',
+                            'name': 'req',
+                            'methods': ['get']
+                        },
+                        {
+                            'type': 'http',
+                            'direction': 'out',
+                            'name': 'res'
+                        }
+                    ]
+                }))
+                package.writestr(
+                    'hello/index.js',
+                    "module.exports = async function (context) { context.res = { body: 'Hello, CV1!' }; };"
+                )
+
+            self.kwargs.update({
+                'connection_string': connection_string,
+                'container_name': container_name,
+                'blob_name': blob_name,
+                'package_path': package_path,
+                'sas_expiry': (
+                    datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)
+                ).strftime('%Y-%m-%dT%H:%MZ'),
+            })
+            self.cmd(
+                'storage container create --name {container_name} '
+                '--connection-string "{connection_string}"'
+            )
+            if self.in_recording:
+                self.disable_recording = True
+                try:
+                    self.cmd(
+                        'storage blob upload --container-name {container_name} --name {blob_name} '
+                        '--file "{package_path}" --connection-string "{connection_string}"'
+                    )
+                finally:
+                    self.disable_recording = False
+            package_url = self.cmd(
+                'storage blob generate-sas --container-name {container_name} --name {blob_name} '
+                '--permissions r --expiry {sas_expiry} --full-uri '
+                '--connection-string "{connection_string}" -o tsv'
+            ).output.strip()
+        finally:
+            if os.path.exists(package_path):
+                os.remove(package_path)
+
+        site_id = (
+            '/subscriptions/{}/resourceGroups/{}/providers/Microsoft.Web/sites/{}'
+            .format(subscription_id, resource_group, app_name)
+        )
+        self.kwargs.update({
+            'site_url': 'https://management.azure.com{}?api-version=2024-11-01'.format(site_id),
+            'site_body': json.dumps({
+                'location': self._STAGE_SITE_LOCATION,
+                'kind': 'functionapp,linux',
+                'properties': {
+                    'serverFarmId': plan_id,
+                    'reserved': True,
+                    'httpsOnly': True,
+                    'siteConfig': {
+                        'linuxFxVersion': 'Node|22',
+                        'appSettings': [
+                            {'name': 'AzureWebJobsStorage', 'value': connection_string},
+                            {'name': 'WEBSITE_CONTENTAZUREFILECONNECTIONSTRING', 'value': connection_string},
+                            {'name': 'WEBSITE_CONTENTSHARE', 'value': app_name},
+                            {'name': 'FUNCTIONS_EXTENSION_VERSION', 'value': '~4'},
+                            {'name': 'FUNCTIONS_WORKER_RUNTIME', 'value': 'node'},
+                            {'name': 'WEBSITE_RUN_FROM_PACKAGE', 'value': package_url},
+                        ]
+                    }
+                }
+            }),
+        })
+        self.cmd("rest --method put --url '{site_url}' --body '{site_body}'")
+
+    @ResourceGroupPreparer(location=_STAGE_RESOURCE_LOCATION)
+    @StorageAccountPreparer()
+    def test_functionapp_flex_migration_in_place(self, resource_group, storage_account):
+        """In-place upgrade: CV1 Linux Consumption → Flex Consumption (same site, same name)."""
+        src_name = self.create_random_name('inplace-func', 24)
+
+        self._create_stage_consumption_app(resource_group, storage_account, src_name)
+
+        # Verify it's on Dynamic (Consumption) SKU before upgrade
+        src_app = self.cmd('functionapp show -g {} -n {}'.format(resource_group, src_name)).get_output_in_json()
+        self.assertEqual(src_app['kind'], 'functionapp,linux')
+
+        # Run in-place upgrade
+        self.cmd('storage container create -g {} -n defaultcontainer --account-name {}'
+                 .format(resource_group, storage_account))
+        with mock.patch(
+                'azure.cli.command_modules.appservice.custom.list_flexconsumption_locations',
+                return_value=[{'name': 'northcentralusstage'}]), mock.patch(
+                    'azure.cli.command_modules.appservice.custom.list_functions',
+                    return_value=[]):
+            result = self.cmd(
+                'functionapp flex-migration start --source-resource-group {} --source-name {} --in-place '
+                '--deployment-storage-container-name defaultcontainer'
+                .format(resource_group, src_name)
+            ).get_output_in_json()
+
+        # Verify the app is now Flex Consumption
+        self.assertEqual(result['name'], src_name)
+        self.assertIsNotNone(result.get('functionAppConfig'))
+
+    @ResourceGroupPreparer(location=_STAGE_RESOURCE_LOCATION)
+    @StorageAccountPreparer()
+    def test_functionapp_flex_migration_in_place_with_deployment_storage(self, resource_group, storage_account):
+        """In-place upgrade with explicit deployment storage arguments."""
+        src_name = self.create_random_name('inplace-ds', 24)
+
+        self._create_stage_consumption_app(resource_group, storage_account, src_name)
+
+        self.cmd('storage container create -g {} -n mycontainer --account-name {}'
+                 .format(resource_group, storage_account))
+        with mock.patch(
+                'azure.cli.command_modules.appservice.custom.list_flexconsumption_locations',
+                return_value=[{'name': 'northcentralusstage'}]), mock.patch(
+                    'azure.cli.command_modules.appservice.custom.list_functions',
+                    return_value=[]):
+            result = self.cmd(
+                'functionapp flex-migration start --source-resource-group {} --source-name {} --in-place '
+                '--deployment-storage-name {} --deployment-storage-container-name mycontainer'
+                .format(resource_group, src_name, storage_account)
+            ).get_output_in_json()
+
+        self.assertEqual(result['name'], src_name)
+
+    def test_functionapp_flex_migration_in_place_rejects_target_args(self):
+        """--in-place with --name should fail."""
+        self.cmd('functionapp flex-migration start --source-resource-group rg --source-name app '
+                 '--in-place --name target-app --resource-group target-rg', expect_failure=True)
+
+    def test_functionapp_flex_migration_side_by_side_requires_target_args(self):
+        """Side-by-side without --name/--resource-group should fail."""
+        self.cmd('functionapp flex-migration start --source-resource-group rg --source-name app',
+                 expect_failure=True)
+
+
 class FunctionAppFlex(LiveScenarioTest):
     def test_functionapp_list_flexconsumption_locations(self):
         locations = self.cmd('functionapp list-flexconsumption-locations').get_output_in_json()
@@ -1555,6 +1791,79 @@ class FunctionAppFlex(LiveScenarioTest):
         self.assertTrue(deployment_config['storage']['authentication']['userAssignedIdentityResourceId'] == identity['id'])
         self.assertTrue(deployment_config['storage']['authentication']['storageAccountConnectionStringName'] is None)
 
+    @ResourceGroupPreparer(location=FLEX_ASP_LOCATION_FUNCTIONAPP)
+    @StorageAccountPreparer(kind='StorageV2')
+    def test_functionapp_flex_registry_deployment(self, resource_group, storage_account):
+        # Requires Registry deployment storage to be enabled in the region. The service only stores the
+        # configuration; it doesn't pull the images during these commands.
+        image = 'mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated8.0'
+        digest_image = 'mcr.microsoft.com/azure-functions/dotnet-isolated@sha256:' + 'a' * 64
+        storage = 'properties.functionAppConfig.deployment.storage'
+        identity = self.cmd('identity create -g {} -n {}'.format(
+            resource_group, self.create_random_name('id', 8))).get_output_in_json()
+
+        uai_app = self.create_random_name('functionapp', 40)
+        self.cmd('functionapp create -g {} -n {} -f {} -s {} --deployment-image {} '
+                 '--deployment-image-auth-type UserAssignedIdentity --deployment-image-identity {} --assign-identity {}'
+                 .format(resource_group, uai_app, FLEX_ASP_LOCATION_FUNCTIONAPP, storage_account, image,
+                         identity['id'], identity['id']), checks=[
+                     JMESPathCheck('properties.functionAppConfig.runtime', None),
+                     JMESPathCheck(storage + '.type', 'Registry'),
+                     JMESPathCheck(storage + '.value', image),
+                     JMESPathCheck(storage + '.authentication.type', 'UserAssignedIdentity'),
+                     JMESPathCheck(storage + '.authentication.userAssignedIdentityResourceId', identity['id'])])
+        self.cmd('functionapp show -g {} -n {}'.format(resource_group, uai_app), checks=[
+            JMESPathCheck('properties.functionAppConfig.runtime', None),
+            JMESPathCheck(storage + '.value', image),
+            JMESPathCheck(storage + '.authentication.userAssignedIdentityResourceId', identity['id'])])
+        self.cmd('functionapp deployment config show -g {} -n {}'.format(resource_group, uai_app), checks=[
+            JMESPathCheck('storage.type', 'Registry'),
+            JMESPathCheck('storage.value', image),
+            JMESPathCheck('storage.authentication.userAssignedIdentityResourceId', identity['id'])])
+        self.cmd('functionapp deployment config set -g {} -n {} --deployment-image-auth-type Basic '
+                 '--deployment-image-username-setting REGISTRY_USERNAME --deployment-image-password-setting REGISTRY_PASSWORD'
+                 .format(resource_group, uai_app), checks=[
+                     JMESPathCheck('storage.value', image),
+                     JMESPathCheck('storage.authentication.type', 'Basic'),
+                     JMESPathCheck('storage.authentication.usernameSettingName', 'REGISTRY_USERNAME'),
+                     JMESPathCheck('storage.authentication.passwordSettingName', 'REGISTRY_PASSWORD'),
+                     JMESPathCheck('storage.authentication.userAssignedIdentityResourceId', None)])
+        # The service rejects a blank image; the accepted configuration must be unchanged.
+        self.cmd("functionapp deployment config set -g {} -n {} --deployment-image ' '".format(resource_group, uai_app),
+                 expect_failure=True)
+        self.cmd('functionapp deployment config show -g {} -n {}'.format(resource_group, uai_app), checks=[
+            JMESPathCheck('storage.value', image),
+            JMESPathCheck('storage.authentication.type', 'Basic'),
+            JMESPathCheck('storage.authentication.passwordSettingName', 'REGISTRY_PASSWORD')])
+
+        basic_app = self.create_random_name('functionapp', 40)
+        self.cmd('functionapp create -g {} -n {} -f {} -s {} --deployment-image {} --deployment-image-auth-type Basic '
+                 '--deployment-image-username-setting REGISTRY_USERNAME --deployment-image-password-setting REGISTRY_PASSWORD'
+                 .format(resource_group, basic_app, FLEX_ASP_LOCATION_FUNCTIONAPP, storage_account, image), checks=[
+                     JMESPathCheck('properties.functionAppConfig.runtime', None),
+                     JMESPathCheck(storage + '.authentication.type', 'Basic'),
+                     JMESPathCheck(storage + '.authentication.passwordSettingName', 'REGISTRY_PASSWORD')])
+        tag_digest_image = image + '@sha256:' + 'b' * 64
+        self.cmd('functionapp deployment config set -g {} -n {} --deployment-image {}'
+                 .format(resource_group, basic_app, tag_digest_image))
+        self.cmd('functionapp deployment config show -g {} -n {}'.format(resource_group, basic_app), checks=[
+            JMESPathCheck('storage.value', tag_digest_image),
+            JMESPathCheck('storage.authentication.usernameSettingName', 'REGISTRY_USERNAME')])
+
+        blob_app = self.create_random_name('functionapp', 40)
+        self.cmd('functionapp create -g {} -n {} -f {} -s {} --runtime python --runtime-version 3.11'
+                 .format(resource_group, blob_app, FLEX_ASP_LOCATION_FUNCTIONAPP, storage_account))
+        self.cmd('functionapp deployment config set -g {} -n {} --deployment-image {} '
+                 '--deployment-image-auth-type UserAssignedIdentity --deployment-image-identity {}'
+                 .format(resource_group, blob_app, digest_image, identity['id']), checks=[
+                     JMESPathCheck('storage.type', 'Registry'),
+                     JMESPathCheck('storage.value', digest_image),
+                     JMESPathCheck('storage.authentication.userAssignedIdentityResourceId', identity['id']),
+                     JMESPathCheck('storage.authentication.storageAccountConnectionStringName', None)])
+        self.cmd('resource show -g {} -n {} --resource-type Microsoft.Web/sites --api-version 2025-05-01'
+                 .format(resource_group, blob_app), checks=[
+                     JMESPathCheck(storage + '.type', 'Registry'),
+                     JMESPathCheck('properties.functionAppConfig.runtime', None)])
 
     @ResourceGroupPreparer(location=FLEX_ASP_LOCATION_FUNCTIONAPP)
     @StorageAccountPreparer()
@@ -1767,8 +2076,8 @@ class FunctionAppFlex(LiveScenarioTest):
 
 class FunctionAppManagedEnvironment(ScenarioTest):
     @AllowLargeResponse()
-    @ResourceGroupPreparer(location='westeurope')
-    @StorageAccountPreparer()
+    @ResourceGroupPreparer(location='eastus', additional_tags=STORAGE_LOCAL_AUTH_POLICY_SKIP_TAGS)
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_create_with_appcontainer_managed_environment(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappwindowsruntime', 32)
@@ -1776,13 +2085,10 @@ class FunctionAppManagedEnvironment(ScenarioTest):
             'containerappmanagedenvironment', 40
         )
 
-        self.cmd('containerapp env create --name {} --resource-group {} --location westeurope --logs-destination none'
-        .format(managed_environment_name, resource_group)).assert_with_checks([
-                     JMESPathCheck('name', managed_environment_name),
-                     JMESPathCheck('resourceGroup', resource_group),
-                     JMESPathCheck('location', 'West Europe')])
+        _create_containerapp_managed_environment(
+            self, resource_group, managed_environment_name, 'eastus', 'East US')
 
-        self.cmd('functionapp create -g {} -n {} -s {} --environment {} --runtime dotnet --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -s {} --image mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0 --environment {} --runtime dotnet-isolated --runtime-version 10 --functions-version 4'
                  .format(resource_group, functionapp_name, storage_account, managed_environment_name)).assert_with_checks([
                      JMESPathCheck('name', functionapp_name),
                      JMESPathPatternCheck('hostNames[0]', functionapp_name + ".+" + 'azurecontainerapps.io')])
@@ -1791,8 +2097,8 @@ class FunctionAppManagedEnvironment(ScenarioTest):
 
         self.assertTrue('ftpPublishingUrl' not in r)
 
-    @ResourceGroupPreparer(location='eastus')
-    @StorageAccountPreparer()
+    @ResourceGroupPreparer(location='eastus', additional_tags=STORAGE_LOCAL_AUTH_POLICY_SKIP_TAGS)
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_create_with_appcontainer_managed_environment_existing_app_insights(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappwindowsruntime', 32)
@@ -1801,13 +2107,10 @@ class FunctionAppManagedEnvironment(ScenarioTest):
         )
         app_insights_key = '00000000-0000-0000-0000-123456789123'
 
-        self.cmd('containerapp env create --name {} --resource-group {} --location eastus --logs-destination none'
-        .format(managed_environment_name, resource_group)).assert_with_checks([
-                     JMESPathCheck('name', managed_environment_name),
-                     JMESPathCheck('resourceGroup', resource_group),
-                     JMESPathCheck('location', 'East US')])
+        _create_containerapp_managed_environment(
+            self, resource_group, managed_environment_name, 'eastus', 'East US')
 
-        self.cmd('functionapp create -g {} -n {} -s {} --environment {} --runtime dotnet --app-insights-key {} --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -s {} --image mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0 --environment {} --runtime dotnet-isolated --runtime-version 10 --app-insights-key {} --functions-version 4'
                  .format(resource_group, functionapp_name, storage_account, managed_environment_name, app_insights_key)).assert_with_checks([
                      JMESPathCheck('name', functionapp_name),
                      JMESPathPatternCheck('hostNames[0]', functionapp_name + ".+" + 'azurecontainerapps.io')])
@@ -1816,7 +2119,7 @@ class FunctionAppManagedEnvironment(ScenarioTest):
             JMESPathCheck("[?name=='APPINSIGHTS_INSTRUMENTATIONKEY'].value|[0]", app_insights_key)])
 
     @ResourceGroupPreparer(location='southcentralus')
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_create_with_appcontainer_managed_environment_consumption_plan_error(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappwindowsruntime', 40)
@@ -1835,7 +2138,7 @@ class FunctionAppManagedEnvironment(ScenarioTest):
                     .format(resource_group, functionapp_name, 'southcentralus', storage_account, managed_environment_name))
             
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     @VirtualNetworkPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
     def test_functionapp_create_with_appcontainer_managed_environment_vnet_config_error(self, resource_group, storage_account, virtual_network):
         functionapp_name = self.create_random_name('functionappwindowsruntime', 40)
@@ -1845,29 +2148,26 @@ class FunctionAppManagedEnvironment(ScenarioTest):
         .format(managed_environment_name, resource_group, WINDOWS_ASP_LOCATION_FUNCTIONAPP)).assert_with_checks([
                      JMESPathCheck('name', managed_environment_name),
                      JMESPathCheck('resourceGroup', resource_group),
-                     JMESPathCheck('location', 'France Central')])
+                     JMESPathCheck('location', 'East US')])
 
         with self.assertRaises(ArgumentUsageError):
             self.cmd('functionapp create -g {} -n {} -s {} --vnet {} --subnet {}  --environment {} --runtime dotnet --functions-version 4'
                     .format(resource_group, functionapp_name, storage_account, virtual_network, "default", managed_environment_name))
 
-    @ResourceGroupPreparer(location='westeurope')
-    @StorageAccountPreparer()
-    @VirtualNetworkPreparer(location='westeurope')
+    @ResourceGroupPreparer(location='eastus', additional_tags=STORAGE_LOCAL_AUTH_POLICY_SKIP_TAGS)
+    @StorageAccountPreparer(kind='StorageV2')
+    @VirtualNetworkPreparer(location='eastus')
     def test_functionapp_create_with_appcontainer_managed_environment_add_vnet_error(self, resource_group, storage_account, virtual_network):
         functionapp_name = self.create_random_name('functionappwindowsruntime', 32)
         managed_environment_name = self.create_random_name('containerappmanagedenvironment', 40)
         subnet_name = self.create_random_name('swiftsubnet', 24)
         vnet_name = self.create_random_name('swiftname', 24)
 
-        self.cmd('containerapp env create --name {} --resource-group {} --location westeurope --logs-destination none'
-        .format(managed_environment_name, resource_group)).assert_with_checks([
-                     JMESPathCheck('name', managed_environment_name),
-                     JMESPathCheck('resourceGroup', resource_group),
-                     JMESPathCheck('location', 'West Europe')])
+        _create_containerapp_managed_environment(
+            self, resource_group, managed_environment_name, 'eastus', 'East US')
 
         self.cmd(
-            'functionapp create -g {} -n {} -s {} --environment {} --runtime dotnet --functions-version 4'
+            'functionapp create -g {} -n {} -s {} --image mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0 --environment {} --runtime dotnet-isolated --runtime-version 10 --functions-version 4'
             .format(resource_group, functionapp_name, storage_account, managed_environment_name)).assert_with_checks([
                      JMESPathCheck('name', functionapp_name),
                      JMESPathPatternCheck('hostNames[0]', functionapp_name + ".+" + 'azurecontainerapps.io')])
@@ -1877,61 +2177,52 @@ class FunctionAppManagedEnvironment(ScenarioTest):
             self.cmd('functionapp vnet-integration add -g {} -n {} --vnet {} --subnet {}'
             .format(resource_group, functionapp_name, virtual_network, "default"))
 
-    @ResourceGroupPreparer(location='southcentralus')
-    @StorageAccountPreparer()
+    @ResourceGroupPreparer(location='southcentralus', additional_tags=STORAGE_LOCAL_AUTH_POLICY_SKIP_TAGS)
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_create_with_appcontainer_managed_environment_remove_vnet_error(self, resource_group, storage_account):
         functionapp_name = self.create_random_name('functionappwindowsruntime', 32)
         managed_environment_name = self.create_random_name('containerappmanagedenvironment', 40)
 
-        self.cmd('containerapp env create --name {} --resource-group {} --location southcentralus --logs-destination none'
-        .format(managed_environment_name, resource_group)).assert_with_checks([
-                     JMESPathCheck('name', managed_environment_name),
-                     JMESPathCheck('resourceGroup', resource_group),
-                     JMESPathCheck('location', 'South Central US')])
+        _create_containerapp_managed_environment(
+            self, resource_group, managed_environment_name, 'southcentralus', 'South Central US')
 
         self.cmd(
-            'functionapp create -g {} -n {} -s {} --environment {} --runtime dotnet --functions-version 4'
+            'functionapp create -g {} -n {} -s {} --image mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0 --environment {} --runtime dotnet-isolated --runtime-version 10 --functions-version 4'
             .format(resource_group, functionapp_name, storage_account, managed_environment_name)).assert_with_checks([
                      JMESPathCheck('name', functionapp_name),
                      JMESPathPatternCheck('hostNames[0]', functionapp_name + ".+" + 'azurecontainerapps.io')])
         with self.assertRaises(ValidationError):
             self.cmd('functionapp vnet-integration remove -g {} -n {}'.format(resource_group, functionapp_name))
 
-    @ResourceGroupPreparer(location='westeurope')
-    @StorageAccountPreparer()
+    @ResourceGroupPreparer(location='eastus', additional_tags=STORAGE_LOCAL_AUTH_POLICY_SKIP_TAGS)
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_create_with_appcontainer_managed_environment_list_vnet_error(self, resource_group, storage_account):
         functionapp_name = self.create_random_name('functionappwindowsruntime', 32)
         managed_environment_name = self.create_random_name('containerappmanagedenvironment', 40)
 
-        self.cmd('containerapp env create --name {} --resource-group {} --location westeurope --logs-destination none'
-        .format(managed_environment_name, resource_group)).assert_with_checks([
-                     JMESPathCheck('name', managed_environment_name),
-                     JMESPathCheck('resourceGroup', resource_group),
-                     JMESPathCheck('location', 'West Europe')])
+        _create_containerapp_managed_environment(
+            self, resource_group, managed_environment_name, 'eastus', 'East US')
 
         self.cmd(
-            'functionapp create -g {} -n {} -s {} --environment {} --runtime dotnet --functions-version 4'
+            'functionapp create -g {} -n {} -s {} --image mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0 --environment {} --runtime dotnet-isolated --runtime-version 10 --functions-version 4'
             .format(resource_group, functionapp_name, storage_account, managed_environment_name)).assert_with_checks([
                      JMESPathCheck('name', functionapp_name),
                      JMESPathPatternCheck('hostNames[0]', functionapp_name + ".+" + 'azurecontainerapps.io')])
         with self.assertRaises(ValidationError):
             self.cmd('functionapp vnet-integration list -g {} -n {}'.format(resource_group, functionapp_name))
 
-    @ResourceGroupPreparer(location='northeurope')
-    @StorageAccountPreparer()
+    @ResourceGroupPreparer(location='northeurope', additional_tags=STORAGE_LOCAL_AUTH_POLICY_SKIP_TAGS)
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_delete_functions(self, resource_group, storage_account):
         functionapp_name = self.create_random_name('functionappwindowsruntime', 32)
         function_name = self.create_random_name('functionappwindowsruntimefunctions', 40)
         managed_environment_name = self.create_random_name('containerappmanagedenvironment', 40)
 
-        self.cmd('containerapp env create --name {} --resource-group {} --location northeurope --logs-destination none'
-        .format(managed_environment_name, resource_group)).assert_with_checks([
-                     JMESPathCheck('name', managed_environment_name),
-                     JMESPathCheck('resourceGroup', resource_group),
-                     JMESPathCheck('location', 'North Europe')])
+        _create_containerapp_managed_environment(
+            self, resource_group, managed_environment_name, 'northeurope', 'North Europe')
 
         self.cmd(
-            'functionapp create -g {} -n {} -s {} --environment {} --runtime dotnet --functions-version 4'
+            'functionapp create -g {} -n {} -s {} --image mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0 --environment {} --runtime dotnet-isolated --runtime-version 10 --functions-version 4'
             .format(resource_group, functionapp_name, storage_account, managed_environment_name)).assert_with_checks([
                      JMESPathCheck('name', functionapp_name),
                      JMESPathPatternCheck('hostNames[0]', functionapp_name + ".+" + 'azurecontainerapps.io')])
@@ -1942,7 +2233,7 @@ class FunctionAppManagedEnvironment(ScenarioTest):
             .format(resource_group, functionapp_name, function_name))
 
     @ResourceGroupPreparer(location='eastus2')
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_create_with_appcontainer_managed_environment_plan_error(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappwindowsruntime', 40)
@@ -1965,20 +2256,17 @@ class FunctionAppManagedEnvironment(ScenarioTest):
             self.cmd('functionapp create -g {} -n {} -p {} -s {} --environment {} --runtime dotnet --functions-version 4'
                     .format(resource_group, functionapp_name, plan_name, storage_account, managed_environment_name))
 
-    @ResourceGroupPreparer(location='northeurope')
-    @StorageAccountPreparer()
+    @ResourceGroupPreparer(location='northeurope', additional_tags=STORAGE_LOCAL_AUTH_POLICY_SKIP_TAGS)
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_config_with_appcontainer_managed_environment_error(self, resource_group, storage_account):
 
         functionapp_name = self.create_random_name('functionapp', 32)
         managed_environment_name = self.create_random_name('containerappmanagedenvironment', 40)
 
-        self.cmd('containerapp env create --name {} --resource-group {} --location northeurope --logs-destination none'
-        .format(managed_environment_name, resource_group)).assert_with_checks([
-                     JMESPathCheck('name', managed_environment_name),
-                     JMESPathCheck('resourceGroup', resource_group),
-                     JMESPathCheck('location', 'North Europe')])
+        _create_containerapp_managed_environment(
+            self, resource_group, managed_environment_name, 'northeurope', 'North Europe')
         self.cmd(
-            'functionapp create -g {} -n {} -s {} --environment {} --runtime dotnet --functions-version 4'
+            'functionapp create -g {} -n {} -s {} --image mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0 --environment {} --runtime dotnet-isolated --runtime-version 10 --functions-version 4'
             .format(resource_group, functionapp_name, storage_account, managed_environment_name)).assert_with_checks([
                      JMESPathCheck('name', functionapp_name),
                      JMESPathPatternCheck('hostNames[0]', functionapp_name + ".+" + 'azurecontainerapps.io')])
@@ -1991,8 +2279,8 @@ class FunctionAppManagedEnvironment(ScenarioTest):
             self.cmd('functionapp config show -g {} -n {}'
             .format(resource_group, functionapp_name))
 
-    @ResourceGroupPreparer(location='eastus')
-    @StorageAccountPreparer()
+    @ResourceGroupPreparer(location='northeurope', additional_tags=STORAGE_LOCAL_AUTH_POLICY_SKIP_TAGS)
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_create_with_replicas(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappwindowsruntime', 30)
@@ -2000,13 +2288,10 @@ class FunctionAppManagedEnvironment(ScenarioTest):
             'containerappmanagedenvironment', 40
         )
 
-        self.cmd('containerapp env create --name {} --resource-group {} --location eastus --logs-destination none'
-        .format(managed_environment_name, resource_group)).assert_with_checks([
-                     JMESPathCheck('name', managed_environment_name),
-                     JMESPathCheck('resourceGroup', resource_group),
-                     JMESPathCheck('location', 'East US')])
+        _create_containerapp_managed_environment(
+            self, resource_group, managed_environment_name, 'northeurope', 'North Europe')
 
-        self.cmd('functionapp create -g {} -n {} -s {} --environment {} --runtime dotnet --functions-version 4 --min-replicas 1 --max-replicas 10'
+        self.cmd('functionapp create -g {} -n {} -s {} --image mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0 --environment {} --runtime dotnet-isolated --runtime-version 10 --functions-version 4 --min-replicas 1 --max-replicas 10'
                  .format(resource_group, functionapp_name, storage_account, managed_environment_name)).assert_with_checks([
                      JMESPathCheck('name', functionapp_name)])
 
@@ -2030,8 +2315,8 @@ class FunctionAppManagedEnvironment(ScenarioTest):
             self.cmd('functionapp create -g {} -n {} -p {} -s {} --runtime dotnet --functions-version 4 --min-replicas 1'
                     .format(resource_group, functionapp_name, plan_name, storage_account))
 
-    @ResourceGroupPreparer(location='eastus')
-    @StorageAccountPreparer()
+    @ResourceGroupPreparer(location='northeurope', additional_tags=STORAGE_LOCAL_AUTH_POLICY_SKIP_TAGS)
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_container_config_set_replicas(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappwindowsruntime', 32)
@@ -2039,13 +2324,10 @@ class FunctionAppManagedEnvironment(ScenarioTest):
             'containerappmanagedenvironment', 40
         )
 
-        self.cmd('containerapp env create --name {} --resource-group {} --location eastus --logs-destination none'
-        .format(managed_environment_name, resource_group)).assert_with_checks([
-                     JMESPathCheck('name', managed_environment_name),
-                     JMESPathCheck('resourceGroup', resource_group),
-                     JMESPathCheck('location', 'East US')])
+        _create_containerapp_managed_environment(
+            self, resource_group, managed_environment_name, 'northeurope', 'North Europe')
 
-        self.cmd('functionapp create -g {} -n {} -s {} --environment {} --runtime dotnet --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -s {} --image mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0 --environment {} --runtime dotnet-isolated --runtime-version 10 --functions-version 4'
                  .format(resource_group, functionapp_name, storage_account, managed_environment_name)).assert_with_checks([
                      JMESPathCheck('name', functionapp_name),
                      JMESPathPatternCheck('hostNames[0]', functionapp_name + ".+" + 'azurecontainerapps.io')])
@@ -2061,7 +2343,7 @@ class FunctionAppManagedEnvironment(ScenarioTest):
             JMESPathCheck('siteConfig.functionAppScaleLimit', 10)])
         
     @ResourceGroupPreparer(location='westeurope')
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_create_registry_server_error(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappwindowsruntime', 30)
@@ -2081,7 +2363,7 @@ class FunctionAppManagedEnvironment(ScenarioTest):
                     .format(resource_group, functionapp_name, storage_account, managed_environment_name))
             
     @ResourceGroupPreparer(location='southcentralus')
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_create_registry_username_error(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappwindowsruntime', 30)
@@ -2101,7 +2383,7 @@ class FunctionAppManagedEnvironment(ScenarioTest):
                     .format(resource_group, functionapp_name, storage_account, managed_environment_name))
             
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_create_registry_password_error(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappwindowsruntime', 30)
@@ -2297,6 +2579,7 @@ class FunctionAppOnWindowsWithRuntime(ScenarioTest):
 
 
 class FunctionAppOnWindowsWithoutRuntime(ScenarioTest):
+    @unittest.skip('The omitted-runtime default is in-process .NET, which reached end-of-life on 2026-11-10.')
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
     @StorageAccountPreparer()
     def test_functionapp_windows_without_runtime(self, resource_group, storage_account):
@@ -2316,13 +2599,13 @@ class FunctionAppOnWindowsWithoutRuntime(ScenarioTest):
 
 class FunctionAppWithAppInsightsKey(ScenarioTest):
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_with_app_insights_key(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappwithappinsights', 40)
         app_insights_key = '00000000-0000-0000-0000-123456789123'
 
-        self.cmd('functionapp create -g {} -n {} -c {} -s {} --os-type Windows --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -c {} -s {} --os-type Windows --functions-version 4 --runtime dotnet-isolated --runtime-version 10'
                  ' --app-insights-key {}'
                  .format(resource_group, functionapp_name, WINDOWS_ASP_LOCATION_FUNCTIONAPP, storage_account, app_insights_key)).assert_with_checks([
                      JMESPathCheck('state', 'Running'),
@@ -2418,12 +2701,12 @@ class FunctionAppWithDistributedTracing(ScenarioTest):
 
 class FunctionAppWithAppInsightsDefault(ScenarioTest):
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_with_default_app_insights(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappwithappinsights', 40)
 
-        self.cmd('functionapp create -g {} -n {} -c {} -s {} --os-type Windows --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -c {} -s {} --os-type Windows --functions-version 4 --runtime dotnet-isolated --runtime-version 10'
                  .format(resource_group, functionapp_name, WINDOWS_ASP_LOCATION_FUNCTIONAPP, storage_account)).assert_with_checks([
                      JMESPathCheck('state', 'Running'),
                      JMESPathCheck('name', functionapp_name),
@@ -2440,12 +2723,12 @@ class FunctionAppWithAppInsightsDefault(ScenarioTest):
                         kp['name'] for kp in app_set])
 
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_with_no_default_app_insights(self, resource_group, storage_account):
         functionapp_name = self.create_random_name(
             'functionappwithappinsights', 40)
 
-        self.cmd('functionapp create -g {} -n {} -c {} -s {} --os-type Windows --disable-app-insights --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -c {} -s {} --os-type Windows --disable-app-insights --functions-version 4 --runtime dotnet-isolated --runtime-version 10'
                  .format(resource_group, functionapp_name, WINDOWS_ASP_LOCATION_FUNCTIONAPP, storage_account)).assert_with_checks([
                      JMESPathCheck('state', 'Running'),
                      JMESPathCheck('name', functionapp_name),
@@ -2571,17 +2854,17 @@ class FunctionAppOnLinux(ScenarioTest):
             JMESPathCheck('linuxFxVersion', 'Node|22')])
 
     @ResourceGroupPreparer(location=LINUX_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_on_linux_version_consumption(self, resource_group, storage_account):
         functionapp = self.create_random_name(
             prefix='functionapp-linux', length=24)
-        self.cmd('functionapp create -g {} -n {} -c {} -s {} --os-type linux --runtime python --runtime-version 3.10 --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -c {} -s {} --os-type linux --runtime python --runtime-version 3.11 --functions-version 4'
                  .format(resource_group, functionapp, LINUX_ASP_LOCATION_FUNCTIONAPP, storage_account), checks=[
                      JMESPathCheck('name', functionapp)
                  ])
 
         self.cmd('functionapp config show -g {} -n {}'.format(resource_group, functionapp), checks=[
-            JMESPathCheck('linuxFxVersion', 'Python|3.10')])
+            JMESPathCheck('linuxFxVersion', 'Python|3.11')])
 
     @ResourceGroupPreparer(location=LINUX_ASP_LOCATION_FUNCTIONAPP)
     @StorageAccountPreparer()
@@ -2671,6 +2954,7 @@ class FunctionAppOnLinux(ScenarioTest):
                 "[?name=='FUNCTIONS_EXTENSION_VERSION'].value|[0]", '~4')
         ])
 
+    @unittest.skip('In-process .NET reached end-of-life on 2026-11-10; there is no supported in-process successor.')
     @ResourceGroupPreparer(location=LINUX_ASP_LOCATION_FUNCTIONAPP)
     @StorageAccountPreparer()
     def test_functionapp_on_linux_dotnet_consumption(self, resource_group, storage_account):
@@ -2826,13 +3110,13 @@ class FunctionAppSlotTests(ScenarioTest):
 
 class FunctionAppKeysTests(ScenarioTest):
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_keys_set(self, resource_group, storage_account):
         functionapp_name = self.create_random_name('functionappkeys', 40)
         key_name = "keyname1"
         key_value = "keyvalue1"
         key_type = "functionKeys"
-        self.cmd('functionapp create -g {} -n {} -c {} -s {} --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -c {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'
                  .format(resource_group, functionapp_name, WINDOWS_ASP_LOCATION_FUNCTIONAPP, storage_account)).assert_with_checks([
                      JMESPathCheck('state', 'Running'),
                      JMESPathCheck('name', functionapp_name),
@@ -2853,13 +3137,13 @@ class FunctionAppKeysTests(ScenarioTest):
                      JMESPathCheck('value', None)])
 
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_keys_list(self, resource_group, storage_account):
         functionapp_name = self.create_random_name('functionappkeys', 40)
         key_name = "keyname1"
         key_value = "keyvalue1"
         key_type = "functionKeys"
-        self.cmd('functionapp create -g {} -n {} -c {} -s {} --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -c {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'
                  .format(resource_group, functionapp_name, WINDOWS_ASP_LOCATION_FUNCTIONAPP, storage_account)).assert_with_checks([
                      JMESPathCheck('state', 'Running'),
                      JMESPathCheck('name', functionapp_name),
@@ -2876,13 +3160,13 @@ class FunctionAppKeysTests(ScenarioTest):
                      JMESPathCheck('functionKeys.{}'.format(key_name), key_value)])
 
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_keys_delete(self, resource_group, storage_account):
         functionapp_name = self.create_random_name('functionappkeys', 40)
         key_name = "keyname1"
         key_value = "keyvalue1"
         key_type = "functionKeys"
-        self.cmd('functionapp create -g {} -n {} -c {} -s {} --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -c {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'
                  .format(resource_group, functionapp_name, WINDOWS_ASP_LOCATION_FUNCTIONAPP, storage_account)).assert_with_checks([
                      JMESPathCheck('state', 'Running'),
                      JMESPathCheck('name', functionapp_name),
@@ -2902,7 +3186,7 @@ class FunctionAppKeysTests(ScenarioTest):
                      JMESPathCheck('functionKeys.{}'.format(key_name), None)])
 
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_keys_set_slot(self, resource_group, storage_account):
         functionapp_name = self.create_random_name('functionappkeys', 40)
         slot_name = self.create_random_name(prefix='slotname', length=24)
@@ -2913,7 +3197,7 @@ class FunctionAppKeysTests(ScenarioTest):
 
         self.cmd('functionapp plan create -g {} -n {} --sku EP1'.format(resource_group, plan))
 
-        self.cmd('functionapp create -g {} -n {} -p {} -s {} --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} -p {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'
                  .format(resource_group, functionapp_name, plan, storage_account)).assert_with_checks([
                      JMESPathCheck('state', 'Running'),
                      JMESPathCheck('name', functionapp_name),
@@ -3313,7 +3597,7 @@ class FunctionappDeploymentLogsScenarioTest(LiveScenarioTest):
 
 class FunctionappLocalContextScenarioTest(LocalContextScenarioTest):
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_local_context(self, resource_group, storage_account):
         from knack.util import CLIError
         self.kwargs.update({
@@ -3327,7 +3611,7 @@ class FunctionappLocalContextScenarioTest(LocalContextScenarioTest):
         with self.assertRaises(CLIError):
             self.cmd('functionapp plan delete')
 
-        self.cmd('functionapp create -n {functionapp_name} --storage-account {storage_account} --functions-version 4')
+        self.cmd('functionapp create -n {functionapp_name} --storage-account {storage_account} --functions-version 4 --runtime dotnet-isolated --runtime-version 10')
         self.cmd('functionapp show')
         with self.assertRaises(CLIError):
             self.cmd('functionapp delete')
@@ -3370,7 +3654,7 @@ class FunctionappIdentityTest(ScenarioTest):
 
     @AllowLargeResponse()
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_assign_user_identity(self, resource_group, storage_account):
         plan_name = self.create_random_name('func-msi-plan', 20)
         functionapp_name = self.create_random_name('func-msi', 20)
@@ -3381,7 +3665,7 @@ class FunctionappIdentityTest(ScenarioTest):
         self.cmd(
             'functionapp plan create -g {} -n {} --sku S1'.format(resource_group, plan_name))
         self.cmd(
-            'functionapp create -g {} -n {} --plan {} -s {} --functions-version 4'.format(resource_group, functionapp_name, plan_name, storage_account))
+            'functionapp create -g {} -n {} --plan {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'.format(resource_group, functionapp_name, plan_name, storage_account))
 
         self.cmd('functionapp identity assign -g {} -n {}'.format(resource_group, functionapp_name))
         result = self.cmd('functionapp identity assign -g {} -n {} --identities {}'.format(
@@ -3402,7 +3686,7 @@ class FunctionappIdentityTest(ScenarioTest):
 
     @AllowLargeResponse()
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_remove_identity(self, resource_group, storage_account):
         plan_name = self.create_random_name('func-msi-plan', 20)
         functionapp_name = self.create_random_name('func-msi', 20)
@@ -3416,7 +3700,7 @@ class FunctionappIdentityTest(ScenarioTest):
         self.cmd(
             'functionapp plan create -g {} -n {} --sku S1'.format(resource_group, plan_name))
         self.cmd(
-            'functionapp create -g {} -n {} --plan {} -s {} --functions-version 4'.format(resource_group, functionapp_name, plan_name, storage_account))
+            'functionapp create -g {} -n {} --plan {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'.format(resource_group, functionapp_name, plan_name, storage_account))
 
         self.cmd('functionapp identity assign -g {} -n {} --identities [system] {} {}'.format(
             resource_group, functionapp_name, msi_result['id'], msi2_result['id']))
@@ -3453,7 +3737,7 @@ class FunctionappCorsTest(ScenarioTest):
 class FunctionappNetworkConnectionTests(ScenarioTest):
     @AllowLargeResponse()
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_vnetE2E(self, resource_group, storage_account):
         functionapp_name = self.create_random_name('swiftfunctionapp', 24)
         plan = self.create_random_name('swiftplan', 24)
@@ -3465,9 +3749,9 @@ class FunctionappNetworkConnectionTests(ScenarioTest):
         self.cmd('network vnet create -g {} -n {} --address-prefix 10.0.0.0/16 --subnet-name {} --subnet-prefix 10.0.0.0/24'.format(
             resource_group, vnet_name, subnet_name))
         self.cmd(
-            'appservice plan create -g {} -n {} --sku P1V2'.format(resource_group, plan))
+            'appservice plan create -g {} -n {} --is-linux false --sku P1V2'.format(resource_group, plan))
         self.cmd(
-            'functionapp create -g {} -n {} --plan {} -s {} --functions-version 4'.format(resource_group, functionapp_name, plan, storage_account))
+            'functionapp create -g {} -n {} --plan {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'.format(resource_group, functionapp_name, plan, storage_account))
         self.cmd('functionapp vnet-integration add -g {} -n {} --vnet {} --subnet {}'.format(
             resource_group, functionapp_name, vnet_name, subnet_name))
         self.cmd('functionapp vnet-integration list -g {} -n {}'.format(resource_group, functionapp_name), checks=[
@@ -3495,7 +3779,7 @@ class FunctionappNetworkConnectionTests(ScenarioTest):
 
     @AllowLargeResponse()
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_vnet_integration_consumption_plan(self, resource_group, storage_account):
         functionapp_name = self.create_random_name('swiftfunctionapp', 24)
         subnet_name = self.create_random_name('swiftsubnet', 24)
@@ -3504,7 +3788,7 @@ class FunctionappNetworkConnectionTests(ScenarioTest):
         self.cmd('network vnet create -g {} -n {} --address-prefix 10.0.0.0/16 --subnet-name {} --subnet-prefix 10.0.0.0/24'.format(
             resource_group, vnet_name, subnet_name))
         self.cmd(
-            'functionapp create -g {} -n {} -s {} --consumption-plan-location {} --functions-version 4'.format(resource_group, functionapp_name, storage_account, WINDOWS_ASP_LOCATION_FUNCTIONAPP))
+            'functionapp create -g {} -n {} -s {} --consumption-plan-location {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'.format(resource_group, functionapp_name, storage_account, WINDOWS_ASP_LOCATION_FUNCTIONAPP))
         # Wait for the functionapp and service plan to be created
         time.sleep(30)
         self.cmd('functionapp vnet-integration add -g {} -n {} --vnet {} --subnet {}'.format(
@@ -3643,7 +3927,7 @@ class FunctionappNetworkConnectionTests(ScenarioTest):
 
     @AllowLargeResponse()
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_vnet_basic_sku_E2E(self, resource_group, storage_account):
         functionapp_name = self.create_random_name('swiftfunctionapp', 24)
         plan = self.create_random_name('swiftplan', 24)
@@ -3653,9 +3937,9 @@ class FunctionappNetworkConnectionTests(ScenarioTest):
         self.cmd('network vnet create -g {} -n {} --address-prefix 10.0.0.0/16 --subnet-name {} --subnet-prefix 10.0.0.0/24'.format(
             resource_group, vnet_name, subnet_name))
         self.cmd(
-            'appservice plan create -g {} -n {} --sku B1'.format(resource_group, plan))
+            'appservice plan create -g {} -n {} --is-linux false --sku B1'.format(resource_group, plan))
         self.cmd(
-            'functionapp create -g {} -n {} --plan {} -s {} --functions-version 4'.format(resource_group, functionapp_name, plan, storage_account))
+            'functionapp create -g {} -n {} --plan {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'.format(resource_group, functionapp_name, plan, storage_account))
         self.cmd('functionapp vnet-integration add -g {} -n {} --vnet {} --subnet {}'.format(
             resource_group, functionapp_name, vnet_name, subnet_name))
         self.cmd('functionapp vnet-integration list -g {} -n {}'.format(resource_group, functionapp_name), checks=[
@@ -3665,7 +3949,7 @@ class FunctionappNetworkConnectionTests(ScenarioTest):
 
     @AllowLargeResponse()
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_vnet_EP_sku_E2E(self, resource_group, storage_account):
         functionapp_name = self.create_random_name('swiftfunctionapp', 24)
         plan = self.create_random_name('swiftplan', 24)
@@ -3677,7 +3961,7 @@ class FunctionappNetworkConnectionTests(ScenarioTest):
         self.cmd(
             'functionapp plan create -g {} -n {} --sku EP1'.format(resource_group, plan))
         self.cmd(
-            'functionapp create -g {} -n {} --plan {} -s {} --functions-version 4'.format(resource_group, functionapp_name, plan, storage_account))
+            'functionapp create -g {} -n {} --plan {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'.format(resource_group, functionapp_name, plan, storage_account))
         self.cmd('functionapp vnet-integration add -g {} -n {} --vnet {} --subnet {}'.format(
             resource_group, functionapp_name, vnet_name, subnet_name))
         self.cmd('functionapp vnet-integration list -g {} -n {}'.format(resource_group, functionapp_name), checks=[
@@ -3691,7 +3975,7 @@ class FunctionappNetworkConnectionTests(ScenarioTest):
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP, parameter_name="rg3")
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP, parameter_name="rg4")
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP, parameter_name="rg5")
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_vnet_duplicate_name(self, storage_account, resource_group, rg2, rg3, rg4, rg5):
         functionapp_name = self.create_random_name('functionapp', 24)
         plan = self.create_random_name('plan', 24)
@@ -3706,9 +3990,9 @@ class FunctionappNetworkConnectionTests(ScenarioTest):
                 group, vnet_name, subnet_name))
 
         self.cmd(
-            'appservice plan create -g {} -n {} --sku P1V2'.format(resource_group, plan))
+            'appservice plan create -g {} -n {} --is-linux false --sku P1V2'.format(resource_group, plan))
         self.cmd(
-            'functionapp create -g {} -n {} --plan {} -s {} --functions-version 4'.format(resource_group, functionapp_name, plan, storage_account))
+            'functionapp create -g {} -n {} --plan {} -s {} --functions-version 4 --runtime dotnet-isolated --runtime-version 10'.format(resource_group, functionapp_name, plan, storage_account))
         self.cmd('functionapp vnet-integration add -g {} -n {} --vnet {} --subnet {}'.format(resource_group, functionapp_name, vnet_name, subnet_name), checks=[
                 JMESPathCheck('subnetResourceId', subnet_id)
         ])
@@ -3921,13 +4205,13 @@ class FunctionAppConfigTest(ScenarioTest):
             'functionapp delete -g {} -n {}'.format(resource_group, functionapp_name))
 
     @ResourceGroupPreparer(location=WINDOWS_ASP_LOCATION_FUNCTIONAPP)
-    @StorageAccountPreparer()
+    @StorageAccountPreparer(kind='StorageV2')
     def test_functionapp_config_set(self, resource_group, storage_account):
         plan = self.create_random_name(prefix='funcapplinplan', length=24)
         functionapp = self.create_random_name(
             prefix='functionapp-windows', length=24)
         self.cmd('functionapp plan create -g {} -n {} --sku S1'.format(resource_group, plan))
-        self.cmd('functionapp create -g {} -n {} --plan {} -s {} --runtime dotnet-isolated --runtime-version 8 --functions-version 4'
+        self.cmd('functionapp create -g {} -n {} --plan {} -s {} --runtime dotnet-isolated --runtime-version 10 --functions-version 4'
                  .format(resource_group, functionapp, plan, storage_account))
         self.cmd('functionapp config set -g {} -n {} --always-on true --http20-enabled true --min-tls-version "1.2" --ftps-state "Disabled" --remote-debugging-enabled false --use-32bit-worker-process'
                  .format(resource_group, functionapp)).assert_with_checks([

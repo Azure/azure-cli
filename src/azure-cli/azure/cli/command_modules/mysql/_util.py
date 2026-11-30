@@ -12,6 +12,7 @@ import random
 import secrets
 import string
 import subprocess
+import sys
 import yaml
 from time import sleep
 import datetime as dt
@@ -22,12 +23,12 @@ from knack.prompting import prompt_pass, prompt_y_n, NoTTYException
 from azure.mgmt.core.tools import parse_resource_id
 from azure.cli.core.commands.client_factory import get_subscription_id
 from azure.cli.core.commands.progress import IndeterminateProgressBar
-from azure.cli.core.util import CLIError, run_cmd
+from azure.cli.core.util import CLIError, run_cmd as core_run_cmd
 from azure.core.exceptions import HttpResponseError
 from azure.core.paging import ItemPaged
 from azure.core.rest import HttpRequest
 from azure.cli.core.commands import LongRunningOperation, AzArgumentContext, _is_poller
-from azure.cli.core.azclierror import RequiredArgumentMissingError, InvalidArgumentValueError, AuthenticationError
+from azure.cli.core.azclierror import RequiredArgumentMissingError, InvalidArgumentValueError, AuthenticationError, ClientRequestError
 from azure.cli.command_modules.role.custom import create_service_principal_for_rbac
 from azure.mgmt.mysqlflexibleservers import models
 from azure.mgmt.resource.resources.models import ResourceGroup
@@ -224,6 +225,10 @@ def get_mysql_tiers(sku_info):
     return list(sku_info.keys())
 
 
+def normalize_mysql_tier(tier):
+    return 'MemoryOptimized' if tier == 'BusinessCritical' else tier
+
+
 def get_mysql_list_skus_info(cmd, location, server_name=None):
     list_skus_client = cf_mysql_flexible_location_capabilities(cmd.cli_ctx, '_')
     params = {'serverName': server_name} if server_name else None
@@ -372,11 +377,75 @@ def _resolve_api_version(client, provider_namespace, resource_type, parent_path)
         .format(resource_type))
 
 
-def run_subprocess(command, stdout_show=None):
+def find_executable(executable):
+    """Find a dependency on PATH, excluding working-directory lookup on Windows."""
+    if sys.platform != 'win32':
+        import shutil
+        return shutil.which(executable)
+
+    if os.path.dirname(executable):
+        return os.path.abspath(executable) if os.path.isfile(executable) else None
+
+    # Some supported Python versions let shutil.which search the current directory first.
+    # Search PATH ourselves so a git.exe or gh.exe in the project cannot win that lookup.
+    # Keep Windows' .exe default; picking up a .cmd or .bat file could introduce shell parsing.
+    name = executable if os.path.splitext(executable)[1] else executable + '.exe'
+    current_directory = os.path.abspath(os.getcwd())
+    for directory in os.environ.get('PATH', '').split(os.pathsep):
+        directory = directory.strip('"')
+        # Empty and relative entries, or the project directory itself, would undo that protection.
+        if not os.path.isabs(directory) or not os.path.splitdrive(directory)[0]:
+            continue
+        try:
+            # Different names can refer to the same directory (for example, a mapped drive).
+            if os.path.samefile(directory, current_directory):
+                continue
+            candidate = os.path.join(directory, name)
+            if not os.path.isfile(candidate) or not os.access(candidate, os.X_OK):
+                continue
+            # A tool found outside the project may still be a link to a file inside it.
+            target_directory = os.path.dirname(os.path.realpath(candidate))
+            if os.path.samefile(target_directory, current_directory):
+                continue
+        except (OSError, ValueError) as ex:
+            logger.debug("Skipping executable lookup in '%s': unable to verify path safety: %s", directory, ex)
+            continue
+        return os.path.abspath(candidate)
+    return None
+
+
+def resolve_executable(executable):
+    """Bind Windows bare-name launches to PATH; retain explicit paths and Unix lookup behavior."""
+    if sys.platform != 'win32' or os.path.dirname(executable):
+        return executable
+    resolved = find_executable(executable)
+    if resolved is None:
+        # Do not retry the bare name: Windows could fall back to the file we meant to avoid.
+        import errno
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), executable)
+    return resolved
+
+
+def run_cmd(args, **kwargs):
+    """Run MySQL deployment tools without implicit Windows working-directory lookup."""
+    if isinstance(args, list) and args:
+        args = [resolve_executable(args[0]), *args[1:]]
+    return core_run_cmd(args, **kwargs)
+
+
+def run_subprocess(command, stdout_show=None, input_data=None):
+    commands = list(command)
+    commands[0] = resolve_executable(commands[0])
+    if input_data is not None:
+        # Keep caller-provided input out of subprocess diagnostics.
+        process = subprocess.run(commands, input=input_data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if process.returncode:
+            raise ClientRequestError("Command '{}' failed with exit code {}.".format(commands[0], process.returncode))
+        return
     if stdout_show:
-        process = subprocess.Popen(command)
+        process = subprocess.Popen(commands)
     else:
-        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        process = subprocess.Popen(commands, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     process.wait()
     if process.returncode:
         logger.warning(process.stderr.read().strip().decode('UTF-8'))
@@ -397,25 +466,17 @@ def register_credential_secrets(cmd, database_engine, server, repository):
     app.pop('displayName')
     app.pop('name')
 
-    app_key_val = []
-    for key, val in app.items():
-        app_key_val.append('"{}": "{}"'.format(key, val))
-
-    app_json = ',\n  '.join(app_key_val)
-    app_json = '{\n  ' + app_json + '\n}'
-    credential_file = "./temp_app_credential.txt"
-    with open(credential_file, "w") as f:
-        f.write(app_json)
-    run_subprocess(["gh", "secret", "set", AZURE_CREDENTIALS, "--repo", repository, "<", credential_file])
-    os.remove(credential_file)
+    run_subprocess(['gh', 'secret', 'set', AZURE_CREDENTIALS, '--repo', repository],
+                   input_data=json.dumps(app).encode('utf-8'))
 
 
 def register_connection_secrets(server, database_name, administrator_login,
                                 administrator_login_password, repository, connection_string_name):
-    logger.warning("Added secret %s to github repository", connection_string_name)
     connection_string = "Server={}; Port=3306; Database={}; Uid={}; Pwd={}; SslMode=Preferred;".format(
         server.fully_qualified_domain_name, database_name, administrator_login, administrator_login_password)
-    run_subprocess(['gh', 'secret', 'set', connection_string_name, '--repo', repository, '-b', connection_string])
+    run_subprocess(['gh', 'secret', 'set', connection_string_name, '--repo', repository],
+                   input_data=connection_string.encode('utf-8'))
+    logger.warning("Added secret %s to github repository", connection_string_name)
 
 
 def fill_action_template(cmd, database_engine, server, database_name, administrator_login,
@@ -475,16 +536,6 @@ def get_user_confirmation(message, yes=False):
     except NoTTYException:
         raise CLIError(
             'Unable to prompt for confirmation as no tty available. Use --yes.')
-
-
-def replace_memory_optimized_tier(result):
-    result = _get_list_from_paged_response(result)
-    for capability in result:
-        for edition_idx, edition in enumerate(capability.supported_flexible_server_editions):
-            if edition.name == 'MemoryOptimized':
-                capability.supported_flexible_server_editions[edition_idx].name = 'BusinessCritical'
-
-    return result
 
 
 def _is_resource_name(resource):

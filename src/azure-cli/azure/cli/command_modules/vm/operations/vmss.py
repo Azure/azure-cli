@@ -12,7 +12,7 @@ from ..aaz.latest.vmss import (ListInstances as _VMSSListInstances,
                                Show as _VMSSShow,
                                Patch as _VMSSPatch,
                                List as _VMSSList)
-from azure.cli.core.aaz import AAZUndefined, has_value
+from azure.cli.core.aaz import AAZStrArg, AAZUndefined, has_value
 from .._vm_utils import IdentityType
 
 logger = get_logger(__name__)
@@ -70,7 +70,58 @@ class VMSSShow(_VMSSShow):
         return result
 
 
+_VMSS_IP_CONFIG_OPTIONAL_COLLECTIONS = (
+    'applicationGatewayBackendAddressPools',
+    'applicationSecurityGroups',
+    'loadBalancerBackendAddressPools',
+    'loadBalancerInboundNatPools',
+)
+
+
+def _normalize_vmss_generic_update_collections(vmss):
+    # AAZ omits unset optional properties, while generic `--add` needs them present as None.
+    vm_profile = vmss.get('virtualMachineProfile')
+    network_profile = vm_profile.get('networkProfile') if isinstance(vm_profile, dict) else None
+    nic_configs = network_profile.get('networkInterfaceConfigurations') if isinstance(network_profile, dict) else None
+    if not isinstance(nic_configs, list):
+        return vmss
+    for nic_config in nic_configs:
+        ip_configs = nic_config.get('ipConfigurations') if isinstance(nic_config, dict) else None
+        if not isinstance(ip_configs, list):
+            continue
+        for ip_config in ip_configs:
+            if isinstance(ip_config, dict):
+                for collection in _VMSS_IP_CONFIG_OPTIONAL_COLLECTIONS:
+                    ip_config.setdefault(collection, None)
+    return vmss
+
+
+class VMSSShowForUpdate(VMSSShow):
+    """Show a VMSS with optional IP-config collections initialized for generic update."""
+
+    def _output(self, *args, **kwargs):
+        result = super()._output(*args, **kwargs)
+        return _normalize_vmss_generic_update_collections(result)
+
+
 class VMSSPatch(_VMSSPatch):
+    _arguments_schema = None
+    _args_schema = None
+
+    @classmethod
+    def _build_arguments_schema(cls, *args, **kwargs):
+        args_schema = super()._build_arguments_schema(*args, **kwargs)
+        args_schema.identity_type = AAZStrArg(registered=False)
+        return args_schema
+
+    class VirtualMachineScaleSetsUpdate(_VMSSPatch.VirtualMachineScaleSetsUpdate):
+        @property
+        def content(self):
+            content = super().content
+            if has_value(self.ctx.args.identity_type):
+                # Preserve the combined type without resending unchanged user identities.
+                content.setdefault('identity', {})['type'] = self.ctx.args.identity_type.to_serialized_data()
+            return content
 
     def _output(self, *args, **kwargs):
         # Resolve flatten conflict
@@ -471,6 +522,10 @@ def convert_show_result_to_snake_case(result):
     if "hardwareProfile" in virtual_machine_profile:
         virtual_machine_profile["hardware_profile"] = virtual_machine_profile["hardwareProfile"]
         virtual_machine_profile.pop("hardwareProfile")
+    if "interconnectBlockProfile" in virtual_machine_profile:
+        virtual_machine_profile["interconnect_block_profile"] = virtual_machine_profile[
+            "interconnectBlockProfile"]
+        virtual_machine_profile.pop("interconnectBlockProfile")
     if "licenseType" in virtual_machine_profile:
         virtual_machine_profile["license_type"] = virtual_machine_profile["licenseType"]
         virtual_machine_profile.pop("licenseType")
@@ -524,10 +579,19 @@ def convert_show_result_to_snake_case(result):
         billing_profile["max_price"] = billing_profile["maxPrice"]
         billing_profile.pop("maxPrice")
 
+    interconnect_block_profile = virtual_machine_profile.get("interconnect_block_profile", {}) or {}
+    if "interconnectBlock" in interconnect_block_profile:
+        interconnect_block_profile["interconnect_block"] = interconnect_block_profile["interconnectBlock"]
+        interconnect_block_profile.pop("interconnectBlock")
+
     capacity_reservation = virtual_machine_profile.get("capacity_reservation", {}) or {}
     if "capacityReservationGroup" in capacity_reservation:
         capacity_reservation["capacity_reservation_group"] = capacity_reservation["capacityReservationGroup"]
         capacity_reservation.pop("capacityReservationGroup")
+    if "disableCapacityReservationAssignment" in capacity_reservation:
+        capacity_reservation["disable_capacity_reservation_assignment"] = \
+            capacity_reservation["disableCapacityReservationAssignment"]
+        capacity_reservation.pop("disableCapacityReservationAssignment")
 
     diagnostics_profile = virtual_machine_profile.get("diagnostics_profile", {}) or {}
     if "bootDiagnostics" in diagnostics_profile:
@@ -580,6 +644,9 @@ def convert_show_result_to_snake_case(result):
             protected_settings_from_key_vault.pop("sourceVault")
 
     hardware_profile = virtual_machine_profile.get("hardware_profile", {}) or {}
+    if "processorMode" in hardware_profile:
+        hardware_profile["processor_mode"] = hardware_profile["processorMode"]
+        hardware_profile.pop("processorMode")
     if "vmSizeProperties" in hardware_profile:
         hardware_profile["vm_size_properties"] = hardware_profile["vmSizeProperties"]
         hardware_profile.pop("vmSizeProperties")
@@ -911,11 +978,16 @@ def convert_show_result_to_snake_case(result):
     if "inVMAccessControlProfileReferenceId" in imds:
         imds["in_vm_access_control_profile_reference_id"] = imds["inVMAccessControlProfileReferenceId"]
         imds.pop("inVMAccessControlProfileReferenceId")
+    if "useLocalFileRules" in imds:
+        imds["use_local_file_rules"] = imds.pop("useLocalFileRules")
 
     wire_server = proxy_agent_settings.get("wire_server", {}) or {}
     if "inVMAccessControlProfileReferenceId" in wire_server:
         wire_server["in_vm_access_control_profile_reference_id"] = wire_server["inVMAccessControlProfileReferenceId"]
         wire_server.pop("inVMAccessControlProfileReferenceId")
+    if "useLocalFileRules" in wire_server:
+        wire_server["use_local_file_rules"] = wire_server["useLocalFileRules"]
+        wire_server.pop("useLocalFileRules")
 
     uefi_settings = security_profile.get("uefi_settings", {}) or {}
     if "secureBootEnabled" in uefi_settings:

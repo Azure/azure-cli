@@ -2969,14 +2969,20 @@ class NetworkPrivateLinkScenarioTest(ScenarioTest):
         _test_private_endpoint(self)
 
     @ResourceGroupPreparer(name_prefix="test_private_endpoint_connection_sql_server", location="westus2")
-    def test_private_endpoint_connection_sql_server(self, resource_group):
+    def test_private_endpoint_connection_sql_server(self, resource_group, resource_group_location):
+        # Use a test-owned Entra administrator instead of enabling local SQL authentication.
+        identity_name = self.create_random_name('sqlpeadmin', 24)
+        identity = self.cmd('identity create -g {} -n {} -l {}'
+                            .format(resource_group, identity_name, resource_group_location)).get_output_in_json()
         self.kwargs.update({
             'rg': resource_group,
             # config begin
             'cmd': 'sql server',
             'list_num': 1,
             'type': 'Microsoft.Sql/servers',
-            'extra_create': '--admin-user admin123 --admin-password SecretPassword123',
+            'extra_create': '--enable-ad-only-auth --external-admin-principal-type Application '
+                            '--external-admin-name {} --external-admin-sid {}'.format(
+                                identity_name, identity['principalId']),
         })
 
         _test_private_endpoint(self, approve=False, rejected=False)
@@ -4007,6 +4013,71 @@ class NetworkPrivateLinkPrivateLinkServicesScenarioTest(ScenarioTest):
         )
         self.cmd('network private-endpoint-connection delete -g {rg} --resource-name {pls} -n {request1} --type {type} --yes')
 
+
+    @ResourceGroupPreparer(name_prefix='cli_test_approval_reference', location='centralus')
+    def test_private_endpoint_approval_reference(self, resource_group):
+        self.kwargs.update({
+            'rg': resource_group,
+            'vnet': self.create_random_name('cli-approval-vnet-', 30),
+            'endpoint_subnet': self.create_random_name('cli-endpoint-subnet-', 30),
+            'pls_subnet': self.create_random_name('cli-pls-subnet-', 30),
+            'lb': self.create_random_name('cli-approval-lb-', 30),
+            'ip': self.create_random_name('cli-approval-ip-', 30),
+            'pls': self.create_random_name('cli-approval-pls-', 30),
+            'approved_endpoint': self.create_random_name('cli-approved-pe-', 24),
+            'referencing_endpoint': self.create_random_name('cli-reference-pe-', 24),
+            'type': 'Microsoft.Network/privateLinkServices'
+        })
+
+        self.cmd('network vnet create -g {rg} -n {vnet} --subnet-name {pls_subnet} -l centralus')
+        self.cmd('network vnet subnet update -g {rg} -n {pls_subnet} --vnet-name {vnet} --disable-private-link-service-network-policies')
+        self.cmd('network lb create -g {rg} -n {lb} --public-ip-address {ip} --sku Standard')
+        self.kwargs['pls_id'] = self.cmd(
+            'network private-link-service create -g {rg} -n {pls} --vnet-name {vnet} --subnet {pls_subnet} '
+            '--lb-name {lb} --lb-frontend-ip-configs LoadBalancerFrontEnd'
+        ).get_output_in_json()['id']
+        self.cmd('network vnet subnet create -g {rg} -n {endpoint_subnet} --vnet-name {vnet} --address-prefixes 10.0.2.0/24')
+        self.cmd('network vnet subnet update -g {rg} -n {endpoint_subnet} --vnet-name {vnet} --disable-private-endpoint-network-policies')
+
+        self.kwargs['approved_endpoint_id'] = self.cmd(
+            'network private-endpoint create -g {rg} -n {approved_endpoint} --vnet-name {vnet} '
+            '--subnet {endpoint_subnet} --private-connection-resource-id {pls_id} --connection-name approved'
+        ).get_output_in_json()['id']
+        self.kwargs['approved_connection'] = self.cmd(
+            'network private-endpoint-connection list -g {rg} -n {pls} --type {type}'
+        ).get_output_in_json()[0]['name']
+        self.cmd(
+            'network private-endpoint-connection approve -n {approved_connection} -g {rg} '
+            '--resource-name {pls} --type {type} --description Approved',
+            checks=self.check('properties.privateLinkServiceConnectionState.status', 'Approved')
+        )
+
+        self.cmd(
+            'network private-endpoint create -g {rg} -n {referencing_endpoint} --vnet-name {vnet} '
+            '--subnet {endpoint_subnet} --private-connection-resource-id {pls_id} '
+            '--connection-name referencing --manual-request '
+            '--approval-reference-id {approved_endpoint_id}',
+            checks=[
+                self.check(
+                    'manualPrivateLinkServiceConnections[0].approvalReference.privateEndpointId',
+                    '{approved_endpoint_id}'
+                ),
+                self.check(
+                    'manualPrivateLinkServiceConnections[0].privateLinkServiceConnectionState.status',
+                    'Approved'
+                )
+            ]
+        )
+        self.cmd(
+            'network private-endpoint update -g {rg} -n {referencing_endpoint} '
+            '--approval-reference-id {approved_endpoint_id}',
+            checks=self.check(
+                'manualPrivateLinkServiceConnections[0].approvalReference.privateEndpointId',
+                '{approved_endpoint_id}'
+            )
+        )
+
+
 class NetworkKubernetesConfigurationPrivateLinkScopesTest(ScenarioTest):
     @live_only()
     @ResourceGroupPreparer(name_prefix='cli_test_kubernetesconfiguration_pe', random_name_length=40)
@@ -4710,6 +4781,132 @@ class NetworkPrivateLinkCloudHsmClustersScenarioTest(ScenarioTest):
         # clear resources
         self.cmd('network private-endpoint delete -g {rg} -n {pe}')
         self.cmd('az resource delete --name {chsm_name} -g {rg} --resource-type {type}')
+
+class NetworkPrivateLinkPaymentHsmClustersScenarioTest(ScenarioTest):
+    @ResourceGroupPreparer(name_prefix='cli_test_phsm_plr_rg')
+    def test_phsm_private_link_resource(self, resource_group):
+        # Define Params
+        self.kwargs.update({
+            'phsm_name': self.create_random_name('cli-phsm-pl-', 21),
+            'loc': 'eastus2euap',
+            'rg': resource_group,
+            'type': 'Microsoft.HardwareSecurityModules/paymentHsmClusters',
+            'properties': '{ \\"sku\\": { \\"family\\": \\"B\\", \\"name\\": \\"Payments_v2\\" }, \\"location\\": \\"eastus2euap\\", \\"properties\\": { }, \\"tags\\": { \\"UseMockHfc\\": \\"true\\" } }'
+        })
+
+        # Create PHSM Resource
+        self.cmd('resource create -g {rg} -n {phsm_name} --resource-type {type} --location {loc} --is-full-object --properties "{properties}"')
+
+        # Show resource was created
+        self.cmd('network private-link-resource list '
+                 '--name {phsm_name} '
+                 '-g {rg} '
+                 '--type {type}',
+             checks=[self.check('length(@)', 2),
+                 self.check("length([?properties.groupId == 'management'])", 1),
+                 self.check("length([?properties.groupId == 'application'])", 1)])
+        self.cmd('resource delete --name {phsm_name} -g {rg} --resource-type {type}')
+
+    @ResourceGroupPreparer(name_prefix='cli_test_phsm_pe')
+    def test_phsm_private_endpoint_connection(self, resource_group):
+        # Define Params
+        self.kwargs.update({
+            'phsm_name': self.create_random_name('cli-phsm-pe-', 21),
+            'loc': 'eastus2euap',
+            'vnet': self.create_random_name('cli-vnet-', 24),
+            'subnet': self.create_random_name('cli-subnet-', 24),
+            'pe': self.create_random_name('cli-pe-', 24),
+            'pe_connection': self.create_random_name('cli-pec-', 24),
+            'rg': resource_group,
+            'type': 'Microsoft.HardwareSecurityModules/paymentHsmClusters',
+            'properties': '{\\"sku\\": { \\"family\\": \\"B\\", \\"name\\": \\"Payments_v2\\" }, \\"location\\": \\"eastus2euap\\", \\"properties\\": { }, \\"tags\\": { \\"UseMockHfc\\": \\"true\\" } }'
+        })
+
+        # Prepare phsm and network
+        hsm = self.cmd('resource create -g {rg} -n {phsm_name} --resource-type {type} --location {loc} --is-full-object --properties "{properties}"').get_output_in_json()
+        self.kwargs['hsm_id'] = hsm['id']
+        self.cmd('network vnet create '
+                 '-n {vnet} '
+                 '-g {rg} '
+                 '-l {loc} '
+                 '--subnet-name {subnet}',
+                 checks=self.check('length(newVNet.subnets)', 1))
+        self.cmd('network vnet subnet update '
+                 '-n {subnet} '
+                 '--vnet-name {vnet} '
+                 '-g {rg} '
+                 '--disable-private-endpoint-network-policies true',
+                 checks=self.check('privateEndpointNetworkPolicies', 'Disabled'))
+
+        # Create a private endpoint connection
+        pe = self.cmd('network private-endpoint create '
+                      '-g {rg} '
+                      '-n {pe} '
+                      '--vnet-name {vnet} '
+                      '--subnet {subnet} '
+                      '-l {loc} '
+                      '--connection-name {pe_connection} '
+                      '--private-connection-resource-id {hsm_id} '
+                      '--group-id management').get_output_in_json()
+        self.kwargs['pe_id'] = pe['id']
+
+        # Show the private endpoint connection
+        result = self.cmd('network private-endpoint-connection list --name {phsm_name} -g {rg} --type {type}',
+                          checks=self.check('length(@)', 1)).get_output_in_json()
+
+        self.kwargs['hsm_pe_id'] = result[0]['id']
+
+        self.cmd('network private-endpoint-connection show '
+                 '--id {hsm_pe_id}',
+                 checks=self.check('id', '{hsm_pe_id}'))
+        self.kwargs['hsm_pe_name'] = self.kwargs['hsm_pe_id'].split('/')[-1]
+        self.cmd('network private-endpoint-connection show  '
+                 '--resource-name {phsm_name} '
+                 '-g {rg} '
+                 '--name {hsm_pe_name} '
+                 '--type {type}',
+                 checks=self.check('name', '{hsm_pe_name}'))
+
+        # Test approval/rejection
+        self.kwargs.update({
+            'approval_desc': 'You are approved!',
+            'rejection_desc': 'You are rejected!'
+        })
+
+        self.cmd('network private-endpoint-connection approve '
+                 '--resource-name {phsm_name} '
+                 '--name {hsm_pe_name} '
+                 '-g {rg} '
+                 '--type Microsoft.HardwareSecurityModules/paymentHsmClusters '
+                 '--description "{approval_desc}"',
+                 checks=[
+                     self.check('properties.privateLinkServiceConnectionState.status', 'Approved'),
+                     self.check('properties.privateLinkServiceConnectionState.description', '{approval_desc}')
+                 ])
+
+        self.cmd('network private-endpoint-connection show --id {hsm_pe_id}',
+                 checks=self.check('properties.provisioningState', 'Succeeded', False))
+
+        self.cmd('network private-endpoint-connection reject '
+                 '--id {hsm_pe_id} '
+                 '--description "{rejection_desc}"',
+                 checks=[
+                     self.check('properties.privateLinkServiceConnectionState.status', 'Rejected'),
+                     self.check('properties.privateLinkServiceConnectionState.description', '{rejection_desc}')
+                 ])
+
+        self.cmd('network private-endpoint-connection show --id {hsm_pe_id}',
+                 checks=self.check('properties.provisioningState', 'Succeeded', False))
+
+        self.cmd('network private-endpoint-connection list --id {hsm_id}',
+                 checks=self.check('length(@)', 1))
+
+        self.cmd('network private-endpoint-connection delete --id {hsm_pe_id} -y')
+
+        # clear resources
+        self.cmd('network private-endpoint delete -g {rg} -n {pe}')
+        time.sleep(60)
+        self.cmd('az resource delete --name {phsm_name} -g {rg} --resource-type {type}')
 
 class NetworkPrivateLinkCosmosDBPostgresScenarioTest(ScenarioTest):
 

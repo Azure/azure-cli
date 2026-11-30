@@ -19,6 +19,8 @@ BAD_MANIFEST_FQDN = "The positional parameter 'manifest_id' must be a fully qual
                     " manifest specifier such as 'myregistry.azurecr.io/hello-world:latest' or"\
                     " 'myregistry.azurecr.io/hello-world@sha256:abc123'."
 BAD_REGISTRY_NAME = "Registry names may contain only alpha numeric characters and must be between 5 and 50 characters"
+BAD_SUFFIX = "Invalid --suffix. Use only ASCII letters, digits and hyphens, "\
+             "starting and ending with a letter or digit."
 INVALID_LOGIN_SERVER_SUFFIX = "The login server suffix is not valid for the current cloud. Please try again using"\
                               " '{}'."
 
@@ -123,7 +125,7 @@ def validate_registry_name(cmd, namespace):
     if registry_login_server_suffix == '' and dnl_hash_index != -1:
         raise InvalidArgumentValueError(BAD_REGISTRY_NAME)
 
-    # Some clouds do not define 'acr_login_server_endpoint' (e.g. AzureGermanCloud)
+    # Some clouds do not define 'acr_login_server_endpoint'
     if hasattr(suffixes, 'acr_login_server_endpoint'):
         acr_suffix = suffixes.acr_login_server_endpoint
         if registry_login_server_suffix.lower() == acr_suffix and registry_login_server_suffix != '':
@@ -146,6 +148,12 @@ def validate_registry_name(cmd, namespace):
     registry = namespace.registry_name
     if not re.match(ACR_NAME_VALIDATION_REGEX, registry):
         raise InvalidArgumentValueError(BAD_REGISTRY_NAME)
+
+
+def validate_suffix(namespace):
+    suffix = namespace.suffix
+    if suffix is not None and not re.fullmatch(r'[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?', suffix):
+        raise InvalidArgumentValueError(BAD_SUFFIX)
 
 
 def validate_expiration_time(namespace):

@@ -11,6 +11,7 @@ import time
 from azure.cli.testsdk import ScenarioTest, ResourceGroupPreparer
 from knack.util import CLIError
 from .batch_preparers import BatchAccountPreparer, BatchScenarioMixin
+from .batch_request_matcher import register_batch_body_matcher
 
 from .recording_processors import BatchAccountKeyReplacer, StorageSASReplacer
 
@@ -22,6 +23,7 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
             BatchAccountKeyReplacer(),
             StorageSASReplacer()
         ])
+        register_batch_body_matcher(self.vcr)
 
     def _get_test_data_file(self, filename):
         filepath = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'data', filename)
@@ -552,6 +554,17 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
                            '--image Canonical:UbuntuServer:18.04-LTS '
                            '--node-agent-sku-id "batch.node.ubuntu 18.04" '
                            '--target-communication classic')
+
+        # test that removed --resource-tags argument causes argparse error
+        with self.assertLogs('cli.azure.cli.core.azclierror', 'ERROR') as logs, \
+                self.assertRaises(SystemExit) as ex:
+            self.batch_cmd('batch pool create --id test-deprecated-arg --vm-size Standard_DS1_v2 '
+                           '--image Canonical:UbuntuServer:18.04-LTS '
+                           '--node-agent-sku-id "batch.node.ubuntu 18.04" '
+                           '--resource-tags key=value')
+        self.assertEqual(ex.exception.code, 2)
+        self.assertIn('unrecognized arguments: --resource-tags key=value',
+                      [record.getMessage() for record in logs.records])
         
         # test that the deprecated targetNodeCommunicationMode property is not included in pool show output
         pool_result = self.batch_cmd('batch pool show --pool-id {pool_i}').get_output_in_json()

@@ -11,7 +11,8 @@ from requests import get
 from knack.log import get_logger
 from knack.prompting import NoTTYException, prompt_pass
 from knack.util import CLIError
-from azure.cli.core.azclierror import ArgumentUsageError, RequiredArgumentMissingError, ValidationError
+from azure.cli.core.azclierror import (
+    ArgumentUsageError, MutuallyExclusiveArgumentError, RequiredArgumentMissingError, ValidationError)
 from azure.cli.core.commands.client_factory import get_mgmt_service_client, get_subscription_id
 from azure.cli.core.commands.validators import (
     get_default_location_from_resource_group, validate_tags)
@@ -28,9 +29,7 @@ from .._client_factory import cf_postgres_check_resource_availability, cf_postgr
 from .._config_reader import get_cloud_cluster
 from ._flexible_server_location_capabilities_util import (
     get_performance_tiers,
-    get_performance_tiers_for_storage,
-    get_postgres_location_capability_info,
-    get_postgres_server_capability_info)
+    get_performance_tiers_for_storage)
 from ._flexible_server_util import (
     _is_resource_name,
     get_id_components,
@@ -42,6 +41,9 @@ from ._flexible_server_util import (
 
 logger = get_logger(__name__)
 IP_ADDRESS_CHECKER = 'https://api.ipify.org'
+
+# Compute tiers ordered from lowest to highest capability.
+PG_TIER_RANK = {'burstable': 0, 'generalpurpose': 1, 'memoryoptimized': 2}
 
 
 # pylint: disable=import-outside-toplevel, raise-missing-from, unbalanced-tuple-unpacking
@@ -105,6 +107,13 @@ def retention_validator(ns):
             raise CLIError('Invalid value for --backup-retention. Allowed values: 7 to 35 days.')
 
 
+def immutable_backup_validator(ns):
+    if ns.immutable_backup and ns.immutable_backup.lower() == 'enabled' and ns.cluster_size is not None:
+        raise MutuallyExclusiveArgumentError(
+            'Immutable backups are not supported for elastic clusters. '
+            'Do not combine --immutable-backup Enabled with --node-count.')
+
+
 def db_renaming_cluster_validator(ns):
     if ns.database_name is not None and ns.cluster_size is None:
         raise ArgumentUsageError('The --database-name argument can only be used '
@@ -151,7 +160,8 @@ def validate_private_endpoint_connection_id(cmd, namespace):
 
 
 # pylint: disable=too-many-locals
-def pg_arguments_validator(db_context, location, tier, sku_name, storage_gb, server_name=None, database_name=None,
+def pg_arguments_validator(db_context, list_location_capability_info,
+                           tier, sku_name, storage_gb, server_name=None, database_name=None,
                            zone=None, standby_availability_zone=None,
                            zonal_resiliency=None, allow_same_zone=False, subnet=None,
                            public_access=None, version=None, instance=None, geo_redundant_backup=None,
@@ -160,19 +170,10 @@ def pg_arguments_validator(db_context, location, tier, sku_name, storage_gb, ser
                            auto_grow=None, performance_tier=None,
                            storage_type=None, iops=None, throughput=None, cluster_size=None,
                            password_auth=None, microsoft_entra_auth=None,
-                           admin_name=None, admin_id=None, admin_type=None):
+                           admin_name=None, admin_id=None, admin_type=None,
+                           auto_grow_max_threshold_mb=None, auto_grow_increment_percent=None):
     validate_server_name(db_context, server_name, 'Microsoft.DBforPostgreSQL/flexibleServers')
     validate_database_name(database_name)
-    is_create = not instance
-    if is_create:
-        list_location_capability_info = get_postgres_location_capability_info(
-            db_context.cmd,
-            location)
-    else:
-        list_location_capability_info = get_postgres_server_capability_info(
-            db_context.cmd,
-            resource_group=parse_resource_id(instance.id)["resource_group"],
-            server_name=instance.name)
     sku_info = list_location_capability_info['sku_info']
     sku_info = {k.lower(): v for k, v in sku_info.items()}
     single_az = list_location_capability_info['single_az']
@@ -186,12 +187,15 @@ def pg_arguments_validator(db_context, location, tier, sku_name, storage_gb, ser
         supported_storageV2_size = sku_info[tier.lower()]["supported_storageV2_size"]
     else:
         supported_storageV2_size = None
-    _pg_storage_type_validator(storage_type, auto_grow, performance_tier,
+    _pg_storage_type_validator(storage_type, performance_tier,
                                tier, supported_storageV2_size, iops, throughput, instance, version)
+    _pg_storage_auto_grow_validator(storage_type, auto_grow, storage_gb,
+                                    auto_grow_max_threshold_mb, auto_grow_increment_percent, instance)
     _pg_storage_performance_tier_validator(performance_tier,
                                            sku_info,
                                            tier,
-                                           instance.storage.storage_size_gb if storage_gb is None else storage_gb)
+                                           instance.storage.storage_size_gb
+                                           if storage_gb is None and instance is not None else storage_gb)
     if geo_redundant_backup is None and instance is not None:
         geo_redundant_backup = instance.backup.geo_redundant_backup
     _pg_georedundant_backup_validator(geo_redundant_backup, geo_backup_supported)
@@ -233,7 +237,9 @@ def _pg_storage_validator(storage_gb, sku_info, tier, storage_type, iops, throug
                                .format(storage_sizes))
 
     # ssdv2 range validation
-    if is_ssdv2 and (storage_gb is not None or throughput is not None or iops is not None):
+    # Size-dependent limits must be validated by the service when create omits storage size.
+    if is_ssdv2 and (storage_gb is not None or
+                     (instance is not None and (throughput is not None or iops is not None))):
         _valid_ssdv2_range(storage_gb, sku_info, tier, iops, throughput, instance)
 
 
@@ -781,15 +787,12 @@ def validate_vnet_location(vnet, location):
         raise ValidationError('The virtual network must be in the same location as the server.')
 
 
-def validate_postgres_replica(cmd, tier, location, instance, sku_name,
-                              storage_gb, performance_tier=None, list_location_capability_info=None):
+def validate_postgres_replica(tier, instance, sku_name, storage_gb,
+                              list_location_capability_info, performance_tier=None):
     # Tier validation
     if tier == 'Burstable':
         raise ValidationError('Read replica is not supported for the Burstable pricing tier. '
                               'Scale up the source server to General Purpose or Memory Optimized. ')
-
-    if not list_location_capability_info:
-        list_location_capability_info = get_postgres_location_capability_info(cmd, location)
 
     sku_info = list_location_capability_info['sku_info']
     _pg_tier_validator(tier, sku_info)  # need to be validated first
@@ -868,7 +871,7 @@ def validate_identities(cmd, namespace):
         namespace.identities = [_validate_identity(cmd, namespace, identity) for identity in namespace.identities]
 
 
-def _pg_storage_type_validator(storage_type, auto_grow, performance_tier, tier,
+def _pg_storage_type_validator(storage_type, performance_tier, tier,
                                supported_storageV2_size, iops, throughput, instance, version):
     is_create_ssdv2 = storage_type and storage_type.lower() == 'premiumv2_lrs'
     is_update_ssdv2 = (instance and instance.storage.type and instance.storage.type.lower() == 'premiumv2_lrs')
@@ -885,9 +888,6 @@ def _pg_storage_type_validator(storage_type, auto_grow, performance_tier, tier,
                        'set --storage-type to "PremiumV2_LRS".')
 
     if is_create_ssdv2 or is_update_ssdv2:
-        if auto_grow and auto_grow.lower() != 'disabled':
-            raise ValidationError('Invalid value for --storage-auto-grow. "Enabled" is not supported for '
-                                  'servers with --storage-type set to "PremiumV2_LRS".')
         if performance_tier:
             raise ValidationError('Invalid value for --performance-tier. Performance tier is not supported for '
                                   'servers with --storage-type set to "PremiumV2_LRS".')
@@ -903,6 +903,47 @@ def _pg_storage_type_validator(storage_type, auto_grow, performance_tier, tier,
                            'servers created with --storage-type set to "PremiumV2_LRS".')
 
 
+def _pg_storage_auto_grow_validator(storage_type, auto_grow, storage_gb,
+                                    auto_grow_max_threshold_mb, auto_grow_increment_percent, instance):
+    has_auto_grow_options = auto_grow_max_threshold_mb is not None or auto_grow_increment_percent is not None
+    if not has_auto_grow_options and (instance is None or storage_gb is None):
+        return
+
+    if instance is not None:
+        if has_auto_grow_options:
+            if (not instance.storage or
+                    not instance.storage.type or instance.storage.type.lower() != 'premiumv2_lrs' or
+                    not instance.storage.auto_grow or instance.storage.auto_grow.lower() != 'enabled'):
+                raise ValidationError('Storage autogrow options can only be updated on servers with '
+                                      'PremiumV2_LRS storage and storage autogrow already enabled.')
+        storage_type = instance.storage.type
+        if auto_grow is None:
+            auto_grow = instance.storage.auto_grow
+        if not has_auto_grow_options and (
+                not storage_type or storage_type.lower() != 'premiumv2_lrs' or
+                not auto_grow or auto_grow.lower() != 'enabled'):
+            return
+        storage_gb = max(instance.storage.storage_size_gb,
+                         storage_gb if storage_gb is not None else instance.storage.storage_size_gb)
+        if auto_grow_max_threshold_mb is None:
+            auto_grow_max_threshold_mb = instance.storage.auto_grow_max_threshold_mb
+
+    if has_auto_grow_options:
+        if not storage_type or storage_type.lower() != 'premiumv2_lrs':
+            raise ValidationError('--storage-auto-grow-max-threshold-mb and --storage-auto-grow-increment-percent '
+                                  'require --storage-type PremiumV2_LRS.')
+        if not auto_grow or auto_grow.lower() != 'enabled':
+            raise ValidationError('--storage-auto-grow-max-threshold-mb and --storage-auto-grow-increment-percent '
+                                  'require --storage-auto-grow Enabled.')
+
+    if (auto_grow_max_threshold_mb is not None and storage_gb is not None and
+            auto_grow_max_threshold_mb < storage_gb * 1024):
+        raise ValidationError('--storage-auto-grow-max-threshold-mb must be at least the current or requested '
+                              'storage size: {} MB (1 GB = 1,024 MB).'.format(storage_gb * 1024))
+    if auto_grow_increment_percent is not None and auto_grow_increment_percent <= 0:
+        raise ValidationError('--storage-auto-grow-increment-percent must be a positive integer.')
+
+
 def pg_restore_validator(compute_tier, **args):
     is_ssdv2_enabled = args.get('storage_type', None) is not None \
         and args.get('storage_type').lower() == 'premiumv2_lrs'
@@ -910,6 +951,19 @@ def pg_restore_validator(compute_tier, **args):
     if is_ssdv2_enabled and compute_tier.lower() == 'burstable':
         raise ValidationError('Invalid value for --tier. Burstable tier is not supported for servers with '
                               '--storage-type set to "PremiumV2_LRS".')
+
+
+def pg_restore_tier_validator(target_tier, source_tier, sku_info):
+    _pg_tier_validator(target_tier, sku_info)
+    target_rank = PG_TIER_RANK.get(target_tier.lower())
+    source_rank = PG_TIER_RANK.get(source_tier.lower())
+    if target_rank is not None and source_rank is not None and target_rank < source_rank:
+        raise ValidationError('Invalid value for --tier. The restored server must not go below the source server '
+                              'compute tier. The source server compute tier is {}.'.format(source_tier))
+
+
+def pg_restore_sku_validator(sku_name, sku_info, tier):
+    _pg_sku_name_validator(sku_name, sku_info, tier, None)
 
 
 def _pg_authentication_validator(password_auth, is_microsoft_entra_auth_enabled,

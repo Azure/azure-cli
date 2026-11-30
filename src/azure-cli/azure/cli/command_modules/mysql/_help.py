@@ -223,7 +223,7 @@ long-summary: >
 
     To Migrate an external MySQL server to Azure MySQL Flexible server whose backup is stored on an Azure Blob Container.
 
-    To Migrate a Azure MySQL single server to Azure MySQL Flexible server. For more information for network configuration, see
+    To Migrate an Azure MySQL single server to Azure MySQL Flexible server. For more information for network configuration, see
 
     - Migrate Azure Database for MySQL - Single Server to Flexible Server using Azure Database for MySQL Import CLI
 
@@ -332,6 +332,8 @@ examples:
   - name: Update a flexible server's tags.
     text: az mysql flexible-server update --resource-group testGroup --name testserver --tags "k1=v1" "k2=v2"
     crafted: true
+  - name: Update the batch of the custom-managed maintenance window (existing batch is preserved when --maintenance-batch is omitted).
+    text: az mysql flexible-server update --resource-group testGroup --name testserver --maintenance-window "Fri:13:00" --maintenance-batch Batch2
   - name: Set or change key and identity for data encryption.
     text: >
       # get key identifier of the existing key
@@ -374,6 +376,33 @@ examples:
     text: az mysql flexible-server delete --resource-group testGroup --name testserver
   - name: Delete a flexible server without confirmation prompt.
     text: az mysql flexible-server delete --resource-group testGroup --name testserver --yes
+"""
+
+helps['mysql flexible-server rename'] = """
+type: command
+short-summary: Submit a request to rename an existing MySQL flexible server.
+long-summary: >
+    This preview operation requires rename support to be enabled by the service. It renames the existing server
+    within the same subscription, resource group, and location; it does not create a replacement server.
+    The server's resource ID and fully qualified domain name change. Update connection strings and references
+    to the old resource ID, including infrastructure-as-code state such as Terraform state, after completion.
+    Do not assume the old endpoint remains available or that the operation has no downtime.
+    For a primary or replica, verify replication and dependent resource references after the rename.
+    Availability and restrictions for replication topologies, high availability, and networking are service-controlled.
+    Return immediately after submission without polling for completion. Output contains statusCode (the initial
+    HTTP status), content (the initial response body as text), and azureAsyncOperation (the Azure-AsyncOperation
+    response header, or null if absent). The same output is returned with --no-wait.
+    Acceptance does not mean the rename has completed. Poll the returned URL using az rest --method get --url URL
+    until status is Succeeded, Failed, or Canceled. After Succeeded, verify the destination server and replicas.
+    If the service omits the operation URL, inspect the destination server before considering the rename complete.
+    If the command is interrupted, check the operation and destination server before retrying.
+examples:
+  - name: Submit a rename and return the initial HTTP response and operation URL.
+    text: az mysql flexible-server rename --resource-group testGroup --name oldserver --new-name newserver
+  - name: Submit a rename without prompting for confirmation, using the optional compatibility flag.
+    text: az mysql flexible-server rename --resource-group testGroup --name oldserver --new-name newserver --no-wait --yes
+  - name: Rename a server identified by its resource ID.
+    text: az mysql flexible-server rename --ids /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/testGroup/providers/Microsoft.DBforMySQL/flexibleServers/oldserver --new-name newserver
 """
 
 helps['mysql flexible-server restore'] = """
@@ -928,4 +957,34 @@ short-summary: Create an export backup for a given server with specified backup 
 examples:
   - name: Create a export backup for 'testsvr' with backup name 'testbackup'.
     text: az mysql flexible-server export create -g testgroup -n testsvr -b testbackup -u destsasuri
+"""
+
+helps['mysql flexible-server mirroring'] = """
+type: group
+short-summary: Manage Microsoft Fabric Mirroring for Azure Database for MySQL Flexible Server.
+long-summary: |
+  Fabric Mirroring allows continuous data replication from MySQL Flexible Server into Microsoft Fabric for analytics and reporting.
+"""
+
+helps['mysql flexible-server mirroring enable'] = """
+type: command
+short-summary: Enable Fabric Mirroring for a MySQL Flexible Server.
+long-summary: |
+  Configures the server for Fabric Mirroring.
+  Requires a User Assigned Managed Identity (UAMI) resource ID with appropriate permissions.
+examples:
+  - name: Enable Fabric Mirroring for server 'testsvr' using a User Assigned Managed Identity.
+    text: >
+      az mysql flexible-server mirroring enable -g testgroup -n testsvr \
+        --identity-resource-id /subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.ManagedIdentity/userAssignedIdentities/<name>
+"""
+
+helps['mysql flexible-server mirroring disable'] = """
+type: command
+short-summary: Disable Fabric Mirroring for a MySQL Flexible Server.
+long-summary: |
+  Removes Fabric Mirroring configuration from the server.
+examples:
+  - name: Disable Fabric Mirroring for server 'testsvr'.
+    text: az mysql flexible-server mirroring disable -g testgroup -n testsvr
 """

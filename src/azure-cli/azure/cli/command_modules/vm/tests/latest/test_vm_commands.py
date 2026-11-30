@@ -4,6 +4,7 @@
 # --------------------------------------------------------------------------------------------
 
 # AZURE CLI VM TEST DEFINITIONS
+from datetime import datetime, timedelta, timezone
 import json
 import os
 import platform
@@ -1954,6 +1955,24 @@ class VMCreateAndStateModificationsScenarioTest(ScenarioTest):
         # Expecting no results
         self.cmd('vm list --resource-group {rg}', checks=self.is_empty())
 
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_force_deallocate_', location='centralus')
+    def test_vm_force_deallocate(self, resource_group, resource_group_location):
+        self.kwargs.update({
+            'loc': resource_group_location,
+            'vm': self.create_random_name('vm', 15),
+        })
+
+        self.cmd('vm create -g {rg} -n {vm} -l {loc} --image Ubuntu2204 --zone 1 '
+                 '--zone-movement true --storage-sku Premium_ZRS '
+                 '--tags useNRPDeallocateOnFabricFailure=true --admin-username azureuser '
+                 '--admin-password Test123456789# --authentication-type password --nsg-rule NONE '
+                 '--size Standard_D2s_v3', checks=[
+                     self.check('zones', '1'),
+                 ])
+
+        self.cmd('vm deallocate -g {rg} -n {vm} --force-deallocate')
+        self._check_vm_power_state('PowerState/deallocated')
+
     @AllowLargeResponse(size_kb=99999)
     @ResourceGroupPreparer(name_prefix='cli_test_vm_user_update_win_')
     def test_vm_user_update_win(self, resource_group):
@@ -2007,6 +2026,51 @@ class VMCreateAndStateModificationsScenarioTest(ScenarioTest):
         self.cmd('vmss update -g {rg} -n {vmss} --v-cpus-available 2 --v-cpus-per-core 2', checks=[
             self.check('virtualMachineProfile.hardwareProfile.vmSizeProperties.vCpusAvailable', 2),
             self.check('virtualMachineProfile.hardwareProfile.vmSizeProperties.vCpusPerCore', 2)
+        ])
+
+    @live_only()
+    @AllowLargeResponse(size_kb=99999)
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_processor_mode_', location='westus')
+    def test_vm_processor_mode(self, resource_group):
+        self.kwargs.update({
+            'vm': self.create_random_name('vm-', 10),
+            'vmss': self.create_random_name('vmss-', 12),
+            'image': 'MicrosoftWindowsServer:WindowsServer:2019-Datacenter:latest',
+            'size': 'Standard_D2als_v7'
+        })
+
+        self.cmd(
+            'vm create -g {rg} -n {vm} --image {image} --size {size} '
+            '--admin-username azureuser --admin-password TestPassword0! '
+            '--processor-mode Deterministic --public-ip-address "" --nsg-rule NONE',
+            checks=[
+                self.check('hardwareProfile.processorMode', 'Deterministic')
+            ])
+        self.cmd('vm show -g {rg} -n {vm}', checks=[
+            self.check('hardwareProfile.processorMode', 'Deterministic')
+        ])
+        self.cmd('vm update -g {rg} -n {vm} --processor-mode Opportunistic', checks=[
+            self.check('hardwareProfile.processorMode', 'Opportunistic')
+        ])
+        self.cmd('vm show -g {rg} -n {vm}', checks=[
+            self.check('hardwareProfile.processorMode', 'Opportunistic')
+        ])
+
+        self.cmd(
+            'vmss create -g {rg} -n {vmss} --image {image} --vm-sku {size} '
+            '--admin-username azureuser --admin-password TestPassword0! '
+            '--processor-mode Deterministic --instance-count 0 --lb-sku Standard',
+            checks=[
+                self.check('virtualMachineProfile.hardwareProfile.processorMode', 'Deterministic')
+            ])
+        self.cmd('vmss show -g {rg} -n {vmss}', checks=[
+            self.check('virtualMachineProfile.hardwareProfile.processorMode', 'Deterministic')
+        ])
+        self.cmd('vmss update -g {rg} -n {vmss} --processor-mode Opportunistic', checks=[
+            self.check('virtualMachineProfile.hardwareProfile.processorMode', 'Opportunistic')
+        ])
+        self.cmd('vmss show -g {rg} -n {vmss}', checks=[
+            self.check('virtualMachineProfile.hardwareProfile.processorMode', 'Opportunistic')
         ])
 
 
@@ -2546,6 +2610,62 @@ class VMMachineExtensionImageScenarioTest(ScenarioTest):
             self.check("contains(id, '/Providers/Microsoft.Compute/Locations/{loc}/Publishers/{pub}/ArtifactTypes/VMExtension/Types/{ext}/Versions/{ver}')", True)
         ])
 
+    @live_only()
+    # Add live_only: Extension that is ready for testing isn’t accessible. The currently written using publicly
+    # available version of the extension, which has not yet been updated on the RP side.
+    # Required to re-record when it is ready.
+    def test_vm_vmss_extension_image(self):
+        self.kwargs.update({
+            'loc': 'eastus',
+            'pub': 'Microsoft.Compute',
+            'ext': 'CustomScriptExtension'
+        })
+
+        command_results = {}
+        for command_group in ('vm', 'vmss'):
+            versions_without_expand = self.cmd(
+                '{} extension image list-versions --location {{loc}} --publisher {{pub}} '
+                '--name {{ext}}'.format(command_group)
+            ).get_output_in_json()
+            self.assertTrue(versions_without_expand)
+
+            versions_with_metadata = self.cmd(
+                '{} extension image list-versions --location {{loc}} --publisher {{pub}} '
+                '--name {{ext}} --expand properties'.format(command_group)
+            ).get_output_in_json()
+            self.assertTrue(versions_with_metadata)
+            self.assertEqual(
+                [version['name'] for version in versions_without_expand],
+                [version['name'] for version in versions_with_metadata]
+            )
+            self.assertTrue(all(
+                field in version
+                for version in versions_with_metadata
+                for field in ('releaseCategory', 'urgencyLevel', 'runProfile')
+            ))
+
+            self.kwargs['ver'] = self.cmd(
+                '{} extension image list-versions --location {{loc}} --publisher {{pub}} '
+                '--name {{ext}} --expand properties '
+                '--query "[?releaseCategory==\'SecurityFix\' && urgencyLevel==\'Emergency\'].name | [0]" '
+                '--output tsv'.format(command_group)
+            ).output.strip()
+            self.assertTrue(self.kwargs['ver'])
+            image = self.cmd(
+                '{} extension image show --location {{loc}} --publisher {{pub}} '
+                '--name {{ext}} --version {{ver}}'.format(command_group)
+            ).get_output_in_json()
+            self.assertEqual(image['name'], self.kwargs['ver'])
+            for field in ('releaseNotes', 'releaseCategory', 'urgencyLevel', 'runProfile'):
+                self.assertIn(field, image)
+
+            feature_tags = image['extensionFeatureMetadata']['extensionFeatureTags']
+            self.assertTrue(feature_tags)
+            self.assertTrue(all('key' in tag and 'value' in tag for tag in feature_tags))
+            command_results[command_group] = (versions_without_expand, versions_with_metadata, image)
+
+        self.assertEqual(command_results['vm'], command_results['vmss'])
+
 
 class VMExtensionImageSearchScenarioTest(LiveScenarioTest):
 
@@ -2696,6 +2816,102 @@ class VMCreateEphemeralOsDisk(ScenarioTest):
             self.check('storageProfile.osDisk.diffDiskSettings.option', 'Local'),
             self.check('storageProfile.osDisk.diffDiskSettings.placement', 'CacheDisk'),
             self.check('osProfile.computerName', '{vm_2}'),  # check that --computer-name defaults to --name here.
+        ])
+
+
+class VMFlexProfileScenarioTests(ScenarioTest):
+
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_flex_profile_main_', location='eastasia')
+    def test_vm_flex_profile_create_and_update(self, resource_group, resource_group_location):
+        self.kwargs.update({
+            'vm': self.create_random_name('flowvm', 15),
+            'loc': resource_group_location,
+            'image': 'Canonical:0001-com-ubuntu-server-jammy:22_04-lts-gen2:latest',
+            'preferred_size': 'Standard_D2s_v6',
+            'updated_preferred_size': 'Standard_D4s_v6',
+            'ssh_key': TEST_SSH_KEY_PUB,
+        })
+
+        self.cmd(
+            'vm create -g {rg} -n {vm} --location {loc} --image {image} '
+            '--preferred-size {preferred_size} --admin-username clitest --ssh-key-values "{ssh_key}" '
+            '--security-type Standard --nsg-rule NONE --public-ip-address ""')
+        vm = self.cmd('vm show -g {rg} -n {vm}', checks=[
+            self.check('provisioningState', 'Succeeded'),
+            self.check('flexProfile.preferredVMSize', '{preferred_size}'),
+        ]).get_output_in_json()
+        self.assertTrue(vm['hardwareProfile']['vmSize'])
+        self.kwargs['deployed_size'] = vm['hardwareProfile']['vmSize']
+
+        self.cmd('vm update -g {rg} -n {vm} --set tags.flow=preserved')
+        self.cmd('vm show -g {rg} -n {vm}', checks=[
+            self.check('flexProfile.preferredVMSize', '{preferred_size}'),
+            self.check('hardwareProfile.vmSize', '{deployed_size}'),
+            self.check('tags.flow', 'preserved'),
+        ])
+
+        self.cmd('vm update -g {rg} -n {vm} --preferred-size {updated_preferred_size}')
+        vm = self.cmd('vm show -g {rg} -n {vm}', checks=[
+            self.check('provisioningState', 'Succeeded'),
+            self.check('flexProfile.preferredVMSize', '{updated_preferred_size}'),
+            self.check('tags.flow', 'preserved'),
+        ]).get_output_in_json()
+        self.assertTrue(vm['hardwareProfile']['vmSize'])
+        self.kwargs['deployed_size'] = vm['hardwareProfile']['vmSize']
+        self.cmd('vm list -g {rg}', checks=[
+            self.check("[?name=='{vm}'].flexProfile.preferredVMSize | [0]", '{updated_preferred_size}'),
+            self.check("[?name=='{vm}'].hardwareProfile.vmSize | [0]", '{deployed_size}'),
+        ])
+
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_flex_profile_edge_', location='eastasia')
+    def test_vm_flex_profile_opt_in_opt_out(self, resource_group, resource_group_location):
+        self.kwargs.update({
+            'vm': self.create_random_name('fixedvm', 15),
+            'loc': resource_group_location,
+            'image': 'Canonical:0001-com-ubuntu-server-jammy:22_04-lts-gen2:latest',
+            'preferred_size': 'Standard_D2s_v6',
+            'ssh_key': TEST_SSH_KEY_PUB,
+        })
+
+        self.cmd(
+            'vm create -g {rg} -n {vm} --location {loc} --image {image} '
+            '--size {preferred_size} --admin-username clitest --ssh-key-values "{ssh_key}" '
+            '--security-type Standard --nsg-rule NONE --public-ip-address ""')
+        self.cmd('vm show -g {rg} -n {vm}', checks=[
+            self.check('flexProfile', None),
+            self.check('hardwareProfile.vmSize', '{preferred_size}'),
+        ])
+
+        self.cmd('vm update -g {rg} -n {vm} --preferred-size {preferred_size}')
+        vm = self.cmd('vm show -g {rg} -n {vm}', checks=[
+            self.check('flexProfile.preferredVMSize', '{preferred_size}'),
+        ]).get_output_in_json()
+        self.assertTrue(vm['hardwareProfile']['vmSize'])
+        deployed_size = vm['hardwareProfile']['vmSize']
+        self.kwargs.update({
+            'deployed_size': deployed_size,
+            'different_size': 'Standard_D4s_v6' if deployed_size != 'Standard_D4s_v6' else 'Standard_D2s_v6',
+        })
+
+        self.cmd('vm update -g {rg} -n {vm} --size {deployed_size}')
+        self.cmd('vm show -g {rg} -n {vm}', checks=[
+            self.check('flexProfile.preferredVMSize', '{preferred_size}'),
+            self.check('hardwareProfile.vmSize', '{deployed_size}'),
+        ])
+        for command in (
+                'vm update -g {rg} -n {vm} --size {different_size}',
+                'vm resize -g {rg} -n {vm} --size {different_size}'):
+            with self.assertRaisesRegex(HttpResponseError, 'InvalidParameter'):
+                self.cmd(command)
+            self.cmd('vm show -g {rg} -n {vm}', checks=[
+                self.check('flexProfile.preferredVMSize', '{preferred_size}'),
+                self.check('hardwareProfile.vmSize', '{deployed_size}'),
+            ])
+
+        self.cmd('vm update -g {rg} -n {vm} --size {deployed_size} --remove flexProfile')
+        self.cmd('vm show -g {rg} -n {vm}', checks=[
+            self.check('flexProfile', None),
+            self.check('hardwareProfile.vmSize', '{deployed_size}'),
         ])
 
 
@@ -4658,8 +4874,97 @@ class VMSSCreateAndModify(ScenarioTest):
         ])
 
 
-class VMSSCreateOptions(ScenarioTest):
+class VMSSLifecycleHookScenarioTest(ScenarioTest):
 
+    @AllowLargeResponse()
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_lifecycle_hook')
+    def test_vmss_lifecycle_hook(self, resource_group):
+        self.kwargs.update({
+            'vmss': self.create_random_name('vmss', 15)
+        })
+        self.cmd('vmss create -g {rg} -n {vmss} --image Ubuntu2204 --admin-username myadmin '
+                 '--admin-password testPassword0 --orchestration-mode Uniform --instance-count 2 '
+                 '--vm-sku Standard_D2s_v3')
+
+        # Updating / showing a non-existent hook type fails.
+        self.cmd('vmss lifecycle-hook update -g {rg} --vmss-name {vmss} --type UpgradeAutoOSScheduling '
+                 '--wait-duration PT2H', expect_failure=True)
+        self.cmd('vmss lifecycle-hook show -g {rg} --vmss-name {vmss} --type UpgradeAutoOSScheduling',
+                 expect_failure=True)
+
+        self.cmd('vmss lifecycle-hook add -g {rg} --vmss-name {vmss} --type UpgradeAutoOSScheduling '
+                 '--wait-duration PT8H --default-action Approve', checks=[
+                     self.check("lifecycleHooksProfile.lifecycleHooks[?type=='UpgradeAutoOSScheduling'] | [0].waitDuration", 'PT8H'),
+                     self.check("lifecycleHooksProfile.lifecycleHooks[?type=='UpgradeAutoOSScheduling'] | [0].defaultAction", 'Approve')
+                 ])
+        self.cmd('vmss lifecycle-hook list -g {rg} --vmss-name {vmss}',
+                 checks=[self.check('length(@)', 1)])
+        self.cmd('vmss lifecycle-hook show -g {rg} --vmss-name {vmss} --type UpgradeAutoOSScheduling',
+                 checks=[self.check('waitDuration', 'PT8H'), self.check('defaultAction', 'Approve')])
+
+        # remove: --type and --all are mutually exclusive, and exactly one is required.
+        self.cmd('vmss lifecycle-hook remove -g {rg} --vmss-name {vmss} --type UpgradeAutoOSScheduling --all',
+                 expect_failure=True)
+        self.cmd('vmss lifecycle-hook remove -g {rg} --vmss-name {vmss}', expect_failure=True)
+
+        # Add a second lifecycle hook of a different type.
+        self.cmd('vmss lifecycle-hook add -g {rg} --vmss-name {vmss} --type UpgradeAutoOSRollingBatchStarting '
+                 '--wait-duration PT20M --default-action Approve', checks=[
+                     self.check("lifecycleHooksProfile.lifecycleHooks[?type=='UpgradeAutoOSRollingBatchStarting'] | [0].waitDuration", 'PT20M')
+                 ])
+        self.cmd('vmss lifecycle-hook list -g {rg} --vmss-name {vmss}',
+                 checks=[self.check('length(@)', 2)])
+
+        # Adding a hook whose type already exists is rejected client-side.
+        self.cmd('vmss lifecycle-hook add -g {rg} --vmss-name {vmss} --type UpgradeAutoOSScheduling '
+                 '--wait-duration PT1H', expect_failure=True)
+        self.cmd('vmss lifecycle-hook show -g {rg} --vmss-name {vmss} --type UpgradeAutoOSScheduling',
+                 checks=[self.check('waitDuration', 'PT8H')])
+
+        # Update one hook's wait-duration and confirm.
+        self.cmd('vmss lifecycle-hook update -g {rg} --vmss-name {vmss} --type UpgradeAutoOSScheduling '
+                 '--wait-duration PT2H')
+        self.cmd('vmss lifecycle-hook show -g {rg} --vmss-name {vmss} --type UpgradeAutoOSScheduling',
+                 checks=[self.check('waitDuration', 'PT2H')])
+
+        # Remove one hook by --type; one hook remains.
+        self.cmd('vmss lifecycle-hook remove -g {rg} --vmss-name {vmss} --type UpgradeAutoOSScheduling')
+        self.cmd('vmss lifecycle-hook list -g {rg} --vmss-name {vmss}',
+                 checks=[self.check('length(@)', 1)])
+
+        # Remove all remaining hooks with --all.
+        self.cmd('vmss lifecycle-hook remove -g {rg} --vmss-name {vmss} --all')
+        self.cmd('vmss lifecycle-hook list -g {rg} --vmss-name {vmss}',
+                 checks=[self.check('length(@)', 0)])
+
+
+class VMSSLifecycleHookEventScenarioTest(ScenarioTest):
+
+    @AllowLargeResponse()
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_lch_event')
+    # Not including approve/reject/show and update --action-state as they required live platform-generated event
+    def test_vmss_lifecycle_hook_event(self, resource_group):
+        self.kwargs.update({
+            'vmss': self.create_random_name('vmss', 15)
+        })
+        self.cmd('vmss create -g {rg} -n {vmss} --image Ubuntu2204 --admin-username myadmin '
+                 '--admin-password testPassword0 --orchestration-mode Uniform --instance-count 2 '
+                 '--vm-sku Standard_D2s_v3')
+
+        # Lifecycle hook events are platform-generated; a fresh scale set has none.
+        self.cmd('vmss lifecycle-hook-event list -g {rg} --vmss-name {vmss}',
+                 checks=[self.check('length(@)', 0)])
+
+        # --instance-ids requires --action-state (client-side validation).
+        self.cmd('vmss lifecycle-hook-event update -g {rg} --vmss-name {vmss} --name fakeEvent '
+                 '--instance-ids 0', expect_failure=True)
+
+        # update requires at least one of --action-state or --wait-until (client-side validation).
+        self.cmd('vmss lifecycle-hook-event update -g {rg} --vmss-name {vmss} --name fakeEvent',
+                 expect_failure=True)
+
+
+class VMSSCreateOptions(ScenarioTest):
     @AllowLargeResponse()
     @ResourceGroupPreparer(name_prefix='cli_test_vmss_create_options')
     def test_vmss_create_options(self, resource_group):
@@ -5086,6 +5391,62 @@ class VMSSCreateBalancerOptionsTest(ScenarioTest):  # pylint: disable=too-many-i
         self.cmd('network lb create -g {rg} -n {lb} --backend-pool-name test')
         self.cmd('vmss create -g {rg} -n {vmss} --load-balancer {lb} --image Canonical:UbuntuServer:18.04-LTS:latest '
                  '--admin-username clitester --admin-password TestTest12#$ --orchestration-mode Uniform --lb-sku Standard')
+
+    # Regression test for https://github.com/Azure/azure-cli/issues/34133
+    # Standard_D2s_v3 is restricted for the recording subscription in all public regions, so Standard_D2s_v5 is used.
+    # The regression is in the scale-set model read-modify-write path, so no instances are required.
+    @AllowLargeResponse()
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_update_lb_pool_', location='swedencentral')
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_update_lb_pool_lb_', location='swedencentral',
+                           parameter_name='lb_resource_group', key='lb_rg')
+    def test_vm_vmss_update_add_lb_backend_pool(self, resource_group, resource_group_location, lb_resource_group):
+        vmss_name = self.create_random_name('vmss', 15)
+        self.kwargs.update({
+            'loc': resource_group_location,
+            'vmss': vmss_name,
+            'vnet': self.create_random_name('vnet', 15),
+            'subnet': 'subnet1',
+            'lb': self.create_random_name('lb', 15),
+            'pool': '{}-pool'.format(vmss_name),
+            'ssh_key': TEST_SSH_KEY_PUB,
+            'quotes': '""' if platform.system() == 'Windows' else "''",
+        })
+
+        # The backend pool lives in a separate resource group, matching the reported cross-resource-group ID.
+        self.kwargs['subnet_id'] = self.cmd(
+            'network vnet create -g {lb_rg} -n {vnet} -l {loc} --address-prefixes 10.0.0.0/16 '
+            '--subnet-name {subnet} --subnet-prefixes 10.0.0.0/24').get_output_in_json()['newVNet']['subnets'][0]['id']
+        self.cmd('network lb create -g {lb_rg} -n {lb} -l {loc} --sku Standard --vnet-name {vnet} --subnet {subnet} '
+                 '--frontend-ip-name fe1 --backend-pool-name {pool}')
+        self.kwargs['pool_id'] = self.cmd(
+            'network lb address-pool show -g {lb_rg} --lb-name {lb} -n {pool}').get_output_in_json()['id']
+
+        self.cmd('vmss create -g {rg} -n {vmss} -l {loc} --image Canonical:0001-com-ubuntu-server-jammy:22_04-LTS-Gen2:latest '
+                 '--vm-sku Standard_D2s_v5 --instance-count 0 --orchestration-mode Uniform --upgrade-policy-mode Manual '
+                 '--subnet {subnet_id} --lb {quotes} --admin-username azureuser --ssh-key-value \'{ssh_key}\'')
+
+        def _get_ip_config(vmss):
+            return vmss['virtualMachineProfile']['networkProfile']['networkInterfaceConfigurations'][0]['ipConfigurations'][0]
+
+        def _pool_ids(ip_config):
+            return [pool['id'].lower() for pool in (ip_config.get('loadBalancerBackendAddressPools') or [])]
+
+        def _verify(vmss):
+            ip_config = _get_ip_config(vmss)
+            self.assertEqual(_pool_ids(ip_config), [self.kwargs['pool_id'].lower()])
+            self.assertEqual(ip_config['name'], original_ip_config['name'])
+            self.assertEqual(ip_config['subnet']['id'].lower(), original_ip_config['subnet']['id'].lower())
+
+        # No load balancer is associated, so the optional backend pool collection is absent from the GET response
+        original_ip_config = _get_ip_config(self.cmd('vmss show -g {rg} -n {vmss}').get_output_in_json())
+        self.assertEqual(_pool_ids(original_ip_config), [])
+
+        # Reported command
+        result = self.cmd('vmss update --resource-group {rg} --name {vmss} '
+                          '--add virtualMachineProfile.networkProfile.networkInterfaceConfigurations[0].ipConfigurations[0].loadBalancerBackendAddressPools '
+                          'id={pool_id}').get_output_in_json()
+        _verify(result)
+        _verify(self.cmd('vmss show -g {rg} -n {vmss}').get_output_in_json())
 
     @record_only()
     @ResourceGroupPreparer()
@@ -5614,12 +5975,12 @@ class SecretsScenarioTest(ScenarioTest):  # pylint: disable=too-many-instance-at
 
     @ResourceGroupPreparer()
     @KeyVaultPreparer(name_prefix='vmkeyvault', name_len=20, key='vault',
-                      additional_params='--enabled-for-deployment true --enabled-for-template-deployment true')
+                      additional_params='--enabled-for-deployment true --enabled-for-template-deployment true --enable-rbac-authorization false')
     def test_vm_create_windows_secrets(self, resource_group, resource_group_location, key_vault):
         self.kwargs.update({
             'admin': 'windowsUser',
             'loc': 'westus',
-            'image': 'Win2012R2Datacenter',
+            'image': 'Win2022Datacenter',
             'vm': 'vm-name',
             'secrets': json.dumps([{'sourceVault': {'id': 'id'}, 'vaultCertificates': [{'certificateUrl': 'certurl'}]}])
         })
@@ -5654,7 +6015,7 @@ class SecretsScenarioTest(ScenarioTest):  # pylint: disable=too-many-instance-at
 class VMSSCreateLinuxSecretsScenarioTest(ScenarioTest):
 
     @ResourceGroupPreparer(name_prefix='cli_test_vmss_create_linux_secrets')
-    @KeyVaultPreparer(name_prefix='vmsslinuxkv', name_len=20, key='vault', additional_params='--enabled-for-deployment true --enabled-for-template-deployment true')
+    @KeyVaultPreparer(name_prefix='vmsslinuxkv', name_len=20, key='vault', additional_params='--enabled-for-deployment true --enabled-for-template-deployment true --enable-rbac-authorization false')
     @AllowLargeResponse()
     def test_vmss_create_linux_secrets(self, resource_group, key_vault):
         self.kwargs.update({
@@ -5674,7 +6035,7 @@ class VMSSCreateLinuxSecretsScenarioTest(ScenarioTest):
         vm_format = self.cmd('vm secret format -s {secret_out}').get_output_in_json()
         self.kwargs['secrets'] = json.dumps(vm_format)
 
-        self.cmd('vmss create -n {vmss} -g {rg} --image Debian:debian-10:10:latest --admin-username deploy --ssh-key-value \'{ssh_key}\' --secrets \'{secrets}\'')
+        self.cmd('vmss create -n {vmss} -g {rg} --image Debian:debian-12:12:latest --admin-username deploy --ssh-key-value \'{ssh_key}\' --secrets \'{secrets}\'')
 
         self.cmd('vmss show -n {vmss} -g {rg}', checks=[
             self.check('provisioningState', 'Succeeded'),
@@ -6051,8 +6412,9 @@ class VMSSCustomDataScenarioTest(ScenarioTest):
             'user_data_file': user_data_file
         })
 
-        self.cmd('vmss create -n {vmss} -g {rg} --image Debian:debian-10:10:latest --admin-username deploy --ssh-key-value "{ssh_key}" '
-                 '--user-data "{user_data}" --orchestration-mode Uniform --lb-sku Standard --vm-sku Standard_D2s_v3')
+        self.cmd('vmss create -n {vmss} -g {rg} --image Canonical:UbuntuServer:18.04-LTS:latest --admin-username deploy '
+                 '--ssh-key-value "{ssh_key}" --user-data "{user_data}" --orchestration-mode Uniform --lb-sku Standard '
+                 '--vm-sku Standard_D2s_v3')
 
         self.cmd('vmss show -n {vmss} -g {rg} --include-user-data', checks=[
             self.check('provisioningState', 'Succeeded'),
@@ -6207,7 +6569,7 @@ class VMSSLoadBalancerWithSku(ScenarioTest):
 class MSIScenarioTest(ScenarioTest):
 
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(name_prefix='cli_test_vm_msi')
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_msi', location='westcentralus')
     def test_vm_msi(self, resource_group):
         subscription_id = self.get_subscription_id()
 
@@ -6223,17 +6585,17 @@ class MSIScenarioTest(ScenarioTest):
         })
 
         with self.assertRaisesRegex(ArgumentUsageError, "please specify both --role and --scope"):
-            self.cmd('vm create -g {rg} -n {vm1} --image Debian:debian-10:10:latest --assign-identity --admin-username admin123 '
+            self.cmd('vm create -g {rg} -n {vm1} --image Ubuntu2204 --assign-identity --admin-username admin123 '
                      '--admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --scope {scope}')
 
         with self.assertRaisesRegex(ArgumentUsageError, "please specify both --role and --scope"):
-            self.cmd('vm create -g {rg} -n {vm1} --image Debian:debian-10:10:latest --assign-identity --admin-username admin123 '
+            self.cmd('vm create -g {rg} -n {vm1} --image Ubuntu2204 --assign-identity --admin-username admin123 '
                      '--admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --role Contributor')
 
         with mock.patch('azure.cli.core.commands.arm._gen_guid', side_effect=self.create_guid):
             # create a linux vm with default configuration
-            self.cmd('vm create -g {rg} -n {vm1} --image Debian:debian-10:10:latest --assign-identity --admin-username admin123 '
-                     '--admin-password PasswordPassword1! --scope {scope} --role Contributor --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE', checks=[
+            self.cmd('vm create -g {rg} -n {vm1} --image Ubuntu2204 --assign-identity --admin-username admin123 '
+                     '--admin-password PasswordPassword1! --scope {scope} --role Contributor --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_D2s_v4', checks=[
                 self.check('identity.role', 'Contributor'),
                 self.check('identity.scope', '/subscriptions/{sub}/resourceGroups/{rg}'),
             ])
@@ -6244,15 +6606,15 @@ class MSIScenarioTest(ScenarioTest):
 
             # create a windows vm with reader role on the linux vm
             result = self.cmd('vm create -g {rg} -n {vm2} --image Win2022Datacenter --assign-identity --scope {vm1_id} --role reader '
-                              '--admin-username admin123 --admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE', checks=[
+                              '--admin-username admin123 --admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_D2s_v4', checks=[
                 self.check('identity.role', 'reader'),
                 self.check('identity.scope', '{vm1_id}'),
             ])
             uuid.UUID(result.get_output_in_json()['identity']['systemAssignedIdentity'])
 
             # create a linux vm w/o identity and later enable it
-            vm3_result = self.cmd('vm create -g {rg} -n {vm3} --image Debian:debian-10:10:latest --admin-username admin123 '
-                                  '--admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE').get_output_in_json()
+            vm3_result = self.cmd('vm create -g {rg} -n {vm3} --image Ubuntu2204 --admin-username admin123 '
+                                  '--admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_D2s_v4').get_output_in_json()
             self.assertIsNone(vm3_result.get('identity'))
 
             with self.assertRaisesRegex(ArgumentUsageError, "please specify both --role and --scope when assigning a role to the managed identity"):
@@ -6268,7 +6630,7 @@ class MSIScenarioTest(ScenarioTest):
             self.cmd('vm identity remove -g {rg} -n {vm3}')
             self.cmd('vm identity show -g {rg} -n {vm3}', checks=self.is_empty())
 
-    @ResourceGroupPreparer(name_prefix='cli_test_vmss_msi')
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_msi', location='westcentralus')
     def test_vmss_msi(self, resource_group):
         subscription_id = self.get_subscription_id()
 
@@ -6282,21 +6644,21 @@ class MSIScenarioTest(ScenarioTest):
         })
 
         with self.assertRaisesRegex(ArgumentUsageError, "please specify both --role and --scope"):
-            self.cmd('vmss create -g {rg} -n {vmss1} --image Debian:debian-10:10:latest --instance-count 1 '
+            self.cmd('vmss create -g {rg} -n {vmss1} --image Ubuntu2204 --instance-count 1 '
                      '--assign-identity --admin-username admin123 --admin-password PasswordPassword1! --scope {scope} '
-                     '--orchestration-mode Uniform --vm-sku Standard_D2s_v3')
+                     '--orchestration-mode Uniform --vm-sku Standard_D2s_v4')
 
         with self.assertRaisesRegex(ArgumentUsageError, "please specify both --role and --scope"):
-            self.cmd('vmss create -g {rg} -n {vmss1} --image Debian:debian-10:10:latest --instance-count 1 '
+            self.cmd('vmss create -g {rg} -n {vmss1} --image Ubuntu2204 --instance-count 1 '
                      '--assign-identity --admin-username admin123 --admin-password PasswordPassword1! '
-                     '--role Contributor --orchestration-mode Uniform --vm-sku Standard_D2s_v3')
+                     '--role Contributor --orchestration-mode Uniform --vm-sku Standard_D2s_v4')
 
         with mock.patch('azure.cli.core.commands.arm._gen_guid', side_effect=self.create_guid):
             # create linux vm with default configuration
-            self.cmd('vmss create -g {rg} -n {vmss1} --image Debian:debian-10:10:latest --instance-count 1 '
+            self.cmd('vmss create -g {rg} -n {vmss1} --image Ubuntu2204 --instance-count 1 '
                      '--assign-identity --admin-username admin123 --admin-password PasswordPassword1! --scope {scope} '
                      '--role Contributor --orchestration-mode Uniform --lb-sku Standard '
-                     '--vm-sku Standard_D2s_v3', checks=[
+                     '--vm-sku Standard_D2s_v4', checks=[
                 self.check('vmss.identity.role', 'Contributor'),
                 self.check('vmss.identity.scope', '/subscriptions/{sub}/resourceGroups/{rg}'),
             ])
@@ -6305,17 +6667,17 @@ class MSIScenarioTest(ScenarioTest):
             result = self.cmd('vmss create -g {rg} -n {vmss2} --image Win2022Datacenter --instance-count 1 '
                               '--assign-identity --scope {vmss1_id} --role reader --admin-username admin123 '
                               '--admin-password PasswordPassword1! --orchestration-mode Uniform --lb-sku Standard '
-                              '--vm-sku Standard_D2s_v3', checks=[
+                              '--vm-sku Standard_D2s_v4', checks=[
                 self.check('vmss.identity.role', 'reader'),
                 self.check('vmss.identity.scope', '{vmss1_id}'),
             ]).get_output_in_json()
             uuid.UUID(result['vmss']['identity']['systemAssignedIdentity'])
 
             # create a linux vm w/o identity and later enable it
-            result = self.cmd('vmss create -g {rg} -n {vmss3} --image Debian:debian-10:10:latest --instance-count 1 '
+            result = self.cmd('vmss create -g {rg} -n {vmss3} --image Ubuntu2204 --instance-count 1 '
                               '--admin-username admin123 --admin-password PasswordPassword1! '
                               '--orchestration-mode Uniform --lb-sku Standard '
-                              '--vm-sku Standard_D2s_v3').get_output_in_json()['vmss']
+                              '--vm-sku Standard_D2s_v4').get_output_in_json()['vmss']
             self.assertIsNone(result.get('identity'))
 
             with self.assertRaisesRegex(ArgumentUsageError, "please specify both --role and --scope when assigning a role to the managed identity"):
@@ -6335,7 +6697,7 @@ class MSIScenarioTest(ScenarioTest):
             self.cmd('vmss identity remove -g {rg} -n {vmss3}', checks=self.is_empty())
 
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(name_prefix='cli_test_msi_no_scope')
+    @ResourceGroupPreparer(name_prefix='cli_test_msi_no_scope', location='westcentralus')
     def test_vm_msi_no_scope(self, resource_group):
 
         self.kwargs.update({
@@ -6348,8 +6710,8 @@ class MSIScenarioTest(ScenarioTest):
         })
 
         # create a linux vm with identity but w/o a role assignment (--scope "")
-        self.cmd('vm create -g {rg} -n {vm1} --image Debian:debian-10:10:latest --assign-identity --admin-username admin123 '
-                 '--admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_B2ms', checks=[
+        self.cmd('vm create -g {rg} -n {vm1} --image Ubuntu2204 --assign-identity --admin-username admin123 '
+                 '--admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_D2s_v4', checks=[
             self.check('identity.scope', None),
             self.check('identity.role', None),
         ])
@@ -6359,24 +6721,24 @@ class MSIScenarioTest(ScenarioTest):
             'network vnet subnet update -g {rg} --vnet-name {vnet} -n {subnet} --default-outbound-access false')
 
         # create a vmss with identity but w/o a role assignment (--scope "")
-        self.cmd('vmss create -g {rg} -n {vmss1} --image Debian:debian-10:10:latest --assign-identity --admin-username admin123 --admin-password PasswordPassword1! --orchestration-mode Uniform --lb-sku Standard --vm-sku Standard_B1ls', checks=[
+        self.cmd('vmss create -g {rg} -n {vmss1} --image Ubuntu2204 --assign-identity --admin-username admin123 --admin-password PasswordPassword1! --orchestration-mode Uniform --lb-sku Standard --vm-sku Standard_D2s_v4 --instance-count 1', checks=[
             self.check('vmss.identity.scope', None),
         ])
 
         # create a vm w/o identity
-        self.cmd('vm create -g {rg} -n {vm2} --image Debian:debian-10:10:latest --admin-username admin123 --admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE  --size Standard_B2ms')
+        self.cmd('vm create -g {rg} -n {vm2} --image Ubuntu2204 --admin-username admin123 --admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE  --size Standard_D2s_v4')
         # assign identity but w/o a role assignment
         self.cmd('vm identity assign -g {rg} -n {vm2}', checks=[
             self.check('scope', None),
         ])
 
-        self.cmd('vmss create -g {rg} -n {vmss2} --image Debian:debian-10:10:latest --admin-username admin123 --admin-password PasswordPassword1! --orchestration-mode Uniform --lb-sku Standard --vm-sku Standard_B1ls')
+        self.cmd('vmss create -g {rg} -n {vmss2} --image Ubuntu2204 --admin-username admin123 --admin-password PasswordPassword1! --orchestration-mode Uniform --lb-sku Standard --vm-sku Standard_D2s_v4 --instance-count 1')
         self.cmd('vmss identity assign -g {rg} -n {vmss2}', checks=[
             self.check('scope', None),
         ])
 
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(random_name_length=20)
+    @ResourceGroupPreparer(random_name_length=20, location='westcentralus')
     def test_vm_explicit_msi(self, resource_group):
 
         self.kwargs.update({
@@ -6398,8 +6760,8 @@ class MSIScenarioTest(ScenarioTest):
 
         # create a vm with only user assigned identity
         result = self.cmd(
-            'vm create -g {rg} -n vm2 --image Debian11 --assign-identity {emsi} '
-            '--generate-ssh-keys --admin-username {user} --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_B2ms', checks=[
+            'vm create -g {rg} -n vm2 --image Ubuntu2204 --assign-identity {emsi} '
+            '--generate-ssh-keys --admin-username {user} --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_D2s_v4', checks=[
             self.check('identity.role', None),
             self.check('identity.scope', None),
         ]).get_output_in_json()
@@ -6413,7 +6775,7 @@ class MSIScenarioTest(ScenarioTest):
         self.assertFalse(result['identity']['systemAssignedIdentity'])
 
         # create a vm with system + user assigned identities
-        result = self.cmd('vm create -g {rg} -n {vm} --image Debian11 --assign-identity {emsi} [system] --role reader --scope {scope} --generate-ssh-keys --admin-username {user} --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_B2ms').get_output_in_json()
+        result = self.cmd('vm create -g {rg} -n {vm} --image Ubuntu2204 --assign-identity {emsi} [system] --role reader --scope {scope} --generate-ssh-keys --admin-username {user} --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_D2s_v4').get_output_in_json()
         emsis = [x.lower() for x in result['identity']['userAssignedIdentities'].keys()]
         self.assertEqual(emsis, [emsi_result['id'].lower()])
         result = self.cmd('vm identity show -g {rg} -n {vm}', checks=[
@@ -6463,10 +6825,10 @@ class MSIScenarioTest(ScenarioTest):
         emsi2_result = self.cmd('identity create -g {rg} -n {emsi2}').get_output_in_json()
 
         # create a vmss with system + user assigned identities
-        result = self.cmd('vmss create -g {rg} -n {vmss} --image Canonical:UbuntuServer:16.04-LTS:latest '
+        result = self.cmd('vmss create -g {rg} -n {vmss} --image Ubuntu2204 '
                           '--assign-identity {emsi} [system] --role reader --scope {scope} --instance-count 1 '
                           '--generate-ssh-keys --admin-username ubuntuadmin --orchestration-mode Uniform '
-                          '--lb-sku Standard --vm-sku Standard_D2s_v3').get_output_in_json()
+                          '--lb-sku Standard --vm-sku Standard_D2s_v4').get_output_in_json()
         emsis = [x.lower() for x in result['vmss']['identity']['userAssignedIdentities'].keys()]
         self.assertEqual(emsis, [emsi_result['id'].lower()])
 
@@ -6596,6 +6958,176 @@ class MSIScenarioTest(ScenarioTest):
             self.check('type', 'SystemAssigned'),
             self.check('userAssignedIdentities', None),
         ])
+
+
+class VMIdentityAssignmentRestrictedCallerScenarioTest(ScenarioTest):
+
+    @ResourceGroupPreparer(name_prefix='cli_test_identity_assign_rbac_', location='westcentralus')
+    @ResourceGroupPreparer(name_prefix='cli_test_identity_assign_rbac_ids_', location='westcentralus',
+                           parameter_name='identity_resource_group',
+                           parameter_name_for_location='identity_resource_group_location', key='identity_rg')
+    def test_vm_vmss_identity_assign_restricted_caller(
+            self, resource_group, resource_group_location, identity_resource_group):
+        from azure.cli.core._profile import Profile
+        from azure.cli.core.auth.credential_adaptor import CredentialAdaptor
+        from azure.cli.core.auth.msal_credentials import ServicePrincipalCredential
+
+        self.kwargs.update({
+            'loc': resource_group_location,
+            'caller': self.create_random_name('cli-identity-rbac-', 32),
+            'scope': '/subscriptions/{}/resourceGroups/{}'.format(self.get_subscription_id(), resource_group),
+            'ssh_key': TEST_SSH_KEY_PUB.strip(),
+        })
+        identities = [
+            self.cmd('identity create -g {identity_rg} -l {loc} -n identity-' + suffix).get_output_in_json()['id']
+            for suffix in ('a', 'b')
+        ]
+        self.kwargs['identity_a'], self.kwargs['identity_b'] = identities
+        principal = self.cmd('ad sp create-for-rbac --name {caller}').get_output_in_json()
+        self.addCleanup(self.cmd, 'ad app delete --id ' + principal['appId'])
+        self.kwargs['principal_id'] = self.cmd('ad sp show --id ' + principal['appId']).get_output_in_json()['id']
+
+        # Keep A outside the caller's Contributor scope; grant assignment permission only on B.
+        with mock.patch('azure.cli.command_modules.role.custom._gen_guid', side_effect=self.create_guid):
+            self.cmd('role assignment create --assignee-object-id {principal_id} '
+                     '--assignee-principal-type ServicePrincipal --role Contributor --scope {scope}')
+            self.cmd('role assignment create --assignee-object-id {principal_id} '
+                     '--assignee-principal-type ServicePrincipal --role "Managed Identity Operator" '
+                     '--scope {identity_b}')
+
+        self.cmd('vm create -g {rg} -l {loc} -n vm1 --image Ubuntu2204 '
+                 '--admin-username azureuser --ssh-key-value "{ssh_key}" '
+                 '--public-ip-address "" --assign-identity {identity_a} '
+                 '--size Standard_D2s_v4 --nsg-rule NONE')
+        self.cmd('vmss create -g {rg} -l {loc} -n vmss1 --image Ubuntu2204 '
+                 '--admin-username azureuser --ssh-key-value "{ssh_key}" '
+                 '--public-ip-address "" --assign-identity {identity_a} '
+                 '--vm-sku Standard_D2s_v4 --instance-count 0 --orchestration-mode Uniform '
+                 '--upgrade-policy-mode Manual --load-balancer ""')
+
+        credential, subscription_id, tenant_id = Profile(cli_ctx=self.cli_ctx).get_login_credentials()
+        if self.in_recording:
+            credential = CredentialAdaptor(ServicePrincipalCredential(
+                principal['appId'], principal['password'],
+                authority=self.cli_ctx.cloud.endpoints.active_directory.rstrip('/') + '/' + principal['tenant']))
+
+        # Override only this test's credentials, without changing the signed-in CLI account.
+        with mock.patch.object(Profile, 'get_login_credentials',
+                               return_value=(credential, subscription_id, tenant_id)):
+            for resource_type, name in (('vm', 'vm1'), ('vmss', 'vmss1')):
+                with self.subTest(resource_type=resource_type):
+                    command = resource_type + ' identity assign -g {rg} -n ' + name
+                    show_command = resource_type + ' identity show -g {rg} -n ' + name
+                    previous = self.cmd(show_command).get_output_in_json()
+                    self.assertEqual(previous['type'], 'UserAssigned')
+                    self.assertEqual({key.lower() for key in previous['userAssignedIdentities']},
+                                     {identities[0].lower()})
+                    with self.assertRaisesRegex(HttpResponseError, 'LinkedAuthorizationFailed') as error:
+                        self.cmd(command + ' --identities {identity_a}')
+                    self.assertIn(identities[0].lower(), str(error.exception).lower())
+
+                    result = self.cmd(command + ' --identities {identity_b}').get_output_in_json()
+                    current = self.cmd(show_command).get_output_in_json()
+                    users = {key.lower(): value for key, value in current['userAssignedIdentities'].items()}
+                    self.assertEqual(set(users), {identity.lower() for identity in identities})
+                    self.assertEqual(current['type'], 'UserAssigned')
+                    self.assertEqual(result['userAssignedIdentities'], current['userAssignedIdentities'])
+                    for identity, value in previous['userAssignedIdentities'].items():
+                        self.assertEqual(users[identity.lower()], value)
+
+
+class VMIdentityAssignmentLiveScenarioTest(LiveScenarioTest):
+
+    # These scenarios check preservation, not permissions under a restricted caller.
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_identity_patch_', location='westcentralus')
+    def test_vm_identity_assign_preserves_existing_identities(self, resource_group):
+        identity_ids = [
+            self.cmd('identity create -g {rg} -n identity-' + suffix).get_output_in_json()['id']
+            for suffix in ('a', 'b', 'c')
+        ]
+        self.kwargs.update({
+            'resource': 'vm1',
+            'identity_a': identity_ids[0],
+            'ssh_key': TEST_SSH_KEY_PUB.strip(),
+        })
+        self.cmd('vm create -g {rg} -n {resource} --image Ubuntu2204 '
+                 '--admin-username azureuser --ssh-key-value "{ssh_key}" '
+                 '--public-ip-address "" --assign-identity {identity_a} '
+                 '--size Standard_D2s_v4 --nsg-rule NONE')
+        self._test_identity_assign_preserves_existing_identities('vm', identity_ids)
+
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_identity_patch_', location='eastus2')
+    def test_vmss_identity_assign_preserves_existing_identities(self, resource_group):
+        identity_ids = [
+            self.cmd('identity create -g {rg} -n identity-' + suffix).get_output_in_json()['id']
+            for suffix in ('a', 'b', 'c')
+        ]
+        self.kwargs.update({
+            'resource': 'vmss1',
+            'identity_a': identity_ids[0],
+            'ssh_key': TEST_SSH_KEY_PUB.strip(),
+        })
+        self.cmd('vmss create -g {rg} -n {resource} --image Ubuntu2204 '
+                 '--admin-username azureuser --ssh-key-value "{ssh_key}" '
+                 '--public-ip-address "" --assign-identity {identity_a} '
+                 '--vm-sku Standard_D2s_v5 --instance-count 0 --orchestration-mode Uniform '
+                 '--upgrade-policy-mode Manual --load-balancer ""')
+        self._test_identity_assign_preserves_existing_identities('vmss', identity_ids)
+
+    def _test_identity_assign_preserves_existing_identities(self, resource_type, identity_ids):
+        initial = self.cmd(resource_type + ' identity show -g {rg} -n {resource}').get_output_in_json()
+        self.assertEqual({key.lower() for key in initial['userAssignedIdentities']}, {identity_ids[0].lower()})
+        self.assertEqual(initial['type'], 'UserAssigned')
+
+        # Add B without resending A or enabling a system identity.
+        with_user_identity = self._assign_identity_and_check(
+            resource_type, identity_ids[1], 'UserAssigned', initial)
+        # Enable the system identity without dropping or resending A and B.
+        with_system_identity = self._assign_identity_and_check(
+            resource_type, None, 'SystemAssigned,UserAssigned', with_user_identity)
+        # Add C while preserving the system identity and previously attached user identities.
+        self._assign_identity_and_check(
+            resource_type, identity_ids[2], 'SystemAssigned,UserAssigned', with_system_identity)
+
+    def _assign_identity_and_check(self, resource_type, requested, identity_type, previous):
+        from azure.cli.core.aaz._client import AAZBaseClient
+
+        assign_command = resource_type + ' identity assign -g {rg} -n {resource}'
+        if requested:
+            assign_command += ' --identities ' + requested
+        # Inspect the real outgoing request while still allowing the live Azure call.
+        with mock.patch.object(AAZBaseClient, 'send_request', autospec=True,
+                               side_effect=AAZBaseClient.send_request) as send_request:
+            result = self.cmd(assign_command).get_output_in_json()
+
+        patches = [call.kwargs['request'] for call in send_request.call_args_list
+                   if call.kwargs['request'].method == 'PATCH']
+        self.assertEqual(len(patches), 1)
+        sent_identity = json.loads(patches[0].data)['identity']
+        self.assertEqual(sent_identity['type'].replace(' ', ''), identity_type)
+        expected_ids = {key.lower() for key in previous['userAssignedIdentities']}
+        if requested:
+            self.assertEqual(
+                {key.lower(): value for key, value in sent_identity['userAssignedIdentities'].items()},
+                {requested.lower(): {}})
+            expected_ids.add(requested.lower())
+        else:
+            self.assertNotIn('userAssignedIdentities', sent_identity)
+
+        # Verify the service kept existing identities, not just the assignment response.
+        current = self.cmd(resource_type + ' identity show -g {rg} -n {resource}').get_output_in_json()
+        current_users = {key.lower(): value for key, value in current['userAssignedIdentities'].items()}
+        self.assertEqual(set(current_users), expected_ids)
+        self.assertEqual(result['userAssignedIdentities'], current['userAssignedIdentities'])
+        self.assertEqual(current['type'].replace(' ', ''), identity_type)
+        for identity, value in previous['userAssignedIdentities'].items():
+            self.assertEqual(current_users[identity.lower()], value)
+        if 'SystemAssigned' in identity_type:
+            self.assertTrue(current['principalId'])
+            self.assertEqual(result['systemAssignedIdentity'], current['principalId'])
+        if previous.get('principalId'):
+            self.assertEqual(current['principalId'], previous['principalId'])
+        return current
 
 
 class VMLiveScenarioTest(LiveScenarioTest):
@@ -7905,7 +8437,17 @@ class VMGenericUpdate(ScenarioTest):
 
 
 class VMGalleryImage(ScenarioTest):
-    
+
+    @ResourceGroupPreparer(name_prefix='cli_test_sig_share_wait_', location='westus')
+    def test_sig_share_wait(self, resource_group_location):
+        self.kwargs.update({
+            'gallery': self.create_random_name('gallery', 16),
+            'loc': resource_group_location,
+        })
+
+        self.cmd('sig create -g {rg} -r {gallery} --location {loc}')
+        self.cmd('sig share wait -g {rg} -r {gallery} --updated', checks=self.is_empty())
+
     @AllowLargeResponse()
     @ResourceGroupPreparer(location='westus')
     def test_shared_gallery(self, resource_group, resource_group_location):
@@ -8106,8 +8648,8 @@ class VMGalleryImage(ScenarioTest):
                  ])
 
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(location='eastus2')
-    @KeyVaultPreparer(name_prefix='vault-', name_len=20, key='vault', location='eastus2', additional_params='--enable-purge-protection true --enable-rbac-authorization false')
+    @ResourceGroupPreparer(location='westus')
+    @KeyVaultPreparer(name_prefix='vault-', name_len=20, key='vault', location='westus', additional_params='--enable-purge-protection true --enable-rbac-authorization false')
     def test_gallery_e2e(self, resource_group, resource_group_location, key_vault):
         self.kwargs.update({
             'vm': 'vm1',
@@ -8124,7 +8666,7 @@ class VMGalleryImage(ScenarioTest):
             'des1': self.create_random_name(prefix='des1-', length=20),
         })
 
-        self.cmd('sig create -g {rg} --gallery-name {gallery}', checks=self.check('name', self.kwargs['gallery']))
+        self.cmd('sig create -g {rg} --gallery-name {gallery} --location {location}', checks=self.check('name', self.kwargs['gallery']))
         self.cmd('sig list -g {rg}', checks=self.check('length(@)', 1))
         self.cmd('sig show -g {rg} --gallery-name {gallery}', checks=self.check('name', self.kwargs['gallery']))
         self.cmd('sig image-definition create -g {rg} --gallery-name {gallery} --gallery-image-definition {image} --os-type linux -p publisher1 -f offer1 -s sku1 --hyper-v-generation V1',
@@ -8133,14 +8675,14 @@ class VMGalleryImage(ScenarioTest):
         res = self.cmd('sig image-definition show -g {rg} --gallery-name {gallery} --gallery-image-definition {image}',
                        checks=self.check('name', self.kwargs['image'])).get_output_in_json()
         self.kwargs['image_id'] = res['id']
-        self.cmd('vm create -g {rg} -n {vm} --image Canonical:UbuntuServer:16.04-LTS:latest --data-disk-sizes-gb 10 '
+        self.cmd('vm create -g {rg} -n {vm} --location {location} --image Canonical:UbuntuServer:16.04-LTS:latest --data-disk-sizes-gb 10 '
                  '--admin-username clitest1 --generate-ssh-key --nsg-rule NONE --size Standard_D2s_v3')
         self.cmd('vm run-command invoke -g {rg} -n {vm} --command-id RunShellScript --scripts "echo \'sudo waagent -deprovision+user --force\' | at -M now + 1 minutes"')
         time.sleep(70)
 
         self.cmd('vm deallocate -g {rg} -n {vm}')
         self.cmd('vm generalize -g {rg} -n {vm}')
-        self.cmd('image create -g {rg} -n {captured} --source {vm}')
+        self.cmd('image create -g {rg} -n {captured} --location {location} --source {vm}')
         self.cmd('sig image-version create -g {rg} --gallery-name {gallery} --gallery-image-definition {image} --gallery-image-version {version} --managed-image {captured} --replica-count 1',
                  checks=[self.check('name', self.kwargs['version']), self.check('publishingProfile.replicaCount', 1)])
 
@@ -8156,7 +8698,7 @@ class VMGalleryImage(ScenarioTest):
                      self.check('publishingProfile.targetRegions[0].name', 'West US 2'),
                      self.check('publishingProfile.targetRegions[0].regionalReplicaCount', 1),
                      self.check('publishingProfile.targetRegions[0].storageAccountType', 'Standard_LRS'),
-                     self.check('publishingProfile.targetRegions[1].name', 'East US 2'),
+                     self.check('publishingProfile.targetRegions[1].name', 'West US'),
                      self.check('publishingProfile.targetRegions[1].regionalReplicaCount', 2),
                      self.check('publishingProfile.targetRegions[1].storageAccountType', 'Standard_LRS')
                  ])
@@ -8169,7 +8711,7 @@ class VMGalleryImage(ScenarioTest):
             'kid': kid
         })
 
-        self.cmd('disk-encryption-set create -g {rg} -n {des1} --key-url {kid} --source-vault {vault}')
+        self.cmd('disk-encryption-set create -g {rg} -n {des1} --location {location} --key-url {kid} --source-vault {vault}')
         des1_show_output = self.cmd('disk-encryption-set show -g {rg} -n {des1}').get_output_in_json()
         des1_sp_id = des1_show_output['identity']['principalId']
         des1_id = des1_show_output['id']
@@ -8189,14 +8731,14 @@ class VMGalleryImage(ScenarioTest):
 
         # Test --target-region-encryption
         self.cmd('sig image-version create -g {rg} --gallery-name {gallery} --gallery-image-definition {image} --gallery-image-version {version2} --target-regions {location}=1 --target-region-encryption {des1},0,{des1} --managed-image {captured} --replica-count 1', checks=[
-            self.check('publishingProfile.targetRegions[0].name', 'East US 2'),
+            self.check('publishingProfile.targetRegions[0].name', 'West US'),
             self.check('publishingProfile.targetRegions[0].regionalReplicaCount', 1),
             self.check('publishingProfile.targetRegions[0].encryption.osDiskImage.diskEncryptionSetId', '{des1_id}'),
             self.check('publishingProfile.targetRegions[0].encryption.dataDiskImages[0].lun', 0),
             self.check('publishingProfile.targetRegions[0].encryption.dataDiskImages[0].diskEncryptionSetId', '{des1_id}'),
         ])
 
-        self.cmd('vm create -g {rg} -n {vm2} --image {image_id} --admin-username clitest1 '
+        self.cmd('vm create -g {rg} -n {vm2} --location {location} --image {image_id} --admin-username clitest1 '
                  '--generate-ssh-keys --nsg-rule NONE --size Standard_D2s_v3',
                  checks=self.check('powerState', 'VM running'))
 
@@ -8625,7 +9167,7 @@ class VMGalleryImage(ScenarioTest):
                 self.check('publishingProfile.targetExtendedLocations[0].extendedLocationReplicaCount', 1),
             ])
 
-    @ResourceGroupPreparer(random_name_length=15, location='CentralUSEUAP')
+    @ResourceGroupPreparer(random_name_length=15, location='westus')
     def test_create_image_version_with_region_cvm_encryption_pmk(self, resource_group, resource_group_location):
         self.kwargs.update({
             'gallery': self.create_random_name(prefix='gallery_', length=20),
@@ -8649,7 +9191,7 @@ class VMGalleryImage(ScenarioTest):
         self.cmd('disk create -g {rg} -n {disk1} --image-reference MicrosoftWindowsServer:WindowsServer:2022-datacenter-smalldisk-g2:latest --hyper-v-generation V2  --security-type ConfidentialVM_DiskEncryptedWithPlatformKey ')
         self.cmd('snapshot create -g {rg} -n {snapshot1} --source {disk1}')
         self.cmd('sig image-version create -g {rg} --gallery-name {gallery} --gallery-image-definition {image} --gallery-image-version {version} --target-regions {location} --target-region-cvm-encryption EncryptedWithPmk, --os-snapshot {snapshot1} --replica-count 1', checks=[
-            self.check('publishingProfile.targetRegions[0].name', 'Central US EUAP'),
+            self.check('publishingProfile.targetRegions[0].name', 'West US'),
             self.check('publishingProfile.targetRegions[0].regionalReplicaCount', 1),
             self.check('publishingProfile.targetRegions[0].encryption.osDiskImage.securityProfile.confidentialVMEncryptionType', 'EncryptedWithPmk'),
         ])
@@ -9032,6 +9574,87 @@ class VMGalleryImage(ScenarioTest):
         self.cmd('sig delete -g {rg} -r {gallery}')
 
     @AllowLargeResponse(size_kb=99999)
+    @ResourceGroupPreparer(name_prefix='cli_test_gallery_soft_delete_policy_', location='westus')
+    def test_gallery_soft_delete_policy_and_recycle_bin(self, resource_group_location):
+        self.kwargs.update({
+            'vm': 'vm1',
+            'gallery': self.create_random_name('sig_', 10),
+            'image_name': self.create_random_name('img_', 10),
+            'version': '1.1.1',
+            'loc': resource_group_location,
+        })
+
+        self.cmd('sig create -g {rg} -r {gallery} --location {loc} --soft-delete true '
+                 '--soft-delete-retention-period 30 --soft-delete-grace-period 7', checks=[
+            self.check('location', '{loc}'),
+            self.check('softDeletePolicy.isSoftDeleteEnabled', True),
+            self.check('softDeletePolicy.retentionPeriodInDays', 30),
+            self.check('softDeletePolicy.gracePeriodInDays', 7),
+        ])
+
+        self.cmd('sig update -g {rg} -r {gallery} --soft-delete-retention-period 31 '
+                 '--soft-delete-grace-period 8', checks=[
+            self.check('softDeletePolicy.isSoftDeleteEnabled', True),
+            self.check('softDeletePolicy.retentionPeriodInDays', 31),
+            self.check('softDeletePolicy.gracePeriodInDays', 8),
+        ])
+
+        self.cmd('sig image-definition create -g {rg} --gallery-name {gallery} '
+                 '--gallery-image-definition {image_name} --os-type linux --os-state Specialized '
+                 '--publisher publisher1 --offer offer1 --sku sku1 --hyper-v-generation v1')
+
+        vm_id = self.cmd(
+            'vm create -g {rg} -n {vm} --location {loc} --image Canonical:UbuntuServer:16.04-LTS:latest '
+            '--size Standard_D2s_v3 --admin-username clitest1 --generate-ssh-key '
+            '--public-ip-address "" --nsg-rule NONE').get_output_in_json()['id']
+        self.kwargs['vm_id'] = vm_id
+
+        version = self.cmd(
+            'sig image-version create -g {rg} --gallery-name {gallery} '
+            '--gallery-image-definition {image_name} --gallery-image-version {version} '
+            '--virtual-machine {vm_id}', checks=[
+                self.check('location', '{loc}'),
+                self.check('name', '{version}'),
+                self.check('provisioningState', 'Succeeded'),
+                self.check('storageProfile.source.virtualMachineId', '{vm_id}'),
+            ]).get_output_in_json()
+        self.kwargs['version_id'] = version['id']
+
+        self.cmd('sig image-version delete -g {rg} --gallery-name {gallery} '
+                 '--gallery-image-definition {image_name} --gallery-image-version {version}')
+        if self.is_live:
+            time.sleep(30)
+
+        self.cmd('sig image-version list-soft-deleted -g {rg} --gallery-name {gallery} '
+                 '--gallery-image-definition {image_name}', checks=[
+            self.check('length(@)', 1),
+            self.check('[0].resourceArmId', '{version_id}'),
+            self.check('[0].softDeletedArtifactType', 'Images'),
+            self.exists('[0].softDeletedTime'),
+            self.exists('[0].consumptionEndTime'),
+            self.exists('[0].hardDeletionTargetTime'),
+        ])
+
+        self.cmd('sig image-version undelete -g {rg} --gallery-name {gallery} '
+                 '--gallery-image-definition {image_name} --gallery-image-version {version}', checks=[
+            self.check('name', '{version}'),
+            self.check('provisioningState', 'Succeeded'),
+        ])
+        if self.is_live:
+            time.sleep(30)
+
+        self.cmd('sig image-version delete -g {rg} --gallery-name {gallery} '
+                 '--gallery-image-definition {image_name} --gallery-image-version {version} '
+                 '--bypass-soft-delete')
+        if self.is_live:
+            time.sleep(30)
+
+        self.cmd('sig image-version list-soft-deleted -g {rg} --gallery-name {gallery} '
+                 '--gallery-image-definition {image_name}', checks=[
+            self.check('length(@)', 0),
+        ])
+
+    @AllowLargeResponse(size_kb=99999)
     @ResourceGroupPreparer(location='westus')
     def test_replication_mode(self, resource_group):
         self.kwargs.update({
@@ -9078,7 +9701,7 @@ class VMGalleryImage(ScenarioTest):
         ])
 
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(name_prefix='cli_test_community_gallery_operations_', location='eastus2')
+    @ResourceGroupPreparer(name_prefix='cli_test_community_gallery_operations_', location='swedencentral')
     def test_community_gallery_operations(self, resource_group, resource_group_location):
         self.kwargs.update({
             'vm': self.create_random_name('vm', 16),
@@ -9091,23 +9714,23 @@ class VMGalleryImage(ScenarioTest):
             'vnet': 'vnet1',
         })
 
-        self.cmd('sig create -g {rg} --gallery-name {gallery} --permissions Community --publisher-uri puburi --publisher-email abc@123.com --eula eula --public-name-prefix pubname')
+        self.cmd('sig create -g {rg} --gallery-name {gallery} --permissions Community --publisher-uri puburi --publisher-email abc@123.com --eula eula --public-name-prefix pubname --location {location}')
         self.cmd('sig share enable-community -r {gallery} -g {rg}')
 
         self.cmd('sig image-definition create -g {rg} --gallery-name {gallery} --gallery-image-definition {image} '
-                 '--os-type linux -p publisher1 -f offer1 -s sku1 --hyper-v-generation v1')
+                 '--os-type linux -p publisher1 -f offer1 -s sku1 --hyper-v-generation v1 --location {location}')
 
         self.cmd('vm create -g {rg} -n {vm} --image Canonical:UbuntuServer:16.04-LTS:latest --admin-username gallerytest '
-                 '--generate-ssh-keys --subnet {subnet} --vnet-name {vnet} --size Standard_D2s_v3 --nsg-rule None')
+                 '--generate-ssh-keys --subnet {subnet} --vnet-name {vnet} --size Standard_E2bs_v5 --nsg-rule None --location {location}')
         self.cmd('vm deallocate -g {rg} -n {vm}')
         self.cmd('vm generalize -g {rg} -n {vm}')
 
-        self.cmd('image create -g {rg} -n {captured} --source {vm}')
-        self.cmd('sig image-version create -g {rg} --gallery-name {gallery} --gallery-image-definition {image} --gallery-image-version {version} --managed-image {captured} --replica-count 1')
+        self.cmd('image create -g {rg} -n {captured} --source {vm} --location {location}')
+        self.cmd('sig image-version create -g {rg} --gallery-name {gallery} --gallery-image-definition {image} --gallery-image-version {version} --managed-image {captured} --replica-count 1 --location {location}')
         self.kwargs['public_name'] = self.cmd('sig show --gallery-name {gallery} --resource-group {rg} --select Permissions').get_output_in_json()['sharingProfile']['communityGalleryInfo']['publicNames'][0]
 
         self.cmd('sig show-community --location {location} --public-gallery-name {public_name}', checks=[
-            self.check('location', '{location}'),
+            self.check('location', '{location}', case_sensitive=False),
             self.check('name', '{public_name}'),
             self.check('uniqueId', '/CommunityGalleries/{public_name}')
         ])
@@ -9117,26 +9740,26 @@ class VMGalleryImage(ScenarioTest):
         ])
 
         self.cmd('sig image-definition show-community --gallery-image-definition {image} --public-gallery-name {public_name} --location {location}', checks=[
-            self.check('location', '{location}'),
+            self.check('location', '{location}', case_sensitive=False),
             self.check('name', '{image}'),
             self.check('uniqueId', '/CommunityGalleries/{public_name}/Images/{image}')
         ])
 
         self.cmd('sig image-definition list-community --public-gallery-name {public_name} --location {location}', checks=[
-            self.check('[0].location', '{location}'),
+            self.check('[0].location', '{location}', case_sensitive=False),
             self.check('[0].name', '{image}'),
             self.check('[0].uniqueId', '/CommunityGalleries/{public_name}/Images/{image}')
         ])
 
         self.kwargs['community_gallery_image_version'] = self.cmd('sig image-version show-community --gallery-image-definition {image} --public-gallery-name {public_name} --location {location} --gallery-image-version {version}', checks=[
-            self.check('location', '{location}'),
+            self.check('location', '{location}', case_sensitive=False),
             self.check('name', '{version}'),
             self.check('uniqueId', '/CommunityGalleries/{public_name}/Images/{image}/Versions/{version}')
         ]).get_output_in_json()['uniqueId']
 
         self.cmd('sig image-version list-community --gallery-image-definition {image} --public-gallery-name {public_name} '
                  '--location {location}', checks=[
-            self.check('[0].location', '{location}'),
+            self.check('[0].location', '{location}', case_sensitive=False),
             self.check('[0].name', '{version}'),
             self.check('[0].uniqueId', '/CommunityGalleries/{public_name}/Images/{image}/Versions/{version}')
         ])
@@ -9148,7 +9771,7 @@ class VMGalleryImage(ScenarioTest):
         ])
 
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(location='eastus2')
+    @ResourceGroupPreparer(location='denmarkeast')
     def test_create_vm_with_community_gallery_image(self, resource_group, resource_group_location):
         self.kwargs.update({
             'vm': self.create_random_name('vm', 16),
@@ -9158,19 +9781,20 @@ class VMGalleryImage(ScenarioTest):
             'image': self.create_random_name('image', 16),
             'version': '1.1.2',
             'captured': 'managedImage1',
+            'location': resource_group_location,
             'subnet': 'subnet1',
             'vnet': 'vnet1',
             'nsg': 'nsg1',
         })
 
-        self.cmd('sig create -g {rg} --gallery-name {gallery} --permissions Community --publisher-uri puburi --publisher-email abc@123.com --eula eula --public-name-prefix pubname')
+        self.cmd('sig create -g {rg} --gallery-name {gallery} --permissions Community --publisher-uri puburi --publisher-email abc@123.com --eula eula --public-name-prefix pubname --location {location}')
         self.cmd('sig share enable-community -r {gallery} -g {rg}')
 
         self.cmd('sig image-definition create -g {rg} --gallery-name {gallery} --gallery-image-definition {image} '
-                 '--os-type linux -p publisher1 -f offer1 -s sku1 --hyper-v-generation v1')
+                 '--os-type linux -p publisher1 -f offer1 -s sku1 --hyper-v-generation v1 --location {location}')
 
         self.cmd('vm create -g {rg} -n {vm} --image Canonical:UbuntuServer:16.04-LTS:latest --admin-username gallerytest '
-                 '--generate-ssh-keys --subnet {subnet} --vnet-name {vnet} --size Standard_D2s_v3 --nsg-rule None')
+                 '--generate-ssh-keys --subnet {subnet} --vnet-name {vnet} --size Standard_B2ms --nsg-rule None --location {location}')
 
         # Disable default outbound access
         self.cmd('network vnet subnet update -g {rg} --vnet-name {vnet} -n {subnet} --default-outbound-access false')
@@ -9178,19 +9802,19 @@ class VMGalleryImage(ScenarioTest):
         self.cmd('vm deallocate -g {rg} -n {vm}')
         self.cmd('vm generalize -g {rg} -n {vm}')
 
-        self.cmd('image create -g {rg} -n {captured} --source {vm}')
-        self.cmd('sig image-version create -g {rg} --gallery-name {gallery} --gallery-image-definition {image} --gallery-image-version {version} --managed-image {captured} --replica-count 1')
+        self.cmd('image create -g {rg} -n {captured} --source {vm} --location {location}')
+        self.cmd('sig image-version create -g {rg} --gallery-name {gallery} --gallery-image-definition {image} --gallery-image-version {version} --managed-image {captured} --replica-count 1 --location {location}')
         self.kwargs['public_name'] = self.cmd('sig show --gallery-name {gallery} --resource-group {rg} --select Permissions').get_output_in_json()['sharingProfile']['communityGalleryInfo']['publicNames'][0]
 
-        self.cmd('sig image-version show-community --gallery-image-definition {image} --public-gallery-name {public_name} -l eastus2 --gallery-image-version {version}',
+        self.cmd('sig image-version show-community --gallery-image-definition {image} --public-gallery-name {public_name} -l {location} --gallery-image-version {version}',
             checks=[
                 self.check('name', '{version}'),
                 self.check('uniqueId', '/CommunityGalleries/{public_name}/Images/{image}/Versions/{version}')
             ])
 
-        self.kwargs['community_gallery_image_version'] = self.cmd('sig image-version show-community --gallery-image-definition {image} --public-gallery-name {public_name} --location eastus2 --gallery-image-version {version}').get_output_in_json()['uniqueId']
+        self.kwargs['community_gallery_image_version'] = self.cmd('sig image-version show-community --gallery-image-definition {image} --public-gallery-name {public_name} --location {location} --gallery-image-version {version}').get_output_in_json()['uniqueId']
 
-        self.cmd('vm create -g {rg} -n {vm_with_community_gallery} --image {community_gallery_image_version} --size Standard_D2s_v3 '
+        self.cmd('vm create -g {rg} -n {vm_with_community_gallery} --image {community_gallery_image_version} --size Standard_B2ms --location {location} '
                  '--admin-username gallerytest --generate-ssh-keys --nsg-rule None --accept-term --subnet {subnet} --vnet-name {vnet}')
 
         self.cmd('vm show -g {rg} -n {vm_with_community_gallery}', checks=[
@@ -9198,10 +9822,10 @@ class VMGalleryImage(ScenarioTest):
             self.check('storageProfile.imageReference.communityGalleryImageId', '{community_gallery_image_version}')
         ])
 
-        self.cmd('network nsg create -g {rg} -n {nsg}')
+        self.cmd('network nsg create -g {rg} -n {nsg} --location {location}')
 
         self.cmd('vmss create -g {rg} -n {vmss_with_community_gallery_version} --admin-username gallerytest --generate-ssh-keys '
-                 '--image {community_gallery_image_version} --accept-term --orchestration-mode Flexible --vm-sku Standard_D2s_v3 --nsg {nsg}')
+                 '--image {community_gallery_image_version} --accept-term --orchestration-mode Flexible --vm-sku Standard_B2ms --nsg {nsg} --location {location}')
 
         self.cmd('vmss show -g {rg} -n {vmss_with_community_gallery_version}', checks=[
             self.check('virtualMachineProfile.storageProfile.imageReference.communityGalleryImageId', '{community_gallery_image_version}')
@@ -9580,7 +10204,7 @@ class ProximityPlacementGroupScenarioTest(ScenarioTest):
         self.kwargs['ppg_id'] = self.cmd('ppg create -g {rg} -n {ppg} -t standard').get_output_in_json()['id']
 
         self.cmd('network nsg create -g {rg} -n {nsg}')
-        self.cmd('vmss create -g {rg} -n {vmss} --image Debian:debian-10:10:latest --admin-username debian '
+        self.cmd('vmss create -g {rg} -n {vmss} --image Canonical:UbuntuServer:16.04-LTS:latest --admin-username debian '
                  '--ssh-key-value \'{ssh_key}\' --orchestration-mode Uniform --lb-sku Standard --nsg {nsg} '
                  '--vm-sku Standard_D2s_v3')
         self.kwargs['vmss_id'] = self.cmd('vmss show -g {rg} -n {vmss}').get_output_in_json()['id']
@@ -9588,7 +10212,7 @@ class ProximityPlacementGroupScenarioTest(ScenarioTest):
         time.sleep(30)
         self.cmd('vmss update -g {rg} -n {vmss} --ppg {ppg_id}')
 
-        self.cmd('vm create -g {rg} -n {vm} --image Debian:debian-10:10:latest --admin-username debian '
+        self.cmd('vm create -g {rg} -n {vm} --image Canonical:UbuntuServer:16.04-LTS:latest --admin-username debian '
                  '--ssh-key-value \'{ssh_key}\' --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE '
                  '--size Standard_D2s_v3')
 
@@ -10090,7 +10714,7 @@ class VMSSTerminateNotificationScenarioTest(ScenarioTest):
         ])
 
     # Required Microsoft.Compute/SendScheduledEventsPolicy
-    @ResourceGroupPreparer(name_prefix='cli_test_vmss_scheduled_events_policy_', location='eastus2')
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_scheduled_events_policy_', location='westus')
     def test_vmss_scheduled_events_policy(self, resource_group):
         self.kwargs.update({
             'vmss1': self.create_random_name('vmss', 10),
@@ -10141,7 +10765,7 @@ class VMSSTerminateNotificationScenarioTest(ScenarioTest):
         ])
 
     # Required Microsoft.Compute/SendScheduledEventsPolicy
-    @ResourceGroupPreparer(name_prefix='cli_test_vm_scheduled_events_policy_', location='eastus2')
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_scheduled_events_policy_', location='westus')
     def test_vm_scheduled_events_policy(self, resource_group):
         self.kwargs.update({
             'vm1': self.create_random_name('vm', 10),
@@ -10205,6 +10829,51 @@ class VMSSTerminateNotificationScenarioTest(ScenarioTest):
 
 
 class VMPriorityEvictionBillingTest(ScenarioTest):
+
+    @AllowLargeResponse(size_kb=99999)
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_spot_plus_', location='eastus2')
+    def test_vm_vmss_create_with_spot_plus_priority(self, resource_group):
+        self.kwargs.update({
+            'location': 'eastus2',
+            'vm': self.create_random_name('vm', 10),
+            'vmss_uniform': self.create_random_name('vmssu', 10),
+            'vmss_flexible': self.create_random_name('vmssf', 10)
+        })
+
+        self.cmd('vm create -g {rg} -n {vm} --location {location} --image Ubuntu2204 --size Standard_D2s_v5 '
+                 '--priority SpotPlus --eviction-policy Deallocate --max-price -1 '
+                 '--admin-username azureuser --admin-password testPassword0 '
+                 '--authentication-type password --nsg-rule NONE')
+
+        self.cmd('vm show -g {rg} -n {vm}', checks=[
+            self.check('priority', 'SpotPlus'),
+            self.check('evictionPolicy', 'Deallocate'),
+            self.check('billingProfile.maxPrice', -1)
+        ])
+
+        self.cmd('vmss create -g {rg} -n {vmss_uniform} --location {location} '
+                 '--image Ubuntu2204 --vm-sku Standard_D2s_v5 '
+                 '--priority SpotPlus --eviction-policy Delete --max-price -1 --instance-count 0 '
+                 '--admin-username azureuser --admin-password testPassword0 '
+                 '--authentication-type password --orchestration-mode Uniform --lb ""')
+
+        self.cmd('vmss show -g {rg} -n {vmss_uniform}', checks=[
+            self.check('virtualMachineProfile.priority', 'SpotPlus'),
+            self.check('virtualMachineProfile.evictionPolicy', 'Delete'),
+            self.check('virtualMachineProfile.billingProfile.maxPrice', -1)
+        ])
+
+        self.cmd('vmss create -g {rg} -n {vmss_flexible} --location {location} '
+                 '--image Ubuntu2204 --vm-sku Standard_D2s_v5 '
+                 '--priority SpotPlus --eviction-policy Deallocate --max-price -1 --instance-count 0 '
+                 '--admin-username azureuser --admin-password testPassword0 '
+                 '--authentication-type password --orchestration-mode Flexible')
+
+        self.cmd('vmss show -g {rg} -n {vmss_flexible}', checks=[
+            self.check('virtualMachineProfile.priority', 'SpotPlus'),
+            self.check('virtualMachineProfile.evictionPolicy', 'Deallocate'),
+            self.check('virtualMachineProfile.billingProfile.maxPrice', -1)
+        ])
 
     @AllowLargeResponse(size_kb=99999)
     @ResourceGroupPreparer(name_prefix='cli_test_vm_priority_eviction_billing_')
@@ -10426,7 +11095,7 @@ class DiskEncryptionSetTest(ScenarioTest):
             'appDisplayName': self.create_random_name(prefix='test-des-app-', length=20)
         })
 
-        federated_client_id = self.cmd('ad app create --display-name {appDisplayName}').get_output_in_json()['appId']
+        federated_client_id = self.cmd('ad app create --display-name {appDisplayName} --service-management-reference 092c677a-6386-4fa8-a485-991d3f9aa010').get_output_in_json()['appId']
 
         vault_id = self.cmd('keyvault show -g {rg} -n {vault}').get_output_in_json()['id']
         kid = self.cmd('keyvault key create -n {key} --vault {vault} --protection software') \
@@ -10652,7 +11321,7 @@ class DiskEncryptionSetTest(ScenarioTest):
         self.kwargs.update({
             'key': self.create_random_name(prefix='key-', length=20),
             'des1': self.create_random_name(prefix='des1-', length=20),
-            'image-reference': 'Debian:debian-11:11-backports-gen2:latest',
+            'image-reference': 'Debian:debian-12:12-gen2:latest',
             'disk': self.create_random_name(prefix='disk-', length=20),
             'disk2': self.create_random_name(prefix='disk-', length=20),
         })
@@ -10825,7 +11494,7 @@ class DiskEncryptionSetTest(ScenarioTest):
             'disk2': self.create_random_name(prefix='d2-', length=20),
             'vm': self.create_random_name(prefix='vm1-', length=20),
             'policy_path': os.path.join(TEST_DIR, 'keyvault', 'policy2.json').replace('\\', '\\\\'),
-            'image': 'MicrosoftWindowsServer:windows-cvm:2022-datacenter-cvm:latest'
+            'image': 'MicrosoftWindowsServer:WindowsServer:2022-datacenter-smalldisk-g2:latest'
         })
 
         self.cmd('keyvault create --name {vault} -g {rg} --sku Premium --enable-purge-protection true --retention-days 7 --enable-rbac-authorization false')
@@ -11779,6 +12448,163 @@ class VMSSOrchestrationModeScenarioTest(ScenarioTest):
             self.check('[0].type', 'Microsoft.Network/loadBalancers/inboundNatRules')
         ])
 
+
+class VMSSZonalAlignedFaultDomainsScenarioTest(ScenarioTest):
+    """Tests for Aligned Zonal Fault Domains for VMSS Flex (issue #32693).
+
+    The feature requires the AFEC `Microsoft.Compute/ZonalAlignedMultipleFDs`
+    to be registered on the subscription and applies only to Flexible
+    orchestration mode VMSS deployed to a single Availability Zone.
+    """
+
+    # Verifies the CLI rejects unsupported orchestration modes and zone counts before deployment.
+    def test_vmss_zonal_alignment_validation(self):
+        self.kwargs.update({
+            'rg': 'rg',
+            'loc': 'eastus2',
+            'vmss': self.create_random_name(prefix='vmss', length=15),
+        })
+
+        with self.assertRaisesRegex(ArgumentUsageError, 'flexible orchestration mode'):
+            self.cmd(
+                'vmss create -g {rg} -n {vmss} --location {loc} --orchestration-mode Uniform '
+                '--zones 1 --image Ubuntu2204 --zonal-fault-domain-align-mode Aligned')
+
+        with self.assertRaisesRegex(ArgumentUsageError, 'single Availability Zone'):
+            self.cmd(
+                'vmss create -g {rg} -n {vmss} --location {loc} --orchestration-mode Flexible '
+                '--zones 1 2 --image Ubuntu2204 --zonal-fault-domain-align-mode Aligned')
+
+        with self.assertRaisesRegex(ArgumentUsageError, 'flexible orchestration mode'):
+            self.cmd(
+                'vmss create -g {rg} -n {vmss} --location {loc} --orchestration-mode Uniform '
+                '--image Ubuntu2204 --zonal-fault-domain-align-mode Unaligned')
+
+    # Covers BestEffortAligned VMSS/OS/data-disk creation, member VM alignment status, and VMSS update.
+    # Add live_only: Current active subscription's Compute backend limits zonal VMSS Flex to one platform fault domain,
+    # despite the feature and provider reporting Registered.
+    @live_only()
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_zonal_best_effort_fd_', location='centralus')
+    def test_vmss_zonal_best_effort_aligned_fault_domains(self, resource_group, resource_group_location):
+        self.kwargs.update({
+            'loc': resource_group_location,
+            'vmss': self.create_random_name(prefix='vmss', length=15),
+            'vm': self.create_random_name(prefix='vm', length=15),
+        })
+
+        # Create covers the VMSS-level mode and both per-disk properties.
+        self.cmd(
+            'vmss create -g {rg} -n {vmss} --location {loc} --orchestration-mode Flexible '
+            '--single-placement-group false --platform-fault-domain-count 3 --zones 1 '
+            '--vm-sku Standard_D2s_v3 --instance-count 0 --load-balancer "" --public-ip-address "" '
+            '--image Ubuntu2204 --data-disk-sizes-gb 10 '
+            '--admin-username clitest --generate-ssh-keys '
+            '--zonal-fault-domain-align-mode BestEffortAligned '
+            '--os-disk-storage-fd-alignment Aligned '
+            '--data-disk-storage-fd-alignment BestEffortAligned',
+            checks=[
+                self.check('vmss.orchestrationMode', 'Flexible'),
+                self.check('vmss.platformFaultDomainCount', 3),
+                self.check('vmss.zonalPlatformFaultDomainAlignMode', 'BestEffortAligned'),
+                self.check('vmss.zones', ['1']),
+                self.check(
+                    'vmss.virtualMachineProfile.storageProfile.osDisk.storageFaultDomainAlignment',
+                    'Aligned'),
+                self.check(
+                    'vmss.virtualMachineProfile.storageProfile.dataDisks[0].storageFaultDomainAlignment',
+                    'BestEffortAligned'),
+            ])
+
+        self.cmd('vmss show -g {rg} -n {vmss}', checks=[
+            self.check('orchestrationMode', 'Flexible'),
+            self.check('platformFaultDomainCount', 3),
+            self.check('zonalPlatformFaultDomainAlignMode', 'BestEffortAligned'),
+            self.check('zones', ['1']),
+            self.check('virtualMachineProfile.storageProfile.osDisk.storageFaultDomainAlignment', 'Aligned'),
+            self.check(
+                'virtualMachineProfile.storageProfile.dataDisks[0].storageFaultDomainAlignment',
+                'BestEffortAligned'),
+        ])
+
+        # VM create covers the member-VM path and verifies the read-only alignment status.
+        self.cmd(
+            'vm create -g {rg} -n {vm} --location {loc} '
+            '--vmss {vmss} --platform-fault-domain 0 '
+            '--image Ubuntu2204 --size Standard_D2s_v3 '
+            '--admin-username clitest --generate-ssh-keys --nsg-rule NONE --public-ip-address "" '
+            '--data-disk-sizes-gb 10 '
+            '--os-disk-storage-fd-alignment Aligned '
+            '--data-disk-storage-fd-alignment BestEffortAligned')
+
+        self.cmd('vm show -g {rg} -n {vm}', checks=[
+            self.check('platformFaultDomain', 0),
+            self.check('storageProfile.osDisk.storageFaultDomainAlignment', 'Aligned'),
+            self.check('storageProfile.dataDisks[0].storageFaultDomainAlignment', 'BestEffortAligned'),
+        ])
+
+        self.cmd('vm get-instance-view -g {rg} -n {vm}', checks=[
+            self.check('length(instanceView.disks)', 2),
+            self.check('length(instanceView.disks[?storageAlignmentStatus != `null`])', 2),
+            self.check(
+                'length(instanceView.disks[?storageAlignmentStatus != `Aligned` && '
+                'storageAlignmentStatus != `Unaligned`])',
+                0),
+        ])
+
+        # The VMSS-level property remains updatable through generic update.
+        self.cmd(
+            'vmss update -g {rg} -n {vmss} '
+            '--set zonalPlatformFaultDomainAlignMode=Aligned',
+            checks=[self.check('zonalPlatformFaultDomainAlignMode', 'Aligned')])
+
+        self.cmd(
+            'vmss show -g {rg} -n {vmss}',
+            checks=[self.check('zonalPlatformFaultDomainAlignMode', 'Aligned')])
+
+    # Verifies omitting all alignment options leaves the VMSS, OS disk, and data disk properties unset.
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_omit_storage_aligned_fd_', location='westus3')
+    def test_vmss_storage_fault_domain_alignment_omitted(self, resource_group, resource_group_location):
+        self.kwargs.update({
+            'loc': resource_group_location,
+            'vmss': self.create_random_name(prefix='vmss', length=15),
+        })
+
+        self.cmd(
+            'vmss create -g {rg} -n {vmss} --location {loc} --orchestration-mode Flexible '
+            '--single-placement-group false --platform-fault-domain-count 1 --zones 1 '
+            '--vm-sku Standard_D2s_v3 --instance-count 0 --load-balancer "" --public-ip-address "" '
+            '--image Ubuntu2204 --data-disk-sizes-gb 10 '
+            '--admin-username clitest --generate-ssh-keys')
+
+        self.cmd('vmss show -g {rg} -n {vmss}', checks=[
+            self.check('zonalPlatformFaultDomainAlignMode', None),
+            self.check('virtualMachineProfile.storageProfile.osDisk.storageFaultDomainAlignment', None),
+            self.check(
+                'virtualMachineProfile.storageProfile.dataDisks[0].storageFaultDomainAlignment',
+                None),
+        ])
+
+    # Verifies the Unaligned VMSS enum value is accepted and persisted on a single-zone, multi-FD Flex VMSS.
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_zonal_unaligned_fd_', location='centralus')
+    def test_vmss_zonal_fault_domain_align_mode_unaligned(self, resource_group, resource_group_location):
+        self.kwargs.update({
+            'loc': resource_group_location,
+            'vmss': self.create_random_name(prefix='vmss', length=15),
+        })
+
+        self.cmd(
+            'vmss create -g {rg} -n {vmss} --location {loc} --orchestration-mode Flexible '
+            '--single-placement-group false --platform-fault-domain-count 3 --zones 1 '
+            '--vm-sku Standard_D2s_v3 --instance-count 0 --load-balancer "" --public-ip-address "" '
+            '--image Ubuntu2204 --admin-username clitest --generate-ssh-keys '
+            '--zonal-fault-domain-align-mode Unaligned',
+            checks=[self.check('vmss.zonalPlatformFaultDomainAlignMode', 'Unaligned')])
+
+        self.cmd(
+            'vmss show -g {rg} -n {vmss}',
+            checks=[self.check('zonalPlatformFaultDomainAlignMode', 'Unaligned')])
+
+
 class VMCrossTenantUpdateScenarioTest(ScenarioTest):
 
     @live_only()
@@ -12280,8 +13106,10 @@ class VMTrustedLaunchScenarioTest(ScenarioTest):
             'subnet': 'subnet1',
             'vnet': 'vnet1'
         })
-        self.cmd('vm create -g {rg} -n {vm1} --image canonical:0001-com-ubuntu-server-focal:20_04-lts-gen2:latest --security-type TrustedLaunch --size Standard_B2ms '
-                 '--enable-secure-boot true --enable-vtpm true --admin-username azureuser --admin-password testPassword0 --subnet {subnet} --vnet-name {vnet} --nsg-rule None')
+        self.cmd('vm create -g {rg} -n {vm1} --image Canonical:ubuntu-24_04-lts:server:latest '
+                 '--security-type TrustedLaunch --size Standard_D2s_v3 --enable-secure-boot true --enable-vtpm true '
+                 '--admin-username azureuser --admin-password testPassword0 --subnet {subnet} --vnet-name {vnet} '
+                 '--nsg-rule None')
 
         # Disable default outbound access
         self.cmd('network vnet subnet update -g {rg} --vnet-name {vnet} -n {subnet} --default-outbound-access false')
@@ -12292,18 +13120,20 @@ class VMTrustedLaunchScenarioTest(ScenarioTest):
             self.check('securityProfile.uefiSettings.vTpmEnabled', True)
         ])
         # create with image whose hyperVGeneration is v2 and under features does not contains TrustedLaunch
-        self.cmd('vm create -g {rg} -n {vm2} --image OpenLogic:CentOS:7_6-gen2:latest --admin-username azureuser --admin-password testPassword0 '
-                 '--subnet {subnet} --vnet-name {vnet} --size Standard_B2ms --nsg-rule None')
+        self.cmd('vm create -g {rg} -n {vm2} --image Canonical:UbuntuServer:16.04-LTS:latest '
+                 '--admin-username azureuser --admin-password testPassword0 --subnet {subnet} --vnet-name {vnet} '
+                 '--size Standard_D2s_v3 --nsg-rule None')
         self.cmd('vm show -g {rg} -n {vm2}', checks=[
-            self.check('securityProfile', 'None')
+            self.check('securityProfile.securityType', 'Standard')
         ])
 
         # create VM with specifying security type Standard
         # and image whose hyperVGeneration is v2 and under features contains TrustedLaunch
-        self.cmd('vm create -g {rg} -n {vm3} --image canonical:0001-com-ubuntu-server-focal:20_04-lts-gen2:latest --size Standard_B2ms '
-                 '--admin-username clitest1 --generate-ssh-key --security-type Standard --subnet {subnet} --vnet-name {vnet} --nsg-rule None')
+        self.cmd('vm create -g {rg} -n {vm3} --image Canonical:UbuntuServer:16.04-LTS:latest --size Standard_D2s_v3 '
+                 '--admin-username clitest1 --generate-ssh-key --security-type Standard --subnet {subnet} '
+                 '--vnet-name {vnet} --nsg-rule None')
         self.cmd('vm show -g {rg} -n {vm3}', checks=[
-            self.check('securityProfile', 'None')
+            self.check('securityProfile.securityType', 'Standard')
         ])
 
     @AllowLargeResponse(size_kb=99999)
@@ -12552,7 +13382,7 @@ class VMTrustedLaunchScenarioTest(ScenarioTest):
         ])
 
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(name_prefix='cli_test_trusted_launch_on_v1_', location='northeurope')
+    @ResourceGroupPreparer(name_prefix='cli_test_trusted_launch_on_v1_', location='westus')
     def test_enable_trusted_launch_on_v1(self, resource_group):
         self.kwargs.update({
             'vm': self.create_random_name('vm1', 10),
@@ -12769,8 +13599,84 @@ class VMTrustedLaunchScenarioTest(ScenarioTest):
             self.check('virtualMachineProfile.securityProfile.proxyAgentSettings.addProxyAgentExtension', False),
         ])
 
+    @ResourceGroupPreparer(name_prefix='cli_vm_vmss_imds_local_rules_', location='eastus2')
+    def test_vm_vmss_imds_use_local_file_rules(self, resource_group, resource_group_location):
+        self.kwargs.update({
+            'loc': resource_group_location,
+            'vm': self.create_random_name('vm', 10),
+            'vmss': self.create_random_name('vmss', 10),
+            'ssh_key': TEST_SSH_KEY_PUB.strip()
+        })
+        self.cmd('vm create -g {rg} -n {vm} --location {loc} '
+                 '--image Canonical:0001-com-ubuntu-server-jammy:22_04-lts-gen2:latest '
+                 '--size Standard_D2s_v6 --admin-username azureuser --ssh-key-values "{ssh_key}" '
+                 '--public-ip-address "" --nsg-rule NONE --enable-proxy-agent --add-proxy-agent-extension '
+                 '--imds-mode Audit --imds-use-local-file-rules --wire-server-mode Audit '
+                 '--wire-server-use-local-file-rules')
+        self.cmd('vmss create -g {rg} -n {vmss} --location {loc} '
+                 '--image Canonical:0001-com-ubuntu-server-jammy:22_04-lts-gen2:latest '
+                 '--vm-sku Standard_D2s_v6 --orchestration-mode Flexible --instance-count 1 '
+                 '--admin-username azureuser --ssh-key-values "{ssh_key}" '
+                 '--public-ip-address "" --load-balancer "" --nsg "" '
+                 '--enable-proxy-agent --add-proxy-agent-extension --imds-mode Audit '
+                 '--imds-use-local-file-rules --wire-server-mode Audit --wire-server-use-local-file-rules')
+
+        for command, path in (('vm', 'securityProfile.proxyAgentSettings'),
+                              ('vmss', 'virtualMachineProfile.securityProfile.proxyAgentSettings')):
+            self.kwargs.update(command=command, name=self.kwargs[command])
+            self.cmd('{command} show -g {rg} -n {name}', checks=[
+                self.check(path + '.imds.useLocalFileRules', True)
+            ])
+            for value in (False, True):
+                self.kwargs['value'] = str(value).lower()
+                self.cmd('{command} update -g {rg} -n {name} --imds-use-local-file-rules {value}')
+                self.cmd('{command} show -g {rg} -n {name}', checks=[
+                    self.check(path + '.imds.useLocalFileRules', value),
+                    self.check(path + '.imds.mode', 'Audit'),
+                    self.check(path + '.wireServer.useLocalFileRules', True)
+                ])
+
+    @ResourceGroupPreparer(name_prefix='cli_vm_vmss_wire_server_local_rules_', location='eastus2')
+    def test_vm_vmss_wire_server_use_local_file_rules(self, resource_group):
+        self.kwargs.update({
+            'nsg': self.create_random_name('nsg', 10),
+            'vm': self.create_random_name('vm', 10),
+            'vmss': self.create_random_name('vmss', 10),
+            'subnet': self.create_random_name('subnet', 15),
+            'vnet': self.create_random_name('vnet', 15)
+        })
+        self.cmd('network nsg create -g {rg} -n {nsg}')
+        vnet = self.cmd('network vnet create -g {rg} -n {vnet} --subnet-name {subnet}').get_output_in_json()
+        self.kwargs['subnet_id'] = vnet['newVNet']['subnets'][0]['id']
+
+        self.cmd('vm create -g {rg} -n {vm} --location eastus2 '
+                 '--image Canonical:0001-com-ubuntu-server-jammy:22_04-lts-gen2:latest --enable-proxy-agent '
+                 '--wire-server-mode Audit --wire-server-use-local-file-rules --size Standard_D2s_v3 '
+                 '--subnet {subnet_id} --admin-username azureuser --generate-ssh-keys --nsg-rule NONE '
+                 '--add-proxy-agent-extension true')
+
+        self.cmd('vm show -g {rg} -n {vm}', checks=[
+            self.check('securityProfile.proxyAgentSettings.wireServer.useLocalFileRules', True)
+        ])
+
+        self.cmd('vm update -g {rg} -n {vm} --wire-server-use-local-file-rules false', checks=[
+            self.check('securityProfile.proxyAgentSettings.wireServer.useLocalFileRules', False)
+        ])
+
+        self.cmd('vmss create -g {rg} -n {vmss} --location eastus2 '
+                 '--image Canonical:0001-com-ubuntu-server-jammy:22_04-lts-gen2:latest --nsg {nsg} '
+                 '--enable-proxy-agent --wire-server-mode Audit --wire-server-use-local-file-rules '
+                 '--vm-sku Standard_D2s_v3 --orchestration-mode Flexible --admin-username azureuser '
+                 '--generate-ssh-keys --add-proxy-agent-extension true --subnet {subnet_id}', checks=[
+            self.check('vmss.virtualMachineProfile.securityProfile.proxyAgentSettings.wireServer.useLocalFileRules', True)
+        ])
+
+        self.cmd('vmss update -g {rg} -n {vmss} --wire-server-use-local-file-rules false', checks=[
+            self.check('virtualMachineProfile.securityProfile.proxyAgentSettings.wireServer.useLocalFileRules', False)
+        ])
+
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(name_prefix='cli_vm_vmss_proxy_agent_control_profile_reference', location='eastus2')
+    @ResourceGroupPreparer(name_prefix='cli_vm_vmss_proxy_agent_control_profile_reference', location='centralus')
     def test_vm_vmss_proxy_agent_control_profile_reference(self, resource_group):
         self.kwargs.update({
             'nsg1': self.create_random_name('nsg', 10),
@@ -13170,8 +14076,8 @@ class CapacityReservationScenarioTest(ScenarioTest):
         self.cmd('capacity reservation group delete -n {reservation_group} -g {rg} --yes')
         self.cmd('capacity reservation group delete -n {reservation_group2} -g {rg} --yes')
 
-    @ResourceGroupPreparer(name_prefix='cli_test_capacity_reservation_list_delete', location='eastus2euap')
-    def test_capacity_reservation_operations(self, resource_group):
+    @ResourceGroupPreparer(name_prefix='cli_test_capacity_reservation_list_delete', location='southafricanorth')
+    def test_capacity_reservation_operations(self, resource_group, resource_group_location):
 
         self.kwargs.update({
             'rg': resource_group,
@@ -13234,6 +14140,122 @@ class CapacityReservationScenarioTest(ScenarioTest):
         if self.is_live:
             time.sleep(60)
         self.cmd('capacity reservation group delete -n {reservation_group} -g {rg} --yes')
+
+    @live_only()  # Future Capacity Reservation is a private preview that requires subscription access.
+    @ResourceGroupPreparer(name_prefix='cli_test_future_capacity_reservation_', location='westus')
+    def test_future_capacity_reservation(self, resource_group):
+        start = datetime.now(timezone.utc) + timedelta(days=90)
+        self.kwargs.update({
+            'rg': resource_group,
+            'reservation_group': self.create_random_name('cli_future_reservation_group_', 40),
+            'reservation_name': self.create_random_name('cli_future_reservation_', 40),
+            'sku': 'Standard_DS1_v2',
+            'start': start.strftime('%Y-%m-%dT%H:%M:%SZ')
+        })
+
+        self.cmd('capacity reservation group create -n {reservation_group} -g {rg} --zones 1',
+                 checks=[
+                     self.check('name', '{reservation_group}'),
+                     self.check('zones', ['1'])
+                 ])
+
+        self.cmd('capacity reservation create -c {reservation_group} -n {reservation_name} -g {rg} '
+                 '--sku {sku} --capacity 1 --zone 1 --schedule-profile-start {start} '
+                 '--minimum-commitment-days 30',
+                 checks=[
+                     self.check('name', '{reservation_name}'),
+                     self.check('scheduleProfile.start', '{start}'),
+                     self.check('scheduleProfile.minimumCommitmentDays', 30),
+                     self.exists('scheduleProfile.modifiableUntil')
+                 ])
+
+        self.cmd('capacity reservation show -c {reservation_group} -n {reservation_name} -g {rg}',
+                 checks=[
+                     self.check('name', '{reservation_name}'),
+                     self.check('scheduleProfile.start', '{start}'),
+                     self.check('scheduleProfile.minimumCommitmentDays', 30),
+                     self.exists('scheduleProfile.modifiableUntil')
+                 ])
+
+        self.cmd('capacity reservation show -c {reservation_group} -n {reservation_name} -g {rg} '
+                 '--instance-view',
+                 checks=[
+                     self.exists('instanceView.reservationStateInfo.reservationState')
+                 ])
+
+        self.cmd('capacity reservation list -c {reservation_group} -g {rg} '
+                 '--query "[?name==\'{reservation_name}\']"',
+                 checks=[
+                     self.check('[0].name', '{reservation_name}'),
+                     self.check('[0].scheduleProfile.start', '{start}'),
+                     self.check('[0].scheduleProfile.minimumCommitmentDays', 30),
+                     self.exists('[0].scheduleProfile.modifiableUntil')
+                 ])
+
+    # Open Capacity Reservation is currently enabled only in the East US 2 EUAP Canary region.
+    # Provide private package for service team to test it out.
+    @live_only()
+    @ResourceGroupPreparer(name_prefix='cli_test_open_capacity_reservation_', location='eastus2euap')
+    def test_open_capacity_reservation(self, resource_group):
+
+        self.kwargs.update({
+            'rg': resource_group,
+            'location': 'eastus2euap',
+            'reservation_group': self.create_random_name('cli_open_reservation_group_', 40),
+            'reservation_name': self.create_random_name('cli_open_reservation_', 40),
+            'vm': self.create_random_name('cli-open-vm-', 20),
+            'sku': 'Standard_DS1_v2',
+            'image': 'Canonical:UbuntuServer:18.04-LTS:latest',
+            'ssh_key': TEST_SSH_KEY_PUB,
+        })
+
+        self.cmd('capacity reservation group create -n {reservation_group} -g {rg} -l {location} '
+                 '--reservation-type Open',
+                 checks=[
+                     self.check('name', '{reservation_group}'),
+                     self.check('reservationType', 'Open')
+                 ])
+
+        self.cmd('capacity reservation create -c {reservation_group} -n {reservation_name} -g {rg} '
+                 '--sku {sku} --capacity 1',
+                 checks=[
+                     self.check('name', '{reservation_name}'),
+                     self.check('sku.name', '{sku}'),
+                     self.check('sku.capacity', 1),
+                     self.check('provisioningState', 'Succeeded')
+                 ])
+
+        self.cmd('vm create -g {rg} -n {vm} -l {location} --image {image} --size {sku} '
+                 '--admin-username azureuser '
+                 '--ssh-key-value "{ssh_key}" --public-ip-address "" --nsg-rule None --no-cap-reservation true')
+
+        self.cmd('vm show -g {rg} -n {vm}', checks=[
+            self.check('provisioningState', 'Succeeded'),
+            self.check('capacityReservation.disableCapacityReservationAssignment', True)
+        ])
+
+        self.cmd('vm deallocate -g {rg} -n {vm}')
+        self.cmd('vm update -g {rg} -n {vm} --disable-capacity-reservation-assignment false', checks=[
+            self.check('capacityReservation.disableCapacityReservationAssignment', False)
+        ])
+        self.cmd('vm start -g {rg} -n {vm}')
+
+        self.cmd('vm get-instance-view -g {rg} -n {vm}', checks=[
+            self.check('instanceView.capacityReservationType', 'Open')
+        ])
+
+        utilization = \
+            self.cmd('capacity reservation show -c {reservation_group} -n {reservation_name} -g {rg} '
+                     '--instance-view', checks=[
+                self.exists('instanceView.utilizationInfo.usedReservedCountBySubscription')
+            ]).get_output_in_json()['instanceView']['utilizationInfo']['usedReservedCountBySubscription']
+        self.assertEqual(1, len(utilization))
+        self.assertEqual(1, next(iter(utilization.values())))
+
+        self.cmd('vm deallocate -g {rg} -n {vm}')
+        self.cmd('vm update -g {rg} -n {vm} --disable-capacity-reservation-assignment true', checks=[
+            self.check('capacityReservation.disableCapacityReservationAssignment', True)
+        ])
 
     @record_only()  # Some special subscriptions can test it.
     @ResourceGroupPreparer(name_prefix='cli_test_capacity_reservation_sharing_profile', location='westEurope')
@@ -14844,7 +15866,7 @@ class VMZoneMovementScenarioTest(ScenarioTest):
 
     # Required Microsoft.Compute/ForceDeallocateVMPreview and Microsoft.Compute/VMAvailabilityZoneUpdate to be enabled
     # to use --zone-movement.
-    @ResourceGroupPreparer(name_prefix='cli_test_vm_zone_movement_preserved_', location='eastus2')
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_zone_movement_preserved_', location='westus')
     def test_vm_zone_movement_preserved(self, resource_group):
         self.kwargs.update({
             'vm': self.create_random_name('vm', 15),

@@ -204,7 +204,7 @@ def _get_disk_lun_by_aaz(data_disks):
 def _get_private_config(cli_ctx, resource_group_name, storage_account):
     storage_mgmt_client = _get_storage_management_client(cli_ctx)
     # pylint: disable=no-member
-    keys = storage_mgmt_client.storage_accounts.list_keys(resource_group_name, storage_account).keys
+    keys = storage_mgmt_client.storage_accounts.list_keys(resource_group_name, storage_account).keys_property
 
     private_config = {
         'storageAccountName': storage_account,
@@ -828,9 +828,33 @@ def show_vmss_identity(cmd, resource_group_name, vm_name):
     return vm.get("identity", {}) if vm else None
 
 
+def _build_identity_assignment_args(existing_identity_type, external_identities, enable_local_identity):
+    if existing_identity_type == IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value:
+        identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
+    elif existing_identity_type == IdentityType.SYSTEM_ASSIGNED.value and external_identities:
+        identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
+    elif existing_identity_type == IdentityType.USER_ASSIGNED.value and enable_local_identity:
+        identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
+    elif external_identities and enable_local_identity:
+        identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
+    elif external_identities:
+        identity_types = IdentityType.USER_ASSIGNED.value
+    else:
+        identity_types = IdentityType.SYSTEM_ASSIGNED.value
+
+    command_args = {
+        'identity_type': identity_types,
+        'mi_user_assigned': list(dict.fromkeys(external_identities)),
+    }
+    if identity_types in (IdentityType.SYSTEM_ASSIGNED.value,
+                          IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value):
+        command_args['mi_system_assigned'] = "True"
+    return command_args
+
+
 def assign_vm_identity(cmd, resource_group_name, vm_name, assign_identity=None, identity_role=None,
                        identity_role_id=None, identity_scope=None):
-    identity, _, external_identities, enable_local_identity = _build_identities_info(assign_identity)
+    _, _, external_identities, enable_local_identity = _build_identities_info(assign_identity)
 
     command_args = {'resource_group': resource_group_name, 'vm_name': vm_name}
 
@@ -838,36 +862,8 @@ def assign_vm_identity(cmd, resource_group_name, vm_name, assign_identity=None, 
         return get_vm_by_aaz(cmd, resource_group_name, vm_name)
 
     def setter(vm, external_identities=external_identities):
-        if vm.get('identity', {}).get('type', None) == IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif vm.get('identity', {}).get('type', None) == IdentityType.SYSTEM_ASSIGNED.value and external_identities:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif vm.get('identity', {}).get('type', None) == IdentityType.USER_ASSIGNED.value and enable_local_identity:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif external_identities and enable_local_identity:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif external_identities:
-            identity_types = IdentityType.USER_ASSIGNED.value
-        else:
-            identity_types = IdentityType.SYSTEM_ASSIGNED.value
-
-        if identity_types == IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value:
-            command_args['mi_system_assigned'] = "True"
-            command_args['mi_user_assigned'] = []
-        elif identity_types == IdentityType.USER_ASSIGNED.value:
-            command_args['mi_user_assigned'] = []
-        else:
-            command_args['mi_system_assigned'] = "True"
-            command_args['mi_user_assigned'] = []
-
-        if vm.get('identity', {}).get('userAssignedIdentities', None):
-            for key in vm.get('identity').get('userAssignedIdentities').keys():
-                command_args['mi_user_assigned'].append(key)
-
-        if identity.get('userAssignedIdentities'):
-            for key in identity.get('userAssignedIdentities', {}).keys():
-                if key not in command_args['mi_user_assigned']:
-                    command_args['mi_user_assigned'].append(key)
+        command_args.update(_build_identity_assignment_args(
+            (vm.get('identity') or {}).get('type'), external_identities, enable_local_identity))
 
         from .operations.vm import VMPatch
         update_vm_identity = VMPatch(cli_ctx=cmd.cli_ctx)(command_args=command_args)
@@ -889,7 +885,7 @@ def assign_vm_identity(cmd, resource_group_name, vm_name, assign_identity=None, 
 
 # region VirtualMachines
 # pylint: disable=too-many-locals, unused-argument, too-many-statements, too-many-branches, broad-except
-def create_vm(cmd, vm_name, resource_group_name, image=None, size='Standard_D2s_v5', location=None, tags=None,
+def create_vm(cmd, vm_name, resource_group_name, image=None, size=None, location=None, tags=None,
               no_wait=False, authentication_type=None, admin_password=None, computer_name=None,
               admin_username=None, ssh_dest_key_path=None, ssh_key_value=None, generate_ssh_keys=False,
               availability_set=None, nics=None, nsg=None, nsg_rule=None, accelerated_networking=None,
@@ -912,7 +908,8 @@ def create_vm(cmd, vm_name, resource_group_name, image=None, size='Standard_D2s_
               encryption_at_host=None, enable_auto_update=None, patch_mode=None, ssh_key_name=None,
               enable_hotpatching=None, platform_fault_domain=None, security_type=None, enable_secure_boot=None,
               enable_vtpm=None, count=None, edge_zone=None, nic_delete_option=None, os_disk_delete_option=None,
-              data_disk_delete_option=None, user_data=None, capacity_reservation_group=None, enable_hibernation=None,
+              data_disk_delete_option=None, user_data=None, capacity_reservation_group=None,
+              disable_capacity_reservation_assignment=None, enable_hibernation=None, processor_mode=None,
               v_cpus_available=None, v_cpus_per_core=None, accept_term=None,
               disable_integrity_monitoring=None,  # Unused
               enable_integrity_monitoring=False,
@@ -923,10 +920,13 @@ def create_vm(cmd, vm_name, resource_group_name, image=None, size='Standard_D2s_
               additional_scheduled_events=None, enable_user_reboot_scheduled_events=None,
               enable_user_redeploy_scheduled_events=None, scheduled_events_api_version=None,
               enable_all_instance_down=None, zone_placement_policy=None, include_zones=None,
-              exclude_zones=None, align_regional_disks_to_vm_zone=None, wire_server_mode=None, imds_mode=None,
+              exclude_zones=None, align_regional_disks_to_vm_zone=None, wire_server_mode=None,
+              wire_server_use_local_file_rules=None, imds_mode=None,
               wire_server_access_control_profile_reference_id=None, imds_access_control_profile_reference_id=None,
               key_incarnation_id=None, add_proxy_agent_extension=None, disk_iops_read_write=None,
-              disk_mbps_read_write=None, zone_movement=None):
+              disk_mbps_read_write=None, zone_movement=None,
+              os_disk_storage_fault_domain_alignment=None, data_disk_storage_fault_domain_alignment=None,
+              preferred_size=None, imds_use_local_file_rules=None):
 
     from azure.cli.core.util import random_string, hash_string
     from azure.cli.core.commands.arm import ArmTemplateBuilder
@@ -1143,8 +1143,9 @@ def create_vm(cmd, vm_name, resource_group_name, image=None, size='Standard_D2s_
         platform_fault_domain=platform_fault_domain, security_type=security_type, enable_secure_boot=enable_secure_boot,
         enable_vtpm=enable_vtpm, count=count, edge_zone=edge_zone, os_disk_delete_option=os_disk_delete_option,
         user_data=user_data, capacity_reservation_group=capacity_reservation_group,
+        disable_capacity_reservation_assignment=disable_capacity_reservation_assignment,
         enable_hibernation=enable_hibernation, v_cpus_available=v_cpus_available, v_cpus_per_core=v_cpus_per_core,
-        os_disk_security_encryption_type=os_disk_security_encryption_type,
+        processor_mode=processor_mode, os_disk_security_encryption_type=os_disk_security_encryption_type,
         os_disk_secure_vm_disk_encryption_set=os_disk_secure_vm_disk_encryption_set,
         disk_controller_type=disk_controller_type, enable_proxy_agent=enable_proxy_agent,
         proxy_agent_mode=proxy_agent_mode, additional_scheduled_events=additional_scheduled_events,
@@ -1154,12 +1155,16 @@ def create_vm(cmd, vm_name, resource_group_name, image=None, size='Standard_D2s_
         enable_all_instance_down=enable_all_instance_down,
         zone_placement_policy=zone_placement_policy, include_zones=include_zones, exclude_zones=exclude_zones,
         align_regional_disks_to_vm_zone=align_regional_disks_to_vm_zone, wire_server_mode=wire_server_mode,
+        wire_server_use_local_file_rules=wire_server_use_local_file_rules,
         imds_mode=imds_mode,
+        imds_use_local_file_rules=imds_use_local_file_rules,
         wire_server_access_control_profile_reference_id=wire_server_access_control_profile_reference_id,
         imds_access_control_profile_reference_id=imds_access_control_profile_reference_id,
         key_incarnation_id=key_incarnation_id, add_proxy_agent_extension=add_proxy_agent_extension,
         disk_iops_read_write=disk_iops_read_write, disk_mbps_read_write=disk_mbps_read_write,
-        zone_movement=zone_movement)
+        zone_movement=zone_movement, os_disk_storage_fault_domain_alignment=os_disk_storage_fault_domain_alignment,
+        data_disk_storage_fault_domain_alignment=data_disk_storage_fault_domain_alignment,
+        preferred_size=preferred_size)
 
     vm_resource['dependsOn'] = vm_dependencies
 
@@ -1756,19 +1761,21 @@ def update_vm(cmd, resource_group_name, vm_name, os_disk=None, disk_caching=None
               write_accelerator=None, license_type=None, no_wait=False, ultra_ssd_enabled=None,
               priority=None, max_price=None, proximity_placement_group=None, workspace=None, enable_secure_boot=None,
               enable_vtpm=None, user_data=None, capacity_reservation_group=None,
-              dedicated_host=None, dedicated_host_group=None, size=None, ephemeral_os_disk_placement=None,
-              enable_hibernation=None, v_cpus_available=None, v_cpus_per_core=None, disk_controller_type=None,
-              security_type=None, enable_proxy_agent=None, proxy_agent_mode=None, additional_scheduled_events=None,
-              enable_user_reboot_scheduled_events=None, enable_user_redeploy_scheduled_events=None,
-              scheduled_events_api_version=None, enable_all_instance_down=None,
-              align_regional_disks_to_vm_zone=None, wire_server_mode=None, imds_mode=None,
-              add_proxy_agent_extension=None,
+              disable_capacity_reservation_assignment=None, dedicated_host=None, dedicated_host_group=None, size=None,
+              ephemeral_os_disk_placement=None, enable_hibernation=None, v_cpus_available=None, v_cpus_per_core=None,
+              processor_mode=None, disk_controller_type=None, security_type=None, enable_proxy_agent=None,
+              proxy_agent_mode=None, additional_scheduled_events=None, enable_user_reboot_scheduled_events=None,
+              enable_user_redeploy_scheduled_events=None, scheduled_events_api_version=None,
+              enable_all_instance_down=None, align_regional_disks_to_vm_zone=None, wire_server_mode=None,
+              wire_server_use_local_file_rules=None, imds_mode=None, add_proxy_agent_extension=None,
               wire_server_access_control_profile_reference_id=None, imds_access_control_profile_reference_id=None,
-              key_incarnation_id=None, zone_movement=None, zone=None, **kwargs):
+              key_incarnation_id=None, zone_movement=None, zone=None, preferred_size=None,
+              imds_use_local_file_rules=None, **kwargs):
     from azure.mgmt.core.tools import parse_resource_id, resource_id, is_valid_resource_id
     from ._vm_utils import update_write_accelerator_settings, update_disk_caching_by_aaz
     from .operations.vm import convert_show_result_to_snake_case as vm_convert_show_result_to_snake_case
     vm = kwargs['parameters']
+    flex_profile_removed = 'flexProfile' not in vm
     vm = vm_convert_show_result_to_snake_case(vm)
 
     if wire_server_access_control_profile_reference_id is not None or \
@@ -1880,8 +1887,15 @@ def update_vm(cmd, resource_group_name, vm_name, os_disk=None, disk_caching=None
             capacity_reservation_group = None
 
         sub_resource = {"id": capacity_reservation_group}
-        capacity_reservation = {"capacity_reservation_group": sub_resource}
-        vm["capacity_reservation"] = capacity_reservation
+        if vm.get("capacity_reservation") is None:
+            vm["capacity_reservation"] = {}
+        vm["capacity_reservation"]["capacity_reservation_group"] = sub_resource
+
+    if disable_capacity_reservation_assignment is not None:
+        if vm.get("capacity_reservation") is None:
+            vm["capacity_reservation"] = {}
+        vm["capacity_reservation"]["disable_capacity_reservation_assignment"] = \
+            disable_capacity_reservation_assignment
 
     if dedicated_host is not None:
         if vm.get("host", None) is None:
@@ -1930,7 +1944,10 @@ def update_vm(cmd, resource_group_name, vm_name, os_disk=None, disk_caching=None
         vm["security_profile"]["uefi_settings"] = {"secure_boot_enabled": enable_secure_boot,
                                                    "v_tpm_enabled": enable_vtpm}
 
-    proxy_agent_parameters = [enable_proxy_agent, wire_server_mode, imds_mode, key_incarnation_id]
+    proxy_agent_parameters = [
+        enable_proxy_agent, wire_server_mode, wire_server_use_local_file_rules, imds_mode, key_incarnation_id,
+        imds_use_local_file_rules
+    ]
     if any(parameter is not None for parameter in proxy_agent_parameters):
         wire_server = {}
         imds = {}
@@ -1951,8 +1968,14 @@ def update_vm(cmd, resource_group_name, vm_name, os_disk=None, disk_caching=None
             vm["security_profile"]["proxy_agent_settings"]["key_incarnation_id"] = key_incarnation_id
         if wire_server_mode is not None:
             vm["security_profile"]["proxy_agent_settings"]["wire_server"]["mode"] = wire_server_mode
+        if wire_server_use_local_file_rules is not None:
+            vm["security_profile"]["proxy_agent_settings"]["wire_server"]["use_local_file_rules"] = \
+                wire_server_use_local_file_rules
         if imds_mode is not None:
             vm["security_profile"]["proxy_agent_settings"]["imds"]["mode"] = imds_mode
+        if imds_use_local_file_rules is not None:
+            vm["security_profile"]["proxy_agent_settings"]["imds"]["use_local_file_rules"] = \
+                imds_use_local_file_rules
 
     if workspace is not None:
         workspace_id = _prepare_workspace(cmd, resource_group_name, workspace)
@@ -1966,13 +1989,8 @@ def update_vm(cmd, resource_group_name, vm_name, os_disk=None, disk_caching=None
             if vm.get("storage_profile", {}).get("os_disk", {}).get("os_type", None) is not None else None
         _set_data_source_for_workspace(cmd, os_type, resource_group_name, workspace_name)
 
-    if size is not None:
-        if vm.get("hardware_profile", {}).get("vm_size", None) == size:
-            logger.warning("VM size is already %s", size)
-        else:
-            if vm.get("hardware_profile", None) is None:
-                vm["hardware_profile"] = {}
-            vm["hardware_profile"]["vm_size"] = size
+    if size is not None and vm.get("hardware_profile", {}).get("vm_size", None) == size:
+        logger.warning("VM size is already %s", size)
 
     if v_cpus_available is not None:
         if vm.get("hardware_profile", None) is None:
@@ -1987,6 +2005,11 @@ def update_vm(cmd, resource_group_name, vm_name, os_disk=None, disk_caching=None
         if vm["hardware_profile"].get("vm_size_properties", None) is None:
             vm["hardware_profile"]["vm_size_properties"] = {}
         vm["hardware_profile"]["vm_size_properties"]["v_cp_us_per_core"] = v_cpus_per_core
+
+    if processor_mode is not None:
+        if vm.get("hardware_profile", None) is None:
+            vm["hardware_profile"] = {}
+        vm["hardware_profile"]["processor_mode"] = processor_mode
 
     if ephemeral_os_disk_placement is not None:
         if vm.get("storage_profile", {}).get("os_disk", {}).get("diff_disk_settings", None) is not None:
@@ -2057,6 +2080,24 @@ def update_vm(cmd, resource_group_name, vm_name, os_disk=None, disk_caching=None
         if vm["resiliency_profile"].get("zone_movement") is None:
             vm["resiliency_profile"]["zone_movement"] = {}
         vm["resiliency_profile"]["zone_movement"]["is_enabled"] = zone_movement
+
+    if flex_profile_removed:
+        vm.pop("flex_profile", None)
+
+    if size is not None:
+        if vm.get("hardware_profile") is None:
+            vm["hardware_profile"] = {}
+        vm["hardware_profile"]["vm_size"] = size
+
+    if preferred_size is not None:
+        if vm.get("flex_profile") is None:
+            vm["flex_profile"] = {}
+        vm["flex_profile"]["preferred_vm_size"] = preferred_size
+        hardware_profile = vm.get("hardware_profile")
+        if hardware_profile is not None:
+            hardware_profile.pop("vm_size", None)
+        if not hardware_profile:
+            vm.pop("hardware_profile", None)
 
     # Zone move orchestration: force deallocate → PUT with new zone → start
     zone_change = False
@@ -2177,6 +2218,9 @@ def create_av_set(cmd, availability_set_name, resource_group_name, platform_faul
 
 # region VirtualMachines BootDiagnostics
 class DisableBootDiagnostics(UpdateVM):
+    def _output(self, *args, **kwargs):
+        return None
+
     def pre_instance_update(self, instance):
         from azure.cli.core.aaz import has_value
         diag_profile = False if not has_value(instance.properties.diagnostics_profile) else (
@@ -2198,6 +2242,9 @@ def disable_boot_diagnostics(cmd, resource_group_name, vm_name):
 
 
 class EnableBootDiagnostics(UpdateVM):
+    def _output(self, *args, **kwargs):
+        return None
+
     @classmethod
     def _build_arguments_schema(cls, *args, **kwargs):
         from azure.cli.core.aaz import AAZStrArg
@@ -2300,7 +2347,7 @@ def get_boot_log(cmd, resource_group_name, vm_name):
     # Get account key
     keys = storage_mgmt_client.storage_accounts.list_keys(rg, storage_account.name)
 
-    blob_client = BlobClient.from_blob_url(blob_url=blob_uri, credential=keys.keys[0].value)
+    blob_client = BlobClient.from_blob_url(blob_url=blob_uri, credential=keys.keys_property[0].value)
 
     # our streamwriter not seekable, so no parallel.
     downloader = blob_client.download_blob(max_concurrency=1)
@@ -3618,7 +3665,7 @@ def reset_linux_ssh(cmd, resource_group_name, vm_name, no_wait=False):
 # region VirtualMachineScaleSets
 def assign_vmss_identity(cmd, resource_group_name, vmss_name, assign_identity=None, identity_role=None,
                          identity_role_id=None, identity_scope=None):
-    identity, _, external_identities, enable_local_identity = _build_identities_info(assign_identity)
+    _, _, external_identities, enable_local_identity = _build_identities_info(assign_identity)
     from ._vm_utils import assign_identity as assign_identity_helper, UpgradeMode
 
     command_args = {'resource_group': resource_group_name, 'vm_scale_set_name': vmss_name}
@@ -3627,36 +3674,8 @@ def assign_vmss_identity(cmd, resource_group_name, vmss_name, assign_identity=No
         return get_vmss_by_aaz(cmd, resource_group_name, vmss_name)
 
     def setter(vmss, external_identities=external_identities):
-        if vmss.get('identity', {}).get('type', None) == IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif vmss.get('identity', {}).get('type', None) == IdentityType.SYSTEM_ASSIGNED.value and external_identities:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif vmss.get('identity', {}).get('type', None) == IdentityType.USER_ASSIGNED.value and enable_local_identity:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif external_identities and enable_local_identity:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif external_identities:
-            identity_types = IdentityType.USER_ASSIGNED.value
-        else:
-            identity_types = IdentityType.SYSTEM_ASSIGNED.value
-
-        if identity_types == IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value:
-            command_args['mi_system_assigned'] = "True"
-            command_args['mi_user_assigned'] = []
-        elif identity_types == IdentityType.USER_ASSIGNED.value:
-            command_args['mi_user_assigned'] = []
-        else:
-            command_args['mi_system_assigned'] = "True"
-            command_args['mi_user_assigned'] = []
-
-        if vmss.get('identity', {}).get('userAssignedIdentities', None):
-            for key in vmss.get('identity').get('userAssignedIdentities').keys():
-                command_args['mi_user_assigned'].append(key)
-
-        if identity.get('userAssignedIdentities'):
-            for key in identity.get('userAssignedIdentities', {}).keys():
-                if key not in command_args['mi_user_assigned']:
-                    command_args['mi_user_assigned'].append(key)
+        command_args.update(_build_identity_assignment_args(
+            (vmss.get('identity') or {}).get('type'), external_identities, enable_local_identity))
 
         from .operations.vmss import VMSSPatch
         update_vmss_identity = VMSSPatch(cli_ctx=cmd.cli_ctx)(command_args=command_args)
@@ -3715,9 +3734,10 @@ def create_vmss(cmd, vmss_name, resource_group_name, image=None,
                 max_unhealthy_upgraded_instance_percent=None, pause_time_between_batches=None,
                 enable_cross_zone_upgrade=None, prioritize_unhealthy_instances=None, edge_zone=None,
                 user_data=None, network_api_version=None, enable_spot_restore=None, spot_restore_timeout=None,
-                capacity_reservation_group=None, enable_auto_update=None, patch_mode=None, enable_agent=None,
+                capacity_reservation_group=None, disable_capacity_reservation_assignment=None,
+                enable_auto_update=None, patch_mode=None, enable_agent=None,
                 security_type=None, enable_secure_boot=None, enable_vtpm=None, automatic_repairs_action=None,
-                v_cpus_available=None, v_cpus_per_core=None, accept_term=None,
+                v_cpus_available=None, v_cpus_per_core=None, processor_mode=None, accept_term=None,
                 disable_integrity_monitoring=None,  # Unused
                 enable_integrity_monitoring=False, enable_auto_os_upgrade=None,
                 os_disk_security_encryption_type=None, os_disk_secure_vm_disk_encryption_set=None,
@@ -3732,11 +3752,14 @@ def create_vmss(cmd, vmss_name, resource_group_name, image=None,
                 enable_all_instance_down=None, skuprofile_vmsizes=None,
                 skuprofile_allostrat=None, skuprofile_rank=None,
                 security_posture_reference_is_overridable=None, zone_balance=None, wire_server_mode=None,
-                imds_mode=None, add_proxy_agent_extension=None, wire_server_access_control_profile_reference_id=None,
+                wire_server_use_local_file_rules=None, imds_mode=None, add_proxy_agent_extension=None,
+                wire_server_access_control_profile_reference_id=None,
                 imds_access_control_profile_reference_id=None, enable_automatic_zone_balancing=None,
                 automatic_zone_balancing_strategy=None, automatic_zone_balancing_behavior=None,
                 enable_automatic_repairs=None, zone_placement_policy=None, include_zones=None,
-                exclude_zones=None, max_zone_count=None, instance_percent_policy=None, max_instance_percent=None):
+                exclude_zones=None, max_zone_count=None, instance_percent_policy=None, max_instance_percent=None,
+                data_disk_storage_fault_domain_alignment=None, os_disk_storage_fault_domain_alignment=None,
+                zonal_platform_fault_domain_align_mode=None, imds_use_local_file_rules=None):
     from azure.cli.core.util import random_string, hash_string
     from azure.cli.core.commands.arm import ArmTemplateBuilder
     from azure.cli.command_modules.vm._template_builder import (StorageProfile, build_vmss_resource,
@@ -4031,11 +4054,14 @@ def create_vmss(cmd, vmss_name, resource_group_name, image=None,
             prioritize_unhealthy_instances=prioritize_unhealthy_instances, edge_zone=edge_zone, user_data=user_data,
             orchestration_mode=orchestration_mode, network_api_version=network_api_version,
             enable_spot_restore=enable_spot_restore, spot_restore_timeout=spot_restore_timeout,
-            capacity_reservation_group=capacity_reservation_group, enable_auto_update=enable_auto_update,
+            capacity_reservation_group=capacity_reservation_group,
+            disable_capacity_reservation_assignment=disable_capacity_reservation_assignment,
+            enable_auto_update=enable_auto_update,
             patch_mode=patch_mode, enable_agent=enable_agent, security_type=security_type,
             enable_secure_boot=enable_secure_boot, enable_vtpm=enable_vtpm,
             automatic_repairs_action=automatic_repairs_action, v_cpus_available=v_cpus_available,
-            v_cpus_per_core=v_cpus_per_core, os_disk_security_encryption_type=os_disk_security_encryption_type,
+            v_cpus_per_core=v_cpus_per_core, processor_mode=processor_mode,
+            os_disk_security_encryption_type=os_disk_security_encryption_type,
             os_disk_secure_vm_disk_encryption_set=os_disk_secure_vm_disk_encryption_set,
             os_disk_delete_option=os_disk_delete_option, regular_priority_count=regular_priority_count,
             regular_priority_percentage=regular_priority_percentage, disk_controller_type=disk_controller_type,
@@ -4054,7 +4080,9 @@ def create_vmss(cmd, vmss_name, resource_group_name, image=None,
             skuprofile_vmsizes=skuprofile_vmsizes, skuprofile_allostrat=skuprofile_allostrat,
             skuprofile_rank=skuprofile_rank,
             security_posture_reference_is_overridable=security_posture_reference_is_overridable,
-            zone_balance=zone_balance, wire_server_mode=wire_server_mode, imds_mode=imds_mode,
+            zone_balance=zone_balance, wire_server_mode=wire_server_mode,
+            wire_server_use_local_file_rules=wire_server_use_local_file_rules, imds_mode=imds_mode,
+            imds_use_local_file_rules=imds_use_local_file_rules,
             add_proxy_agent_extension=add_proxy_agent_extension,
             wire_server_access_control_profile_reference_id=wire_server_access_control_profile_reference_id,
             imds_access_control_profile_reference_id=imds_access_control_profile_reference_id,
@@ -4063,7 +4091,10 @@ def create_vmss(cmd, vmss_name, resource_group_name, image=None,
             automatic_zone_balancing_behavior=automatic_zone_balancing_behavior,
             enable_automatic_repairs=enable_automatic_repairs, zone_placement_policy=zone_placement_policy,
             include_zones=include_zones, exclude_zones=exclude_zones, max_zone_count=max_zone_count,
-            instance_percent_policy=instance_percent_policy, max_instance_percent=max_instance_percent)
+            instance_percent_policy=instance_percent_policy, max_instance_percent=max_instance_percent,
+            data_disk_storage_fault_domain_alignment=data_disk_storage_fault_domain_alignment,
+            os_disk_storage_fault_domain_alignment=os_disk_storage_fault_domain_alignment,
+            zonal_platform_fault_domain_align_mode=zonal_platform_fault_domain_align_mode)
 
         vmss_resource['dependsOn'] = vmss_dependencies
 
@@ -4298,8 +4329,8 @@ def get_vmss_modified_by_aaz(cmd, resource_group_name, name, instance_id=None, s
             vms["storageProfile"]["imageReference"] = None
         return vms
 
-    from .operations.vmss import VMSSShow
-    vmss = VMSSShow(cli_ctx=cmd.cli_ctx)(command_args={
+    from .operations.vmss import VMSSShowForUpdate
+    vmss = VMSSShowForUpdate(cli_ctx=cmd.cli_ctx)(command_args={
         'resource_group': resource_group_name,
         "vm_scale_set_name": name,
     })
@@ -4579,8 +4610,10 @@ def update_vmss(cmd, resource_group_name, name, license_type=None, no_wait=False
                 max_unhealthy_instance_percent=None, max_unhealthy_upgraded_instance_percent=None,
                 pause_time_between_batches=None, enable_cross_zone_upgrade=None, prioritize_unhealthy_instances=None,
                 user_data=None, enable_spot_restore=None, spot_restore_timeout=None, capacity_reservation_group=None,
+                disable_capacity_reservation_assignment=None,
                 vm_sku=None, ephemeral_os_disk_placement=None, force_deletion=None, enable_secure_boot=None,
                 enable_vtpm=None, automatic_repairs_action=None, v_cpus_available=None, v_cpus_per_core=None,
+                processor_mode=None,
                 regular_priority_count=None, regular_priority_percentage=None, disk_controller_type=None,
                 enable_osimage_notification=None, custom_data=None, enable_hibernation=None,
                 security_type=None, enable_proxy_agent=None, proxy_agent_mode=None,
@@ -4592,14 +4625,19 @@ def update_vmss(cmd, resource_group_name, name, license_type=None, no_wait=False
                 upgrade_policy_mode=None, enable_auto_os_upgrade=None, skuprofile_vmsizes=None,
                 skuprofile_allostrat=None, skuprofile_rank=None,
                 security_posture_reference_is_overridable=None, zone_balance=None,
-                wire_server_mode=None, imds_mode=None, add_proxy_agent_extension=None,
+                wire_server_mode=None, wire_server_use_local_file_rules=None, imds_mode=None,
+                add_proxy_agent_extension=None,
                 wire_server_access_control_profile_reference_id=None,
                 imds_access_control_profile_reference_id=None, enable_automatic_zone_balancing=None,
                 automatic_zone_balancing_strategy=None, automatic_zone_balancing_behavior=None, max_zone_count=None,
                 instance_percent_policy=None, max_instance_percent=None,
-                zone_placement_policy=None, include_zones=None, exclude_zones=None, **kwargs):
+                zone_placement_policy=None, include_zones=None, exclude_zones=None,
+                imds_use_local_file_rules=None, **kwargs):
     from .operations.vmss_vms import convert_show_result_to_snake_case as vmss_vms_convert_show_result_to_snake_case
     from .operations.vmss import convert_show_result_to_snake_case as vmss_convert_show_result_to_snake_case
+    if instance_id is not None and imds_use_local_file_rules is not None:
+        raise ArgumentUsageError('--imds-use-local-file-rules cannot be used with --instance-id.')
+
     vmss = kwargs['parameters']
     if instance_id:
         vmss = vmss_vms_convert_show_result_to_snake_case(vmss)
@@ -4706,6 +4744,13 @@ def update_vmss(cmd, resource_group_name, name, license_type=None, no_wait=False
         if v_cpus_per_core is not None:
             vmss["virtual_machine_profile"]["hardware_profile"]["vm_size_properties"]["v_cp_us_per_core"] = v_cpus_per_core  # pylint: disable=line-too-long
 
+    if processor_mode is not None:
+        if vmss.get("virtual_machine_profile", None) is None:
+            vmss["virtual_machine_profile"] = {}
+        if vmss["virtual_machine_profile"].get("hardware_profile", None) is None:
+            vmss["virtual_machine_profile"]["hardware_profile"] = {}
+        vmss["virtual_machine_profile"]["hardware_profile"]["processor_mode"] = processor_mode
+
     if capacity_reservation_group is not None:
         if vmss.get("virtual_machine_profile", None) is None:
             vmss["virtual_machine_profile"] = {}
@@ -4715,6 +4760,17 @@ def update_vmss(cmd, resource_group_name, name, license_type=None, no_wait=False
         sub_resource = {"id": capacity_reservation_group}
         capacity_reservation = {"capacity_reservation_group": sub_resource}
         vmss["virtual_machine_profile"]["capacity_reservation"] = capacity_reservation
+
+    if disable_capacity_reservation_assignment is not None:
+        if vmss.get("virtual_machine_profile", None) is None:
+            vmss["virtual_machine_profile"] = {}
+        if vmss["virtual_machine_profile"].get("capacity_reservation", None) is None:
+            vmss["virtual_machine_profile"]["capacity_reservation"] = {}
+        capacity_reservation = vmss["virtual_machine_profile"]["capacity_reservation"]
+        capacity_reservation["disable_capacity_reservation_assignment"] = \
+            disable_capacity_reservation_assignment
+        if disable_capacity_reservation_assignment:
+            capacity_reservation.pop("capacity_reservation_group", None)
 
     if enable_terminate_notification is not None or terminate_notification_time is not None:
         if vmss.get("virtual_machine_profile", None) is None:
@@ -4821,33 +4877,37 @@ def update_vmss(cmd, resource_group_name, name, license_type=None, no_wait=False
         if vmss.get("virtual_machine_profile", None) is None:
             vmss["virtual_machine_profile"] = {}
 
-        security_profile = vmss["virtual_machine_profile"].get("security_profile", {})
+        if vmss["virtual_machine_profile"].get("security_profile") is None:
+            vmss["virtual_machine_profile"]["security_profile"] = {}
+        security_profile = vmss["virtual_machine_profile"]["security_profile"]
         prev_security_type = security_profile.get("security_type", None)
         # At present, `SecurityType` has options `TrustedLaunch` and `Standard`
         if security_type == 'TrustedLaunch' and prev_security_type != security_type:
-            vmss["virtual_machine_profile"]["security_profile"] = {
+            security_profile.update({
                 'security_type': security_type,
                 'uefi_settings': {
                     'secure_boot_enabled': enable_secure_boot if enable_secure_boot is not None else False,
                     'v_tpm_enabled': enable_vtpm if enable_vtpm is not None else True
                 }
-            }
+            })
         elif security_type == 'Standard':
             if prev_security_type == 'TrustedLaunch':
                 logger.warning('Turning off Trusted launch disables foundational security for your VMs. '
                                'For more information, visit https://aka.ms/TrustedLaunch')
-            vmss["virtual_machine_profile"]["security_profile"] = {
+            security_profile.update({
                 'security_type': security_type,
                 'uefi_settings': None
-            }
+            })
         else:
-            vmss["virtual_machine_profile"]["security_profile"] = {
+            security_profile.update({
                 'uefi_settings': {
                     'secure_boot_enabled': enable_secure_boot,
                     'v_tpm_enabled': enable_vtpm
-                }}
+                }})
 
-    if enable_proxy_agent is not None or wire_server_mode is not None or imds_mode is not None:
+    if enable_proxy_agent is not None or wire_server_mode is not None or \
+            wire_server_use_local_file_rules is not None or imds_mode is not None or \
+            imds_use_local_file_rules is not None:
         if vmss.get("virtual_machine_profile", None) is None:
             vmss["virtual_machine_profile"] = {}
 
@@ -4873,8 +4933,14 @@ def update_vmss(cmd, resource_group_name, name, license_type=None, no_wait=False
         if wire_server_mode is not None:
             vmss["virtual_machine_profile"]["security_profile"]["proxy_agent_settings"]["wire_server"]["mode"] \
                 = wire_server_mode
+        if wire_server_use_local_file_rules is not None:
+            vmss["virtual_machine_profile"]["security_profile"]["proxy_agent_settings"]["wire_server"][
+                "use_local_file_rules"] = wire_server_use_local_file_rules
         if imds_mode is not None:
             vmss["virtual_machine_profile"]["security_profile"]["proxy_agent_settings"]["imds"]["mode"] = imds_mode
+        if imds_use_local_file_rules is not None:
+            vmss["virtual_machine_profile"]["security_profile"]["proxy_agent_settings"]["imds"][
+                "use_local_file_rules"] = imds_use_local_file_rules
 
     if regular_priority_count is not None or regular_priority_percentage is not None:
         if vmss.get("orchestration_mode", None) != 'Flexible':
@@ -5105,6 +5171,154 @@ def update_vmss(cmd, resource_group_name, name, license_type=None, no_wait=False
     from .operations.vmss import VMSSCreate
     return VMSSCreate(cli_ctx=cmd.cli_ctx)(command_args=vmss)
 
+
+def vmss_lifecycle_hook_list(cmd, resource_group_name, vmss_name):
+    vmss = get_vmss_by_aaz(cmd, resource_group_name, vmss_name)
+    return vmss.get("lifecycleHooksProfile", {}).get("lifecycleHooks", [])
+
+
+def vmss_lifecycle_hook_show(cmd, resource_group_name, vmss_name, type):
+    for hook in vmss_lifecycle_hook_list(cmd, resource_group_name, vmss_name):
+        if hook.get("type") == type:
+            return hook
+
+    raise ResourceNotFoundError(
+        "Lifecycle hook of type '{}' was not found on VMSS '{}'.".format(type, vmss_name))
+
+
+def _commit_vmss_lifecycle_hooks(cmd, resource_group_name, vmss_name, hooks, no_wait):
+    from .operations.vmss import VMSSCreate, convert_show_result_to_snake_case
+    vmss = get_vmss_modified_by_aaz(cmd, resource_group_name, vmss_name)
+    vmss["lifecycleHooksProfile"] = {"lifecycleHooks": hooks}
+    vmss = convert_show_result_to_snake_case(vmss)
+    vmss["resource_group"] = resource_group_name
+    vmss["vm_scale_set_name"] = vmss_name
+    vmss["no_wait"] = no_wait
+    return VMSSCreate(cli_ctx=cmd.cli_ctx)(command_args=vmss)
+
+
+def vmss_lifecycle_hook_add(cmd, resource_group_name, vmss_name, type, wait_duration=None,
+                            default_action=None, no_wait=False):
+    lifecycle_hooks = vmss_lifecycle_hook_list(cmd, resource_group_name, vmss_name)
+
+    for h in lifecycle_hooks:
+        if h.get("type") == type:
+            raise ArgumentUsageError(
+                "A lifecycle hook of type '{}' already exists. Use 'update' to modify it.".format(type))
+
+    hook = {"type": type}
+
+    if wait_duration is not None:
+        hook["waitDuration"] = wait_duration
+
+    if default_action is not None:
+        hook["defaultAction"] = default_action
+
+    lifecycle_hooks.append(hook)
+    return _commit_vmss_lifecycle_hooks(cmd, resource_group_name, vmss_name, lifecycle_hooks, no_wait)
+
+
+def vmss_lifecycle_hook_update(cmd, resource_group_name, vmss_name, type, wait_duration=None,
+                               default_action=None, no_wait=False):
+    lifecycle_hooks = vmss_lifecycle_hook_list(cmd, resource_group_name, vmss_name)
+    target_hook = None
+
+    for h in lifecycle_hooks:
+        if h.get("type") == type:
+            target_hook = h
+
+    if target_hook is None:
+        raise ResourceNotFoundError(
+            "Lifecycle hook of type '{}' was not found on VMSS '{}'.".format(type, vmss_name))
+
+    if wait_duration is not None:
+        target_hook["waitDuration"] = wait_duration
+
+    if default_action is not None:
+        target_hook["defaultAction"] = default_action
+
+    return _commit_vmss_lifecycle_hooks(cmd, resource_group_name, vmss_name, lifecycle_hooks, no_wait)
+
+
+def vmss_lifecycle_hook_remove(cmd, resource_group_name, vmss_name, type=None, remove_all=False,
+                               no_wait=False):
+    if remove_all:
+        return _commit_vmss_lifecycle_hooks(cmd, resource_group_name, vmss_name, [], no_wait)
+
+    lifecycle_hooks = vmss_lifecycle_hook_list(cmd, resource_group_name, vmss_name)
+    target_hook = None
+    hooks = []
+
+    for h in lifecycle_hooks:
+        if h.get("type") == type:
+            target_hook = h
+        else:
+            hooks.append(h)
+
+    if not target_hook:
+        raise ResourceNotFoundError(
+            "Lifecycle hook of type '{}' was not found on VMSS '{}'.".format(type, vmss_name))
+
+    return _commit_vmss_lifecycle_hooks(cmd, resource_group_name, vmss_name, hooks, no_wait)
+
+
+def vmss_lifecycle_hook_event_list(cmd, resource_group_name, vmss_name):
+    from azure.cli.core.commands.transform import unregister_global_transforms
+    from .aaz.latest.vmss.lifecycle_hook_event import List as _lifecycleHookEventList
+    unregister_global_transforms(cmd.cli_ctx)
+    return _lifecycleHookEventList(cli_ctx=cmd.cli_ctx)(command_args={
+        'resource_group': resource_group_name,
+        'vmss_name': vmss_name
+    })
+
+
+def vmss_lifecycle_hook_event_show(cmd, resource_group_name, vmss_name, lifecycle_hook_event_name):
+    from azure.cli.core.commands.transform import unregister_global_transforms
+    from .aaz.latest.vmss.lifecycle_hook_event import Show as _lifecycleHookEventShow
+    unregister_global_transforms(cmd.cli_ctx)
+    return _lifecycleHookEventShow(cli_ctx=cmd.cli_ctx)(command_args={
+        'lifecycle_hook_event_name': lifecycle_hook_event_name,
+        'resource_group': resource_group_name,
+        'vmss_name': vmss_name
+    })
+
+
+def vmss_lifecycle_hook_event_update(cmd, resource_group_name, vmss_name, lifecycle_hook_event_name,
+                                     action_state=None, wait_until=None, target_resource_ids=None, instance_ids=None):
+    from azure.cli.core.commands.transform import unregister_global_transforms
+    from .operations.vmss_lifecycle_hook_event import VMSSLifecycleHookEventUpdate as _lifecycleHookEventUpdate
+    unregister_global_transforms(cmd.cli_ctx)
+
+    command_args = {
+        "lifecycle_hook_event_name": lifecycle_hook_event_name,
+        "resource_group": resource_group_name,
+        "vmss_name": vmss_name,
+    }
+
+    if wait_until is not None:
+        command_args["wait_until"] = wait_until
+
+    if action_state is not None:
+        command_args["target_resources"] = [
+            {"action_state": action_state, "resource": {"id": resource_id}}
+            for resource_id in (target_resource_ids or [])
+        ]
+
+    return _lifecycleHookEventUpdate(cli_ctx=cmd.cli_ctx)(command_args=command_args)
+
+
+def vmss_lifecycle_hook_event_approve(cmd, resource_group_name, vmss_name, lifecycle_hook_event_name,
+                                      target_resource_ids=None, instance_ids=None):
+    return vmss_lifecycle_hook_event_update(cmd, resource_group_name, vmss_name, lifecycle_hook_event_name,
+                                            action_state="Approved", wait_until=None,
+                                            target_resource_ids=target_resource_ids)
+
+
+def vmss_lifecycle_hook_event_reject(cmd, resource_group_name, vmss_name, lifecycle_hook_event_name,
+                                     target_resource_ids=None, instance_ids=None):
+    return vmss_lifecycle_hook_event_update(cmd, resource_group_name, vmss_name, lifecycle_hook_event_name,
+                                            action_state="Rejected", wait_until=None,
+                                            target_resource_ids=target_resource_ids)
 # endregion
 
 
@@ -6336,14 +6550,15 @@ def gallery_application_version_update(client,
 
 
 def create_capacity_reservation_group(cmd, resource_group_name, capacity_reservation_group_name, location=None,
-                                      tags=None, zones=None, sharing_profile=None):
+                                      tags=None, zones=None, sharing_profile=None, reservation_type=None):
     from .aaz.latest.capacity.reservation.group import Create as CapacityReservationGroupCreate
     command_args = {
         'capacity_reservation_group_name': capacity_reservation_group_name,
         'resource_group': resource_group_name,
         'location': location,
         'tags': tags,
-        'zones': zones
+        'zones': zones,
+        'reservation_type': reservation_type
     }
 
     if sharing_profile is not None:
@@ -6356,12 +6571,13 @@ def create_capacity_reservation_group(cmd, resource_group_name, capacity_reserva
 
 
 def update_capacity_reservation_group(cmd, resource_group_name, capacity_reservation_group_name, tags=None,
-                                      sharing_profile=None):
+                                      sharing_profile=None, reservation_type=None):
     from .aaz.latest.capacity.reservation.group import Update as CapacityReservationGroupUpdate
     command_args = {
         'capacity_reservation_group_name': capacity_reservation_group_name,
         'resource_group': resource_group_name,
-        'tags': tags
+        'tags': tags,
+        'reservation_type': reservation_type
     }
 
     if sharing_profile is not None:
@@ -6464,11 +6680,11 @@ def set_vmss_applications(cmd, vmss_name, resource_group_name, application_versi
             args.no_wait = no_wait
 
         def pre_instance_update(self, instance):
-            instance.properties.virtualMachineProfile.application_profile.gallery_applications = [{"package_reference_id": avid} for avid in application_version_ids]
+            instance.properties.virtual_machine_profile.application_profile.gallery_applications = [{"package_reference_id": avid} for avid in application_version_ids]
 
             if order_applications:
                 index = 1
-                for app in instance.properties.virtualMachineProfile.application_profile.gallery_applications:
+                for app in instance.properties.virtual_machine_profile.application_profile.gallery_applications:
                     app["order"] = index
                     index += 1
 
@@ -6498,7 +6714,6 @@ def set_vmss_applications(cmd, vmss_name, resource_group_name, application_versi
 
             # Resolve flatten conflict
             # When the type field conflicts, the type in inner layer is ignored and the outer layer is applied
-            print(self.ctx.vars.instance.properties.virtual_machine_profile.extension_profile.extensions)
             if has_value(self.ctx.vars.instance.properties.virtual_machine_profile.extension_profile.extensions):
                 for extension in self.ctx.vars.instance.properties.virtual_machine_profile.extension_profile.extensions:
                     if has_value(extension.type):

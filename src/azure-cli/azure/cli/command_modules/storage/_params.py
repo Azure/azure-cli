@@ -34,10 +34,9 @@ def load_arguments(self, _):  # pylint: disable=too-many-locals, too-many-statem
 
     from azure.cli.core.commands.parameters import get_resource_name_completion_list
 
-    from .completers import get_storage_name_completion_list
+    from .completers import get_storage_name_completion_list, get_storage_name_completion_list_track2
+    from ._client_factory import cf_blob_service, cf_container_client, cf_share_client
 
-    t_base_blob_service = self.get_sdk('blob.baseblobservice#BaseBlobService')
-    t_file_service = self.get_sdk('file#FileService')
     t_share_service = self.get_sdk('_share_service_client#ShareServiceClient',
                                    resource_type=ResourceType.DATA_STORAGE_FILESHARE)
     t_queue_service = self.get_sdk('_queue_service_client#QueueServiceClient',
@@ -55,20 +54,18 @@ def load_arguments(self, _):  # pylint: disable=too-many-locals, too-many-statem
                                      local_context_attribute=LocalContextAttribute(
                                          name='storage_account_name', actions=[LocalContextAction.GET]))
     blob_name_type = CLIArgumentType(options_list=['--blob-name', '-b'], help='The blob name.',
-                                     completer=get_storage_name_completion_list(t_base_blob_service, 'list_blobs',
-                                                                                parent='container_name'))
+                                     completer=get_storage_name_completion_list_track2(
+                                         cf_container_client, 'list_blobs', required='container_name'))
 
     container_name_type = CLIArgumentType(options_list=['--container-name', '-c'], help='The container name.',
-                                          completer=get_storage_name_completion_list(t_base_blob_service,
-                                                                                     'list_containers'))
+                                          completer=get_storage_name_completion_list_track2(
+                                              cf_blob_service, 'list_containers'))
     directory_type = CLIArgumentType(options_list=['--directory-name', '-d'], help='The directory name.',
-                                     completer=get_storage_name_completion_list(t_file_service,
-                                                                                'list_directories_and_files',
-                                                                                parent='share_name'))
+                                     completer=get_storage_name_completion_list_track2(
+                                         cf_share_client, 'list_directories_and_files', required='share_name'))
     file_name_type = CLIArgumentType(options_list=['--file-name', '-f'],
-                                     completer=get_storage_name_completion_list(t_file_service,
-                                                                                'list_directories_and_files',
-                                                                                parent='share_name'))
+                                     completer=get_storage_name_completion_list_track2(
+                                         cf_share_client, 'list_directories_and_files', required='share_name'))
     share_name_type = CLIArgumentType(options_list=['--share-name', '-s'], help='The file share name.',
                                       completer=get_storage_name_completion_list(t_share_service, 'list_shares'))
     table_name_type = CLIArgumentType(options_list=['--table-name', '-t'], help='The table name.',
@@ -206,6 +203,25 @@ def load_arguments(self, _):  # pylint: disable=too-many-locals, too-many-statem
         help="The action to be performed when --sas-expiration-period is violated. The 'Log' action can be used "
              "for audit purposes and the 'Block' action can be used to block and deny the usage of SAS tokens that "
              "do not adhere to the sas policy expiration period. The default action is 'Log'."
+    )
+
+    require_user_bound_user_delegation_sas_type = CLIArgumentType(
+        arg_type=get_three_state_flag(),
+        options_list=['--require-user-bound-user-delegation-sas', '--user-bound-sas'],
+        help='Require user delegation SAS tokens to be bound to a specific user.'
+    )
+
+    t_policy_violation_action = self.get_models('PolicyViolationAction', resource_type=ResourceType.MGMT_STORAGE)
+    require_user_bound_user_delegation_sas_action_type = CLIArgumentType(
+        arg_type=get_enum_type(t_policy_violation_action),
+        options_list=['--require-user-bound-user-delegation-sas-action', '--user-bound-action'],
+        help='The action to perform when a user delegation SAS token is not bound to a user as required.'
+    )
+
+    allow_cross_tenant_delegation_sas_type = CLIArgumentType(
+        arg_type=get_three_state_flag(),
+        options_list=['--allow-cross-tenant-delegation-sas', '--cross-tenant-sas'],
+        help='Allow or disallow cross-tenant user delegation SAS.'
     )
 
     key_expiration_period_in_days_type = CLIArgumentType(
@@ -400,6 +416,10 @@ def load_arguments(self, _):  # pylint: disable=too-many-locals, too-many-statem
         c.argument('key_expiration_period_in_days', key_expiration_period_in_days_type, is_preview=True)
         c.argument('sas_expiration_period', sas_expiration_period_type)
         c.argument('sas_expiration_action', sas_expiration_action_type)
+        c.argument('require_user_bound_user_delegation_sas', require_user_bound_user_delegation_sas_type)
+        c.argument('require_user_bound_user_delegation_sas_action',
+                   require_user_bound_user_delegation_sas_action_type)
+        c.argument('allow_cross_tenant_delegation_sas', allow_cross_tenant_delegation_sas_type)
         c.argument('allow_cross_tenant_replication', allow_cross_tenant_replication_type)
         c.argument('default_share_permission', default_share_permission_type)
         c.argument('enable_nfs_v3', arg_type=get_three_state_flag(),
@@ -520,6 +540,10 @@ def load_arguments(self, _):  # pylint: disable=too-many-locals, too-many-statem
         c.argument('key_expiration_period_in_days', key_expiration_period_in_days_type, is_preview=True)
         c.argument('sas_expiration_period', sas_expiration_period_type)
         c.argument('sas_expiration_action', sas_expiration_action_type)
+        c.argument('require_user_bound_user_delegation_sas', require_user_bound_user_delegation_sas_type)
+        c.argument('require_user_bound_user_delegation_sas_action',
+                   require_user_bound_user_delegation_sas_action_type)
+        c.argument('allow_cross_tenant_delegation_sas', allow_cross_tenant_delegation_sas_type)
         c.argument('allow_cross_tenant_replication', allow_cross_tenant_replication_type)
         c.argument('default_share_permission', default_share_permission_type)
         c.argument('immutability_period_since_creation_in_days',
@@ -556,6 +580,37 @@ def load_arguments(self, _):  # pylint: disable=too-many-locals, too-many-statem
         c.argument('allowed_copy_scope', arg_type=get_enum_type(t_allowed_copy_scope),
                    help='Restrict copy to and from Storage Accounts within an AAD tenant or with Private Links to the '
                         'same VNet.')
+
+    for scope in ['storage account create', 'storage account update']:
+        with self.argument_context(scope, resource_type=ResourceType.MGMT_STORAGE) as c:
+            c.argument('enable_extended_groups', arg_type=get_three_state_flag(), is_preview=True,
+                       help='Enable extended group support with local users feature, if set to true.')
+            c.argument('allow_shared_key_access_for_blob', arg_type=get_three_state_flag(),
+                       options_list=['--allow-shared-key-access-for-blob', '--blob-shared-key'],
+                       arg_group='Shared Key Access',
+                       help='Allow or disallow Shared Key authorization for the blob service.')
+            c.argument('allow_shared_key_access_for_file', arg_type=get_three_state_flag(),
+                       options_list=['--allow-shared-key-access-for-file', '--file-shared-key'],
+                       arg_group='Shared Key Access',
+                       help='Allow or disallow Shared Key authorization for the file service.')
+            c.argument('allow_shared_key_access_for_table', arg_type=get_three_state_flag(),
+                       options_list=['--allow-shared-key-access-for-table', '--table-shared-key'],
+                       arg_group='Shared Key Access',
+                       help='Allow or disallow Shared Key authorization for the table service.')
+            c.argument('allow_shared_key_access_for_queue', arg_type=get_three_state_flag(),
+                       options_list=['--allow-shared-key-access-for-queue', '--queue-shared-key'],
+                       arg_group='Shared Key Access',
+                       help='Allow or disallow Shared Key authorization for the queue service.')
+            c.argument('allow_blob_access_points', arg_type=get_three_state_flag(), arg_group='Data Collaboration',
+                       options_list=['--allow-blob-access-points', '--allow-access-points'],
+                       help='Allow Blob Access Point configurations to be created or managed on the storage account.')
+            t_turbo_tier_status = self.get_models('TurboTierStatus', resource_type=ResourceType.MGMT_STORAGE)
+            c.argument('turbo_tier_status', arg_type=get_enum_type(t_turbo_tier_status), arg_group='Turbo Tier',
+                       help='Enable or disable Turbo Tier.')
+            c.argument('turbo_tier_target_percent', type=int, arg_group='Turbo Tier',
+                       options_list=['--turbo-tier-target-percent', '--turbo-tier-target'],
+                       help='Target fill percentage for Turbo Tier, from 10 to 100. When enabling Turbo Tier, '
+                            'the service defaults to 20 if no target percentage is supplied.')
 
     for scope in ['storage account create', 'storage account update']:
         with self.argument_context(scope, arg_group='Customer managed key',
@@ -978,7 +1033,7 @@ def load_arguments(self, _):  # pylint: disable=too-many-locals, too-many-statem
                    help='Show nextMarker in result when specified.')
 
     with self.argument_context('storage blob generate-sas', resource_type=ResourceType.DATA_STORAGE_BLOB) as c:
-        from .completers import get_storage_acl_name_completion_list
+        from .completers import get_storage_acl_name_completion_list_track2
 
         t_blob_permissions = self.get_sdk('_models#BlobSasPermissions', resource_type=ResourceType.DATA_STORAGE_BLOB)
         c.register_sas_arguments()
@@ -1001,8 +1056,8 @@ def load_arguments(self, _):  # pylint: disable=too-many-locals, too-many-statem
                         "The expiry parameter and '--auth-mode login' are required if this argument is specified. ")
         c.argument('id', options_list='--policy-name', validator=validate_policy,
                    help='The name of a stored access policy within the container\'s ACL.',
-                   completer=get_storage_acl_name_completion_list(t_base_blob_service, 'container_name',
-                                                                  'get_access_policy'))
+                   completer=get_storage_acl_name_completion_list_track2(
+                       cf_container_client, 'get_container_access_policy', required='container_name'))
         c.argument('permission', options_list='--permissions',
                    help=sas_help.format(get_permission_help_string(t_blob_permissions)),
                    validator=get_permission_validator(t_blob_permissions))
@@ -1399,6 +1454,7 @@ def load_arguments(self, _):  # pylint: disable=too-many-locals, too-many-statem
         c.register_precondition_options()
         c.register_precondition_options(prefix='source_')
         c.register_source_uri_arguments(validator=validate_source_url)
+        c.argument('source_is_validated_same_account', ignore_type)
 
         c.ignore('incremental_copy')
         c.argument('if_match', options_list=['--destination-if-match'])
@@ -1694,13 +1750,13 @@ def load_arguments(self, _):  # pylint: disable=too-many-locals, too-many-statem
                          "cannot be modified or deleted.")
 
     with self.argument_context('storage container policy') as c:
-        from .completers import get_storage_acl_name_completion_list
+        from .completers import get_storage_acl_name_completion_list_track2
         t_container_permissions = self.get_sdk('_models#ContainerSasPermissions',
                                                resource_type=ResourceType.DATA_STORAGE_BLOB)
         c.argument('container_name', container_name_type)
         c.argument('policy_name', options_list=('--name', '-n'), help='The stored access policy name.',
-                   completer=get_storage_acl_name_completion_list(t_base_blob_service, 'container_name',
-                                                                  'get_access_policy'))
+                   completer=get_storage_acl_name_completion_list_track2(
+                       cf_container_client, 'get_container_access_policy', required='container_name'))
         help_str = 'Allowed values: {}. Can be combined'.format(get_permission_help_string(t_container_permissions))
         c.argument('permission', options_list='--permissions', help=help_str,
                    validator=get_permission_validator(t_container_permissions))
@@ -1720,14 +1776,14 @@ def load_arguments(self, _):  # pylint: disable=too-many-locals, too-many-statem
                          'Environment variable: AZURE_STORAGE_AUTH_MODE')
 
     with self.argument_context('storage container generate-sas', resource_type=ResourceType.DATA_STORAGE_BLOB) as c:
-        from .completers import get_storage_acl_name_completion_list
+        from .completers import get_storage_acl_name_completion_list_track2
         t_container_permissions = self.get_sdk('_models#ContainerSasPermissions',
                                                resource_type=ResourceType.DATA_STORAGE_BLOB)
         c.register_sas_arguments()
         c.argument('id', options_list='--policy-name', validator=validate_policy,
                    help='The name of a stored access policy within the container\'s ACL.',
-                   completer=get_storage_acl_name_completion_list(t_base_blob_service, 'container_name',
-                                                                  'get_access_policy'))
+                   completer=get_storage_acl_name_completion_list_track2(
+                       cf_container_client, 'get_container_access_policy', required='container_name'))
         c.argument('permission', options_list='--permissions',
                    help=sas_help.format(get_permission_help_string(t_container_permissions)),
                    validator=get_permission_validator(t_container_permissions))
@@ -1824,6 +1880,13 @@ def load_arguments(self, _):  # pylint: disable=too-many-locals, too-many-statem
 
     with self.argument_context('storage container-rm create', resource_type=ResourceType.MGMT_STORAGE) as c:
         c.argument('fail_on_exist', help='Throw an exception if the container already exists.')
+        c.argument('blob_access_point_configuration_name', arg_group='Blob Access Point',
+                   options_list=['--blob-access-point-configuration-name', '--access-point-config'],
+                   help='Name of the Blob Access Point configuration to attach when creating the container.')
+        c.argument('blob_access_point_configuration_unique_id', arg_group='Blob Access Point',
+                   options_list=['--blob-access-point-configuration-unique-id', '--access-point-uid'],
+                   help='Unique ID of the Blob Access Point configuration. Requires its name. '
+                        'If omitted, the service looks up and persists the current unique ID.')
         c.argument('enable_vlw', arg_type=get_three_state_flag(), is_preview=True,
                    help='The object level immutability property of the container. The property is immutable and can '
                    'only be set to true at the container creation time. Existing containers must undergo a migration '
@@ -2208,17 +2271,17 @@ def load_arguments(self, _):  # pylint: disable=too-many-locals, too-many-statem
         c.extra('snapshot', help="A string that represents the snapshot version, if applicable.")
 
     with self.argument_context('storage file generate-sas') as c:
-        from .completers import get_storage_acl_name_completion_list
+        from .completers import get_storage_acl_name_completion_list_track2
 
         c.register_path_argument()
         c.register_sas_arguments()
         c.extra('share_name', share_name_type, required=True)
-        t_file_svc = self.get_sdk('file.fileservice#FileService')
         t_file_permissions = self.get_sdk('_models#FileSasPermissions',
                                           resource_type=ResourceType.DATA_STORAGE_FILESHARE)
         c.argument('id', options_list='--policy-name',
-                   help='The name of a stored access policy within the container\'s ACL.',
-                   completer=get_storage_acl_name_completion_list(t_file_svc, 'container_name', 'get_container_acl'))
+                   help='The name of a stored access policy within the file share\'s ACL.',
+                   completer=get_storage_acl_name_completion_list_track2(
+                       cf_share_client, 'get_share_access_policy', required='share_name'))
         c.argument('permission', options_list='--permissions',
                    help=sas_help.format(get_permission_help_string(t_file_permissions)),
                    validator=get_permission_validator(t_file_permissions))

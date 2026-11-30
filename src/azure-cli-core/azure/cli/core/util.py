@@ -48,7 +48,7 @@ DISALLOWED_USER_NAMES = [
 
 # AME Storage Account URL for version checking and VM image aliases (Network Isolation)
 # Files are stored as:
-#   - https://azcliprod.blob.core.windows.net/cli/{package}/setup.py (CLI versions)
+#   - https://azcliprod.blob.core.windows.net/cli/{package}/pyproject.toml (CLI versions)
 #   - https://azcliprod.blob.core.windows.net/cli/vm/aliases.json (VM image aliases)
 AME_STORAGE_BASE_URL = "https://azcliprod.blob.core.windows.net/cli"
 
@@ -295,29 +295,26 @@ def get_latest_version_from_ame_storage(package_path='azure-cli'):
     """Get the latest version from AME Storage Account.
 
     This replaces get_latest_from_github() due to network isolation requirements.
-    The setup.py files are uploaded to AME Storage Account during release pipeline.
+    The pyproject.toml files are uploaded to AME Storage Account during release pipeline,
+    with the legacy setup.py files as a fallback.
 
     Args:
         package_path: Package name, e.g., 'azure-cli', 'azure-cli-core', 'azure-cli-telemetry', 'azure-cli-testsdk'
     """
-    try:
-        import requests
-        storage_url = "{}/{}/setup.py".format(AME_STORAGE_BASE_URL, package_path)
-
-        response = requests.get(storage_url, timeout=10)
-        if response.status_code != 200:
-            logger.info("Failed to fetch the latest version from '%s' with status code '%s' and reason '%s'",
-                        storage_url, response.status_code, response.reason)
-            return None
-        for line in response.iter_lines():
-            txt = line.decode('utf-8', errors='ignore')
-            if txt.startswith('VERSION'):
-                match = re.search(r'VERSION = \"(.*)\"$', txt)
-                if match:
-                    return match.group(1)
-    except Exception as ex:  # pylint: disable=broad-except
-        logger.info("Failed to get the latest version from '%s'. %s", storage_url, str(ex))
-        return None
+    import requests
+    for file_name, key in (('pyproject.toml', 'version'), ('setup.py', 'VERSION')):
+        storage_url = "{}/{}/{}".format(AME_STORAGE_BASE_URL, package_path, file_name)
+        try:
+            response = requests.get(storage_url, timeout=10)
+            if response.status_code != 200:
+                logger.info("Failed to fetch '%s' with status code '%s'", storage_url, response.status_code)
+                continue
+            match = re.search(r'^{}\s*=\s*"(.+)"'.format(key), response.text, re.MULTILINE)
+            if match:
+                return match.group(1)
+        except Exception as ex:  # pylint: disable=broad-except
+            logger.info("Failed to get the latest version from '%s'. %s", storage_url, str(ex))
+    return None
 
 
 def get_latest_from_github(package_path='azure-cli'):
@@ -1028,7 +1025,13 @@ def send_raw_request(cli_ctx, method, url, headers=None, uri_parameters=None,  #
     # default to Azure Resource Manager.
     # https://management.azure.com + /subscriptions/xxx/resourcegroups/xxx?api-version=2019-07-01
     if '://' not in url:
-        url = endpoints.resource_manager.rstrip('/') + url
+        # lstrip('/') prevents a protocol-relative path like '//attacker.example/leak' from
+        # producing 'https://management.azure.com//attacker.example/leak'.
+        url = endpoints.resource_manager.rstrip('/') + '/' + url.lstrip('/')
+
+    # Normalize before validating and before sending, so that the URL whose origin is validated is
+    # exactly the URL the request is sent to.
+    url = normalize_url(url)
 
     # Replace common tokens with real values. It is for smooth experience if users copy and paste the url from
     # Azure Rest API doc
@@ -1074,6 +1077,13 @@ def send_raw_request(cli_ctx, method, url, headers=None, uri_parameters=None,  #
     s = Session()
     req = Request(method=method, url=url, headers=headers, params=uri_parameters, data=body)
     prepped = s.prepare_request(req)
+
+    # Final defense: make sure requests didn't resolve the URL to a different origin than the one
+    # whose origin was validated above before an access token was attached.
+    if 'Authorization' in prepped.headers and not is_same_origin(prepped.url, url):
+        from .azclierror import InvalidArgumentValueError
+        raise InvalidArgumentValueError(
+            "The request URL '{}' doesn't match the validated URL '{}'.".format(prepped.url, url))
 
     # Merge environment settings into session
     settings = s.merge_environment_settings(prepped.url, {}, None, not should_disable_connection_verify(), None)
@@ -1202,6 +1212,92 @@ def urlretrieve(url):
     return req.read()
 
 
+def _remove_dot_segments(path):
+    """Remove ``.`` and ``..`` segments from a URL path (RFC 3986 section 5.2.4) and collapse
+    empty segments, so that ``/a/b/../c`` becomes ``/a/c`` and ``//attacker.example/leak``
+    becomes ``/attacker.example/leak``.
+    """
+    leading_slash = path.startswith('/')
+    trailing_slash = path.endswith('/')
+    segments = []
+    for segment in path.split('/'):
+        # Empty segments are dropped so that a path can never be re-interpreted as an authority
+        # (protocol-relative URL) by a downstream parser, proxy or gateway.
+        if segment in ('', '.'):
+            continue
+        if segment == '..':
+            if segments:
+                segments.pop()
+            continue
+        segments.append(segment)
+    new_path = '/'.join(segments)
+    if leading_slash:
+        new_path = '/' + new_path
+    if trailing_slash and not new_path.endswith('/'):
+        new_path += '/'
+    return new_path
+
+
+def normalize_url(url):
+    """Normalize a URL so that it is parsed the same way by the CLI and by any downstream
+    consumer (requests/urllib3, proxies, gateways, servers).
+
+    Validating a URL that is not normalized is unsafe, because the validator and the consumer
+    may disagree on which host the request is actually sent to. This function:
+
+    - removes control characters, which are silently stripped by many URL parsers, and trims
+      leading/trailing whitespace;
+    - lowercases the scheme and the host;
+    - converts backslashes in the authority to ``/`` (WHATWG URL parsers treat ``\\`` as ``/``),
+      moving anything after them into the path;
+    - removes ``.``/``..`` segments and collapses empty segments in the path, so that
+      ``https://management.azure.com//attacker.example/leak`` is normalized to
+      ``https://management.azure.com/attacker.example/leak``.
+
+    :param url: The URL to normalize.
+    :return: The normalized URL, or the input unchanged if it is not a parsable string.
+    :rtype: str
+    """
+    from urllib.parse import urlsplit, urlunsplit
+
+    if not isinstance(url, str):
+        return url
+
+    # Strip C0/DEL control characters. Browsers and urllib strip some of them (\t, \r, \n), so a
+    # validator must not consider them part of the host.
+    # Note: the space character (U+0020) is *not* removed from the middle of the URL, as it is a
+    # meaningful character that downstream consumers percent-encode as '%20' rather than drop.
+    # Only leading and trailing whitespace is trimmed.
+    cleaned = ''.join(c for c in url if ord(c) >= 0x20 and ord(c) != 0x7f).strip()
+
+    try:
+        parts = urlsplit(cleaned)
+    except ValueError:
+        return cleaned
+
+    scheme = parts.scheme.lower()
+    netloc = parts.netloc
+    path = parts.path
+
+    if netloc:
+        # `urlsplit` doesn't treat '\' as a delimiter, but WHATWG parsers do. Anything after it
+        # belongs to the path, not to the authority.
+        netloc = netloc.replace('\\', '/')
+        if '/' in netloc:
+            netloc, _, rest = netloc.partition('/')
+            path = '/' + rest + path
+        # The host is case-insensitive, but userinfo isn't, so only lowercase the host part.
+        userinfo, sep, hostport = netloc.rpartition('@')
+        netloc = userinfo + sep + hostport.lower()
+
+    if path:
+        path = _remove_dot_segments(path)
+    elif netloc:
+        path = '/'
+
+    return urlunsplit((scheme, netloc, path, parts.query, parts.fragment))
+
+
 def is_same_origin(url, endpoint):
     """Check whether ``url`` and ``endpoint`` share the same origin (scheme + host + port).
 
@@ -1210,6 +1306,9 @@ def is_same_origin(url, endpoint):
     the trusted endpoint ``https://management.azure.com``. It is intended for validating that a
     URL points to a trusted endpoint before sensitive data (e.g., an Azure access token) is sent
     to it.
+
+    The URLs are normalized with :func:`normalize_url` first, so that tricks relying on control
+    characters or backslashes in the authority can't hide the real host.
 
     :param url: The URL to validate, e.g., ``https://management.azure.com/subscriptions/...``.
     :param endpoint: The trusted endpoint to validate against, e.g., ``https://management.azure.com/``.
@@ -1222,8 +1321,8 @@ def is_same_origin(url, endpoint):
         return False
 
     try:
-        url_parts = urlparse(url)
-        endpoint_parts = urlparse(endpoint)
+        url_parts = urlparse(normalize_url(url))
+        endpoint_parts = urlparse(normalize_url(endpoint))
 
     except (TypeError, ValueError):
         return False
@@ -1280,11 +1379,19 @@ def match_cloud_endpoint(url, cli_ctx):
 def is_trusted_cloud_endpoint(url, cli_ctx):
     """Check whether ``url`` shares the same origin as any endpoint of the active cloud.
 
+    The URL must already be in normalized form (see :func:`normalize_url`). A URL that is not
+    normalized is rejected, because the CLI and the downstream consumer (requests, a proxy or the
+    server) may not resolve it to the same host, e.g.
+    ``https://management.azure.com//attacker.example/leak``, whose path can be re-interpreted as
+    a protocol-relative URL.
+
     :param url: The URL to validate, e.g., ``https://management.azure.com/subscriptions/...``.
     :param cli_ctx: The CLI context whose active cloud's endpoints are treated as trusted.
     :return: ``True`` if ``url`` shares the same origin as any cloud endpoint, otherwise ``False``.
     :rtype: bool
     """
+    if not isinstance(url, str) or normalize_url(url) != url:
+        return False
     return match_cloud_endpoint(url, cli_ctx) is not None
 
 
@@ -1522,6 +1629,47 @@ def should_encrypt_token_cache(cli_ctx):
     encrypt = cli_ctx.config.getboolean('core', 'encrypt_token_cache', fallback=fallback)
 
     return encrypt
+
+
+def get_safe_executable_path(executable):
+    """Resolve an executable name to an absolute path like ``shutil.which``, but never from the current working
+    directory, which Windows searches first for bare names (binary planting, CWE-427).
+    Return ``None`` if nothing trusted is found; never fall back to the bare name.
+    """
+    if os.path.dirname(executable):
+        return executable
+    try:
+        cwd = os.getcwd()
+    except OSError:
+        return None  # Fail closed: the directory to exclude is unknown.
+
+    search_dirs = os.environ.get('PATH', os.defpath).split(os.pathsep)
+    names = [executable]
+    is_windows_platform = sys.platform.startswith('win')
+    if is_windows_platform:
+        system_root = os.environ.get('SystemRoot', r'C:\Windows')
+        search_dirs = [os.path.join(system_root, 'System32'), system_root] + search_dirs
+        exts = [ext for ext in os.environ.get('PATHEXT', '.COM;.EXE;.BAT;.CMD').split(os.pathsep) if ext]
+        if not os.path.splitext(executable)[1]:
+            names = [executable + ext for ext in exts]
+
+    for directory in (d.strip('"') for d in search_dirs):
+        # Relative entries ('', '.') resolve against the CWD as well.
+        if not os.path.isabs(directory) or (is_windows_platform and not os.path.splitdrive(directory)[0]):
+            continue
+        try:
+            if not os.path.isdir(directory) or os.path.samefile(directory, cwd):
+                continue
+            for name in names:
+                path = os.path.join(directory, name)
+                if not os.path.isfile(path) or not os.access(path, os.X_OK):
+                    continue
+                if os.path.samefile(os.path.dirname(os.path.realpath(path)), cwd):
+                    continue
+                return path
+        except (OSError, ValueError) as ex:
+            logger.debug("Skipping executable lookup in '%s': unable to verify path safety: %s", directory, ex)
+    return None
 
 
 def run_cmd(args, *, capture_output=False, timeout=None, check=False, encoding=None, env=None):

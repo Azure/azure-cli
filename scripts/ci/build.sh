@@ -49,11 +49,23 @@ title 'Determine version'
 ##############################################
 # build product packages
 title 'Build Azure CLI and its command modules'
-for setup_file in $(find src -name 'setup.py'); do
-    pushd $(dirname ${setup_file}) >/dev/null
+
+# This script builds through the PEP 517 frontend. It is invoked both directly and by
+# being sourced via scripts/ci/artifacts.sh, so the set of callers responsible for
+# provisioning the frontend is easy to miss. Install it here if it is absent rather
+# than failing partway through the build.
+python -c 'import build' 2>/dev/null || python -m pip install --disable-pip-version-check -q build
+python -c 'import tomllib' 2>/dev/null || python -m pip install --disable-pip-version-check -q 'tomli>=2.0.1'
+python "$script_dir/check_package_versions.py"
+
+for pyproject_file in $(find src -name 'pyproject.toml'); do
+    pushd $(dirname ${pyproject_file}) >/dev/null
     echo "Building module at $(pwd) ..."
-    python setup.py -q bdist_wheel -d $output_dir
-    python setup.py -q sdist -d $sdist_dir
+    # --no-isolation builds against the environment prepared by the caller rather than
+    # provisioning a fresh one. The caller must provide the build requirements;
+    # this avoids fetching them inside the packaging test containers.
+    python -m build --wheel --no-isolation --outdir $output_dir
+    python -m build --sdist --no-isolation --outdir $sdist_dir
     popd >/dev/null
 done
 
@@ -65,6 +77,7 @@ fi
 
 ##############################################
 # build test packages
+# Include fixtures read relative to installed test modules, including PowerShell scripts.
 title 'Build Azure CLI tests package'
 
 for test_src in $(find src/azure-cli/azure/cli/command_modules -name tests -type d); do
@@ -149,6 +162,7 @@ cat >>$testsrc_dir/setup.py <<EOL
                        '*.md',
                        '*.pem',
                        '*.pfx',
+                       '*.ps1',
                        '*.sql',
                        '*.txt',
                        '*.txt',
@@ -167,6 +181,7 @@ cat >>$testsrc_dir/setup.py <<EOL
                        '**/*.md',
                        '**/*.pem',
                        '**/*.pfx',
+                       '**/*.ps1',
                        '**/*.sql',
                        '**/*.txt',
                        '**/*.txt',
@@ -187,8 +202,8 @@ Azure CLI Test Cases
 EOL
 
 pushd $testsrc_dir >/dev/null
-python setup.py -q bdist_wheel -d $output_dir
-python setup.py -q sdist -d $sdist_dir
+python -m build --wheel --no-isolation --outdir $output_dir
+python -m build --sdist --no-isolation --outdir $sdist_dir
 popd >/dev/null
 
 ##############################################

@@ -130,7 +130,9 @@ def _get_resource_group_from_vault_name(cli_ctx, vault_name):
     from azure.cli.core.profiles import ResourceType
     from azure.cli.core.commands.client_factory import get_mgmt_service_client
     from azure.mgmt.core.tools import parse_resource_id
-    client = get_mgmt_service_client(cli_ctx, ResourceType.MGMT_KEYVAULT).vaults
+    # vaults.list() calls ARM's /resources API, which only accepts 2015-11-01. azure-mgmt-keyvault 14.1.0
+    # sends the client's api-version on next-link pages, so pin the client to 2015-11-01 for this call.
+    client = get_mgmt_service_client(cli_ctx, ResourceType.MGMT_KEYVAULT, api_version='2015-11-01').vaults
     for vault in client.list():
         id_comps = parse_resource_id(vault.id)
         if id_comps['name'] == vault_name:
@@ -677,7 +679,8 @@ def _validate_vm_create_storage_profile(cmd, namespace, for_scale_set=False):
 
     from ._vm_utils import normalize_disk_info
     # attach_data_disks are not exposed yet for VMSS, so use 'getattr' to avoid crash
-    vm_size = (getattr(namespace, 'size', None) or getattr(namespace, 'vm_sku', None))
+    vm_size = (getattr(namespace, 'preferred_size', None) or
+               getattr(namespace, 'size', None) or getattr(namespace, 'vm_sku', None))
 
     # pylint: disable=line-too-long
     namespace.disk_info = normalize_disk_info(size=vm_size,
@@ -759,6 +762,68 @@ def _validate_vm_create_availability_set(cmd, namespace):
             type='availabilitySets',
             name=name)
         logger.debug("adding to specified availability set '%s'", namespace.availability_set)
+
+
+def _validate_vm_create_disk_alignment(cmd, namespace):
+    from .operations.vmss import VMSSShow
+    from azure.mgmt.core.tools import parse_resource_id
+
+    if namespace.data_disk_storage_fault_domain_alignment is None \
+            and namespace.os_disk_storage_fault_domain_alignment is None:
+        return
+
+    if not namespace.vmss:
+        raise ArgumentUsageError('usage error: --data-disk-storage-fd-alignment/ '
+                                 '--os-disk-storage-fd-alignment '
+                                 'is only available for VM in a Flex VMSS.')
+
+    vmss_id = parse_resource_id(namespace.vmss)
+    vmss_show = VMSSShow(cli_ctx=cmd.cli_ctx)(command_args={
+        'resource_group': vmss_id.get('resource_group', namespace.resource_group_name),
+        'vm_scale_set_name': vmss_id['name']
+    })
+
+    if vmss_show.get('orchestrationMode', '').lower() != 'flexible':
+        raise ArgumentUsageError('usage error: --data-disk-storage-fd-alignment/ '
+                                 '--os-disk-storage-fd-alignment '
+                                 'is only available for VM in a Flex VMSS.')
+
+    if len(vmss_show.get('zones', [])) != 1:
+        raise ArgumentUsageError('usage error: --data-disk-storage-fd-alignment/ '
+                                 '--os-disk-storage-fd-alignment '
+                                 'is only available for VM in a single Availability Zone VMSS.')
+
+    _validate_data_disk_alignment(namespace)
+
+
+def _validate_data_disk_alignment(namespace):
+    if namespace.data_disk_storage_fault_domain_alignment is None:
+        return
+
+    data_disks = [disk for name, disk in getattr(namespace, 'disk_info', {}).items() if name != 'os']
+    if not data_disks:
+        raise ArgumentUsageError(
+            'usage error: --data-disk-storage-fd-alignment requires at least one data disk.')
+
+
+def _validate_vmss_create_alignment(namespace):
+    disk_alignment_requested = namespace.data_disk_storage_fault_domain_alignment is not None \
+        or namespace.os_disk_storage_fault_domain_alignment is not None
+    alignment_mode_requested = namespace.zonal_platform_fault_domain_align_mode is not None
+
+    if not disk_alignment_requested and not alignment_mode_requested:
+        return
+
+    if (namespace.orchestration_mode or '').lower() != 'flexible':
+        raise ArgumentUsageError('usage error: --data-disk-storage-fd-alignment/ '
+                                 '--os-disk-storage-fd-alignment/ '
+                                 '--zonal-fault-domain-align-mode '
+                                 'is only available for VMSS with flexible orchestration mode')
+    if not namespace.zones or len(namespace.zones) != 1:
+        raise ArgumentUsageError('usage error: --data-disk-storage-fd-alignment/ '
+                                 '--os-disk-storage-fd-alignment/ '
+                                 '--zonal-fault-domain-align-mode '
+                                 'is only available for VMSS with single Availability Zone')
 
 
 def _validate_vm_create_vmss(cmd, namespace):
@@ -891,7 +956,8 @@ def _subnet_capacity_check(subnet_mask, vmss_instance_count, over_provision):
 
 def _validate_vm_vmss_accelerated_networking(cli_ctx, namespace):
     if namespace.accelerated_networking is None:
-        size = getattr(namespace, 'size', None) or getattr(namespace, 'vm_sku', None)
+        size = (getattr(namespace, 'preferred_size', None) or
+                getattr(namespace, 'size', None) or getattr(namespace, 'vm_sku', None))
         size = size.lower()
 
         # Use the following code to refresh the list
@@ -1257,8 +1323,8 @@ def _validate_admin_username(username, os_type):
         raise CLIError("admin user name can not be empty")
     is_linux = os_type.lower() == 'linux'
     # pylint: disable=line-too-long
-    pattern = (r'[\\\/"\[\]:|<>+=;,?*@#()!A-Z]+' if is_linux else r'[\\\/"\[\]:|<>+=;,?*@]+')
-    linux_err = r'admin user name cannot contain upper case character A-Z, special characters \/"[]:|<>+=;,?*@#()! or start with $ or -'
+    pattern = (r'[\\\/"\[\]:|<>+=;,?*@#()!]+' if is_linux else r'[\\\/"\[\]:|<>+=;,?*@]+')
+    linux_err = r'admin user name cannot contain special characters \/"[]:|<>+=;,?*@#()! or start with $ or -'
     win_err = r'admin user name cannot contain special characters \/"[]:|<>+=;,?*@# or ends with .'
     if re.findall(pattern, username):
         raise CLIError(linux_err if is_linux else win_err)
@@ -1468,8 +1534,10 @@ def trusted_launch_set_default(namespace, generation_version, features):
             break
 
     from ._constants import UPGRADE_SECURITY_HINT, COMPATIBLE_SECURITY_TYPE_VALUE
+    is_confidential_vm = namespace.security_type and namespace.security_type.lower() == 'confidentialvm'
     if generation_version == 'V1':
-        logger.warning(UPGRADE_SECURITY_HINT)
+        if not is_confidential_vm:
+            logger.warning(UPGRADE_SECURITY_HINT)
 
     elif generation_version == 'V2':
         if features_security_type in trusted_launch:
@@ -1482,7 +1550,7 @@ def trusted_launch_set_default(namespace, generation_version, features):
 
                 if namespace.enable_secure_boot is None:
                     namespace.enable_secure_boot = True
-        else:
+        elif not is_confidential_vm:
             logger.warning(UPGRADE_SECURITY_HINT)
 
 
@@ -1592,9 +1660,25 @@ def _resolve_role_id(cli_ctx, role, scope):
     return role_id
 
 
+def _validate_vm_size_options(namespace):
+    from azure.cli.core.azclierror import InvalidArgumentValueError
+
+    preferred_size = getattr(namespace, 'preferred_size', None)
+    size = getattr(namespace, 'size', None)
+
+    if size is not None and preferred_size is not None:
+        raise MutuallyExclusiveArgumentError("Specify either --size or --preferred-size, not both.")
+    if preferred_size is not None and not preferred_size.strip():
+        raise InvalidArgumentValueError("--preferred-size must not be empty or whitespace.")
+
+
 def process_vm_create_namespace(cmd, namespace):
+    _validate_vm_size_options(namespace)
+    preferred_size = getattr(namespace, 'preferred_size', None)
+    if namespace.size is None and preferred_size is None:
+        namespace.size = 'Standard_D2s_v5'
     validate_tags(namespace)
-    _validate_location(cmd, namespace, namespace.zone, namespace.size)
+    _validate_location(cmd, namespace, namespace.zone, preferred_size or namespace.size)
 
     # Currently, only `az vm create` supports this feature, so it is temporarily placed in process_vm_create_namespace()
     from ._vm_utils import display_region_recommendation
@@ -1611,6 +1695,7 @@ def process_vm_create_namespace(cmd, namespace):
 
     _validate_vm_create_availability_set(cmd, namespace)
     _validate_vm_create_vmss(cmd, namespace)
+    _validate_vm_create_disk_alignment(cmd, namespace)
     _validate_vm_vmss_create_vnet(cmd, namespace)
     _validate_vm_create_nsg(cmd, namespace)
     _validate_vm_vmss_create_public_ip(cmd, namespace)
@@ -1637,6 +1722,7 @@ def process_vm_create_namespace(cmd, namespace):
 
 
 def process_vm_update_namespace(cmd, namespace):
+    _validate_vm_size_options(namespace)
     _validate_vm_create_dedicated_host(cmd, namespace)
     _validate_capacity_reservation_group(cmd, namespace)
     _validate_vm_vmss_update_ephemeral_placement(cmd, namespace)
@@ -1802,13 +1888,15 @@ def process_vmss_create_namespace(cmd, namespace):
 
     if namespace.os_disk_delete_option is not None or namespace.data_disk_delete_option is not None:
         if namespace.orchestration_mode.lower() != flexible_str.lower():
-            raise InvalidArgumentValueError('usage error: --os-disk-delete-option/--data-disk-delete-option is only'
-                                            ' available for VMSS with flexible orchestration mode')
+            raise InvalidArgumentValueError('usage error: --os-disk-delete-option/--data-disk-delete-option is only '
+                                            'available for VMSS with flexible orchestration mode')
 
     if namespace.regular_priority_count is not None or namespace.regular_priority_percentage is not None:
         if namespace.orchestration_mode.lower() != flexible_str.lower():
-            raise InvalidArgumentValueError('usage error: --regular-priority-count/--regular-priority-percentage is'
-                                            ' only available for VMSS with flexible orchestration mode')
+            raise InvalidArgumentValueError('usage error: --regular-priority-count/--regular-priority-percentage is '
+                                            'only available for VMSS with flexible orchestration mode')
+
+    _validate_vmss_create_alignment(namespace)
 
     if namespace.orchestration_mode.lower() == flexible_str.lower():
 
@@ -1868,6 +1956,7 @@ def process_vmss_create_namespace(cmd, namespace):
 
         if getattr(namespace, 'attach_os_disk', None) or namespace.image is not None:
             _validate_vm_create_storage_profile(cmd, namespace, for_scale_set=True)
+        _validate_data_disk_alignment(namespace)
 
         if namespace.vnet_name or namespace.subnet or namespace.image:
             _validate_vm_vmss_create_vnet(cmd, namespace, for_scale_set=True)
@@ -1887,7 +1976,7 @@ def process_vmss_create_namespace(cmd, namespace):
                 namespace.authentication_type, namespace.os_type]):
             _validate_vm_vmss_create_auth(namespace, cmd)
         if namespace.assign_identity == '[system]':
-            raise InvalidArgumentValueError('usage error: only user assigned indetity is suppoprted for Flex mode.')
+            raise InvalidArgumentValueError('usage error: only user assigned identity is supported for Flex mode.')
         if namespace.assign_identity is not None:
             _validate_vm_vmss_msi(cmd, namespace)  # -- UserAssignedOnly
         _validate_proximity_placement_group(cmd, namespace)
@@ -1918,6 +2007,7 @@ def process_vmss_create_namespace(cmd, namespace):
     validate_edge_zone(cmd, namespace)
     validate_asg_names_or_ids(cmd, namespace)
     _validate_vm_create_storage_profile(cmd, namespace, for_scale_set=True)
+    _validate_data_disk_alignment(namespace)
     _validate_vm_vmss_create_vnet(cmd, namespace, for_scale_set=True)
 
     _validate_vmss_single_placement_group(namespace)
@@ -1951,6 +2041,10 @@ def process_vmss_create_namespace(cmd, namespace):
 
 
 def validate_vmss_update_namespace(cmd, namespace):  # pylint: disable=unused-argument
+    if namespace.instance_id and namespace.disable_capacity_reservation_assignment is not None:
+        raise MutuallyExclusiveArgumentError(
+            "--disable-capacity-reservation-assignment applies to the parent VMSS and cannot be used with "
+            "--instance-id")
     if not namespace.instance_id:
         if namespace.protect_from_scale_in is not None or namespace.protect_from_scale_set_actions is not None:
             raise CLIError("usage error: protection policies can only be applied to VM instances within a VMSS."
@@ -2366,7 +2460,7 @@ def process_gallery_image_version_namespace(cmd, namespace):
                 try:
                     replica_count = int(parts[1])   # raises ValueError if this is not a replica count, try other order.
                     storage_account_type = parts[2]
-                    if storage_account_type not in storage_account_types_list:
+                    if storage_account_type.lower() not in storage_account_types_list:
                         raise ArgumentUsageError(
                             "usage error: {} is an invalid target region argument. "
                             "The third part is not a valid storage account type. "
@@ -2499,10 +2593,10 @@ def process_gallery_image_version_namespace(cmd, namespace):
                 try:
                     replica_count = int(parts[2])  # raises ValueError if this is not a replica count, try other order.
                     storage_account_type = parts[3]
-                    if storage_account_type not in storage_account_types_list:
+                    if storage_account_type.lower() not in storage_account_types_list:
                         raise ArgumentUsageError(
                             "usage error: {} is an invalid target edge zone argument. "
-                            "The forth part is not a valid storage account type. "
+                            "The fourth part is not a valid storage account type. "
                             "Storage account types must be one of {}.".format(t, storage_account_types_str))
                 except ValueError:
                     raise ArgumentUsageError(
@@ -2827,6 +2921,12 @@ def validate_edge_zone(cmd, namespace):  # pylint: disable=unused-argument
 
 
 def _validate_capacity_reservation_group(cmd, namespace):
+    if (namespace.disable_capacity_reservation_assignment is True and
+            namespace.capacity_reservation_group is not None and
+            namespace.capacity_reservation_group != 'None'):
+        raise MutuallyExclusiveArgumentError(
+            "--capacity-reservation-group must be omitted or set to None when "
+            "--disable-capacity-reservation-assignment is true.")
 
     if namespace.capacity_reservation_group and namespace.capacity_reservation_group != 'None':
 
@@ -2885,3 +2985,83 @@ def _validate_community_gallery_legal_agreement_acceptance(cmd, namespace):
     if not prompt_y_n(msg, default="y"):
         import sys
         sys.exit(0)
+
+
+def process_vmss_lifecycle_hook_remove(cmd, namespace):  # pylint: disable=unused-argument
+    if namespace.remove_all and namespace.type:
+        raise MutuallyExclusiveArgumentError("Specify exactly one of --type or --all.")
+
+    if not namespace.remove_all and not namespace.type:
+        raise RequiredArgumentMissingError("Specify exactly one of --type or --all.")
+
+
+def process_vmss_lifecycle_hook_event_update(cmd, namespace):  # pylint: disable=unused-argument
+    if namespace.instance_ids is not None and not namespace.action_state:
+        raise RequiredArgumentMissingError("--instance-ids requires --action-state.")
+
+    if namespace.action_state is None and namespace.wait_until is None:
+        raise RequiredArgumentMissingError("Specify at least one of --action-state or --wait-until.")
+
+    if namespace.action_state is not None:
+        _resolve_vmss_lifecycle_hook_event_target_resources(cmd, namespace)
+
+
+def process_vmss_lifecycle_hook_event_action(cmd, namespace):  # pylint: disable=unused-argument
+    _resolve_vmss_lifecycle_hook_event_target_resources(cmd, namespace)
+
+
+def _resolve_vmss_lifecycle_hook_event_target_resources(cmd, namespace):
+    from azure.cli.core.azclierror import InvalidArgumentValueError
+    from .aaz.latest.vmss.lifecycle_hook_event import Show as _lifecycleHookEventShow
+
+    event = _lifecycleHookEventShow(cli_ctx=cmd.cli_ctx)(command_args={
+        'lifecycle_hook_event_name': namespace.lifecycle_hook_event_name,
+        'resource_group': namespace.resource_group_name,
+        'vmss_name': namespace.vmss_name,
+    })
+
+    target_resources = event.get('properties', {}).get('targetResources') or []
+
+    identifier_to_id = {}
+    target_name_to_id = {}
+    for target in target_resources:
+        resource_id = target.get('resource', {}).get('id')
+        if resource_id:
+            target_name = resource_id.rsplit('/', 1)[-1].lower()
+            identifier_to_id[target_name] = resource_id
+            target_name_to_id[target_name] = resource_id
+
+    if not namespace.instance_ids:
+        namespace.target_resource_ids = list(identifier_to_id.values())
+        return
+
+    requested_identifiers = {instance_id.lower() for instance_id in namespace.instance_ids}
+    if not requested_identifiers.issubset(identifier_to_id):
+        from .operations.vmss import VMSSListInstances
+        instances = VMSSListInstances(cli_ctx=cmd.cli_ctx)(command_args={
+            'resource_group': namespace.resource_group_name,
+            'virtual_machine_scale_set_name': namespace.vmss_name,
+        })
+        for instance in instances:
+            instance_name = instance.get('name')
+            instance_id = instance.get('instanceId')
+            if instance_name and instance_id is not None:
+                target_resource_id = target_name_to_id.get(instance_name.lower())
+                if target_resource_id:
+                    identifier_to_id[str(instance_id).lower()] = target_resource_id
+
+    resolved_ids = []
+    unknown_ids = []
+    for instance_id in namespace.instance_ids:
+        resource_id = identifier_to_id.get(instance_id.lower())
+        if resource_id is None:
+            unknown_ids.append(instance_id)
+        else:
+            resolved_ids.append(resource_id)
+
+    if unknown_ids:
+        raise InvalidArgumentValueError("The following instance ids were not found among the target resources of "
+                                        "lifecycle hook event '{}': {}"
+                                        .format(namespace.lifecycle_hook_event_name, ", ".join(unknown_ids)))
+
+    namespace.target_resource_ids = resolved_ids

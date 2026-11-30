@@ -21,6 +21,7 @@ from azure.cli.command_modules.vm._validators import (validate_ssh_key,
                                                       _get_next_subnet_addr_suffix,
                                                       _validate_vm_vmss_msi,
                                                       _validate_vm_vmss_accelerated_networking,
+                                                      _get_resource_group_from_vault_name,
                                                       process_gallery_image_version_namespace)
 from azure.cli.command_modules.vm._vm_utils import normalize_disk_info, update_disk_sku_info
 from azure.cli.core.mock import DummyCli
@@ -151,19 +152,23 @@ class TestActions(unittest.TestCase):
 
     def test_validate_admin_username_linux(self):
         # pylint: disable=line-too-long
-        err_invalid_char = r'admin user name cannot contain upper case character A-Z, special characters \/"[]:|<>+=;,?*@#()! or start with $ or -'
+        err_invalid_char = r'admin user name cannot contain special characters \/"[]:|<>+=;,?*@#()! or start with $ or -'
 
         self._verify_username_with_ex('!@#', 'linux', err_invalid_char)
         self._verify_username_with_ex('gue[', 'linux', err_invalid_char)
-        self._verify_username_with_ex('Aguest', 'linux', err_invalid_char)
+        self._verify_username_with_ex('Azure@User', 'linux', err_invalid_char)
         self._verify_username_with_ex('-gguest', 'linux', err_invalid_char)
+        self._verify_username_with_ex('$AzureUser', 'linux', err_invalid_char)
         self._verify_username_with_ex('', 'linux', 'admin user name can not be empty')
         self._verify_username_with_ex('guest', 'linux',
                                       "This user name 'guest' meets the general requirements, but is specifically disallowed for this image. Please try a different value.")
+        for username in ('root', 'Root', 'ROOT'):
+            with self.subTest(username=username):
+                self._verify_username_with_ex(username, 'linux', 'specifically disallowed for this image')
 
-        _validate_admin_username('g-uest1', 'linux')
-        _validate_admin_username('guest1', 'linux')
-        _validate_admin_username('guest1.', 'linux')
+        for username in ('g-uest1', 'guest1', 'guest1.', 'AzureUser', 'Aguest', 'AZUREUSER'):
+            with self.subTest(username=username):
+                self.assertEqual(_validate_admin_username(username, 'linux'), username)
 
     def test_validate_admin_username_windows(self):
         # pylint: disable=line-too-long
@@ -583,6 +588,37 @@ class TestActions(unittest.TestCase):
         self.assertEqual(target_regions_objs[3]["regional_replica_count"], 2)
         self.assertEqual(target_regions_objs[3]["storage_account_type"], "standard_lrs")
 
+        # three-part region=replica=storage_type must accept mixed-case storage types
+        # the same way the two-part region=storage_type form does
+        target_regions_list = ["southeastasia=1=Standard_LRS", "westus2=Premium_LRS"]
+        np.target_regions = target_regions_list
+        process_gallery_image_version_namespace(cmd, np)
+        target_regions_objs = np.target_regions
+        self.assertEqual(target_regions_objs[0]["name"], "southeastasia")
+        self.assertEqual(target_regions_objs[0]["regional_replica_count"], 1)
+        self.assertEqual(target_regions_objs[0]["storage_account_type"], "Standard_LRS")
+        self.assertEqual(target_regions_objs[1]["name"], "westus2")
+        self.assertEqual(target_regions_objs[1]["storage_account_type"], "Premium_LRS")
+
+        # four-part region=edgeZone=replica=storage_type must accept mixed-case storage types
+        np.target_regions = None
+        np.target_edge_zones = [
+            "westus=microsoftlosangeles1=1=Standard_LRS",
+            "eastus=microsoftlosangeles1=2=Premium_LRS",
+        ]
+        process_gallery_image_version_namespace(cmd, np)
+        target_edge_zone_objs = np.target_edge_zones
+        self.assertEqual(target_edge_zone_objs[0]["name"], "westus")
+        self.assertEqual(target_edge_zone_objs[0]["extended_location"]["name"], "microsoftlosangeles1")
+        self.assertEqual(target_edge_zone_objs[0]["extended_location_replica_count"], 1)
+        self.assertEqual(target_edge_zone_objs[0]["storage_account_type"], "Standard_LRS")
+        self.assertEqual(target_edge_zone_objs[1]["name"], "eastus")
+        self.assertEqual(target_edge_zone_objs[1]["extended_location_replica_count"], 2)
+        self.assertEqual(target_edge_zone_objs[1]["storage_account_type"], "Premium_LRS")
+
+        # restore target_regions for the remaining invalid-input cases
+        np.target_edge_zones = None
+
         # handle invalid storage account / replica count
         with self.assertRaises(CLIError):
             target_regions_list = ["westus=f"]
@@ -616,6 +652,20 @@ class TestActions(unittest.TestCase):
             target_regions_list = ["westus=standard_lrs=2"]
             np.target_regions = target_regions_list
             process_gallery_image_version_namespace(cmd, np)
+
+    def test_get_resource_group_from_vault_name_uses_2015_11_01_on_every_page(self):
+        from urllib.parse import parse_qs, urlparse
+        from azure.cli.command_modules.keyvault.tests.latest.test_validators import \
+            _two_page_vaults_list_client_factory
+
+        requested_urls = []
+        with mock.patch('azure.cli.core.commands.client_factory.get_mgmt_service_client',
+                        _two_page_vaults_list_client_factory(requested_urls)):
+            self.assertEqual(_get_resource_group_from_vault_name(None, 'vault2'), 'rg2')
+
+        self.assertEqual(len(requested_urls), 2)
+        for url in requested_urls:
+            self.assertEqual(parse_qs(urlparse(url).query)['api-version'], ['2015-11-01'])
 
 
 if __name__ == '__main__':

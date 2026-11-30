@@ -3,6 +3,623 @@
 Release History
 ===============
 
+2.94.0
+++++++
+
+**ACR**
+
+* `az acr login`: Validate `--suffix` before constructing the registry endpoint (#34431)
+* `az acr create`, `az acr update`, `az acr login`: Remove the `--regional-endpoints`/`--endpoint` preview designation now that the feature is generally available (#34468)
+* `az acr connected-registry create`: Fix garbage collection default to serialize as a JSON boolean (#34439)
+
+**AKS**
+
+* `az aks get-credentials`, `az aks check-acr`: Fix kubelogin executable lookup (#34445)
+* `az aks browse`, `az aks check-acr`: Use trusted kubectl executable paths (#34446)
+* `az aks install-cli`, `az aks install-desktop`: Resolve external tools safely and avoid shell invocation (#34446)
+* `az aks get-credentials`: Fix automatic kubelogin conversion for custom kubeconfig paths (#34442)
+
+**App Service**
+
+* `az appservice plan managed-instance instance connect`: Use secure executable invocation (#34436)
+
+**ARM**
+
+* `az bicep`: Support configuration-based compiler version pinning with inherited configuration (#34423)
+
+**Batch**
+
+* `az batch task create`: Allow `=` in `--environment-settings` values (#34321)
+* `az batch pool create`: Allow `=` in `--metadata` and `--start-task-environment-settings` values (#34321)
+* `az batch task file download`, `az batch node file download`: Fix `AttributeError` when `--destination` is an existing folder (#34385)
+* `az batch pool create`: Update help for `--image` and remove Cloud Services Configuration text (#34322)
+* `az batch pool supported-images list`: Add examples (#34322)
+* `az batch task file show`, `az batch node file show`: Fix `AttributeError` on every call (#34451)
+* `az batch account identity assign`, `az batch account identity remove`: Fix public network access being turned on (#34452)
+* `az batch`: Fix duration options such as `--max-wall-clock-time` losing years and months (#34450)
+
+**Cognitive Services**
+
+* `az cognitiveservices account costcontrol` and `az cognitiveservices account project costcontrol`: Add examples (#34456)
+* `az cognitiveservices account create`: Refine BYO AKS preflight and provisioning (#34408)
+
+**Compute**
+
+* `az vm list-skus`: Filter SKUs by location on the server to avoid downloading all regions (#34396)
+* `az vm/vmss create`: Allow uppercase characters in Linux admin usernames (#34438)
+
+**Container app**
+
+* [BREAKING CHANGE] `az containerapp env create`: Change the default value of `--logs-destination` from `log-analytics` to `azure-monitor` (#34228)
+* `az containerapp`: Update to API version 2026-07-01 (#34395)
+
+**MySQL**
+
+* `az mysql flexible-server rename`: Add server rename support (#34240)
+
+**NetAppFiles**
+
+* `az netappfiles volume create`: Add ldap-server-type option (#34474)
+* `az netappfiles volume create`: Add smb-oplocks option to support enabling and disabling oplocks on SMB shares (#34474)
+* `az netappfiles volume update`: Add smb-oplocks option to support enabling and disabling oplocks on SMB shares (#34474)
+* `az netappfiles cache create`: Add smb-oplocks option to support enabling and disabling oplocks on SMB shares (#34474)
+* `az netappfiles cache update`: Add smb-oplocks option to support enabling and disabling oplocks on SMB shares (#34474)
+
+**Network**
+
+* `az network authentication-policy`: Add command group to support authentication policy (#34447)
+
+**Search**
+
+* `az search service create/update`: Add support for API version 2026-11-01 (#34277)
+* `az search service create/update`: `--encryption-with-cmk service-level-encryption-key` is not yet available in API version 2026-11-01; using it now raises a clear error instead of being silently accepted (#34277)
+
+**SQL**
+
+* `az sql db audit-policy update/show`, `az sql server audit-policy update/show`: Add `--required-fields` to configure selective-fields auditing with Azure Monitor targets (#34348)
+
+**Storage**
+
+* `az storage`: Validate that storage account names are a single hostname label before building service endpoints (#34381)
+* `az storage file download-batch`: Ensure downloaded files stay within the destination directory (#34381)
+* `az storage blob download-batch`, `az storage blob upload-batch`, `az storage blob delete-batch`, `az storage file download-batch`, `az storage file upload-batch`: Give a clear error when a storage URL is not a recognized account URL for the current cloud (#34381)
+* `az storage blob copy start`, `az storage blob incremental-copy start`, `az storage file copy start`: Validate source account names (#34381)
+
+2.93.0
+++++++
+
+**ACR**
+
+* `az acr pack`: Deprecate command group (#34175)
+* `az acr`: Validate the token endpoint before sending credentials (#34301)
+* `az acr check-health`: Correctly handle Helm version checks with newer versions (#34351)
+
+**AKS**
+
+* `az aks create`: Fix an issue where monitoring DCR associations are not created for Automatic SKU clusters (#34343)
+* `az aks check-acr`: Validate `--acr` is a valid host name and mount host paths read-only in the check pod (#34361)
+* `az aks nodepool update`: Add `--node-vm-size` to resize VirtualMachineScaleSets node pools (#34319)
+* `az aks install-desktop`: Report missing Linux tarball libraries before launch and prefer an ARM64 DEB when available (#34376)
+* `az aks nodepool add/update`: Support [true|false] values for `--enable-managed-dranet` (#34374)
+
+**App Config**
+
+* `az appconfig enhanced-feature-flag`: Add command group for enhanced feature flags (#34290)
+
+**App Service**
+
+* [BREAKING CHANGE] `az webapp up`: Deprecate the command (#34344)
+* [BREAKING CHANGE] `az webapp list-runtimes`: Change the config field separator from pipe to colon for Linux and Windows across JSON, table, and TSV output (#34335)
+* `az functionapp deployment source config-zip`: Use the default hostname and disable redirects for Flex Consumption post-deployment health checks (#34286)
+* `az functionapp create`: Add `--deployment-image` and related arguments to create Flex Consumption apps that run a container image (#34147)
+* `az functionapp deployment config set`: Add `--deployment-image` and related arguments to configure container image deployment for Flex Consumption apps (#34147)
+* `az functionapp show`, `az functionapp deployment config show`: Return the container image deployment configuration of Flex Consumption apps (#34147)
+* `az functionapp scale config set`, `az functionapp scale config always-ready set`, `az functionapp scale config always-ready delete`, `az functionapp update-strategy config set`: Preserve Registry authentication in Flex configuration updates (#34147)
+* `az functionapp identity assign`, `az functionapp identity remove`: Preserve Registry authentication through identity changes (#34147)
+* `az functionapp runtime config set`: Explain that Registry-based Flex apps have no runtime to update (#34147)
+* `az webapp create/list-runtimes`: Support legacy dotnet runtime identifier input (#34057)
+* `az webapp troubleshoot status/config`: Fix troubleshoot report rendering on Windows (#34206)
+* `az webapp config egress`: Add enabled-state updates and configuration queries for web apps and deployment slots (#34249)
+* `az webapp config egress connection`: Add named connection add/show/remove with setting references and managed identity options (#34249)
+* `az webapp silo`, `az appservice plan silo`: Add preview command groups to manage site and serverfarm silos and their VNet integration (#34356)
+* `az webapp managed-traffic`, `az webapp last-known-good`: Add preview command groups (#34356)
+* `az webapp create`, `az webapp config set`: Add improved unsupported Linux runtime error guidance (#34335)
+* `az appservice plan create`: Fix Windows defaults for App Service managed instance plans (#34110)
+
+**ARM**
+
+* `az stack-whatif`: Fix pretty-printer crash when array-item paths use a leading underscore (`_0`) (#34373)
+
+**ARO**
+
+* `az aro hcp`: Add new command group for managing Azure Red Hat OpenShift clusters with hosted control planes (#34271)
+
+**Backup**
+
+* `az backup`: Add SQL instance snapshot backup and restore support with the `SQLInstance` workload type (#34235)
+* `az backup container register`: Add `--container-subscription-id` (`--container-sub-id`) to select the source VM subscription independently of the vault subscription (#34235)
+* `az backup protection enable-for-azurewl`: Add `--child-database-names` to select databases for SQL instance snapshot protection (#34235)
+* `az backup policy create/set`: Add SQL instance `SnapshotV2` policy support (#34235)
+* `az backup protection backup-now`: Add `SnapshotFull` support for `--backup-type` with SQL instance workloads (#34235)
+* `az backup recoverypoint list`: Add `--restore-point-query-type` (`--rp-query-type`) to filter recovery points by backup type and `--get-latest-recovery-point-only` (`--latest-rp-only`) to return only the latest matching recovery point (#34235)
+* `az backup recoverypoint show-log-chain`: Add `--recovery-mode SnapshotAttachAndRecover`, `--base-snapshot-recovery-point-id` (`--base-snapshot-rp-id`) and `--base-recovery-point-datasource-id` (`--base-datasource-id`) to query database log ranges based on an instance snapshot (#34235)
+* `az backup recoveryconfig show`: Add `--recovery-mode` with `SnapshotAttachAndRecover` and `SnapshotAttach`, and `--no-recovery-mode` for SQL snapshot restores; extend existing `--identity-arm-id` and `--snapshot-rg` parameters to SQL snapshot restores (#34235)
+* `az backup restore restore-azurewl`: Add SQL snapshot restore support, including alternate-location restore, point-in-time recovery and cross-region restore (#34235)
+
+**Batch**
+
+* [BREAKING CHANGE] `az batch pool create`: Remove deprecated argument `--resource-tags`, which 2.80.0 listed as removed but still accepted (#34327)
+
+**Cognitive Services**
+
+* `az cognitiveservices account create`: Add BYO AKS agent hosting support (#34303)
+* `az cognitiveservices account deployment create`: Add `--organization-name`, `--industry` and `--country` arguments for Anthropic deployments (#34280)
+* `az cognitiveservices account costcontrol`: Add new command group (#34337)
+* `az cognitiveservices account project costcontrol`: Add new command group (#34337)
+
+**Container app**
+
+* [BREAKING CHANGE] `az containerapp compose create`: Require secret files and environment files to use relative paths within the Compose file's directory (#34334)
+* `az containerapp update`: Fix `--yaml` dropping `identity.userAssignedIdentities`, which caused `IdentityDoesNotExist` errors (#34253)
+* `az containerapp up`: Validate registry server before getting ACR credentials (#34262)
+* `az containerapp up`: Validate image registry before inferring credentials (#34302)
+
+**Cosmos DB**
+
+* `az cosmosdb sql container update`: Fix loss of existing computed properties during container updates (#34270)
+* `az cosmosdb fleetspace create`: Support non-pooled creation with omitted, null, or empty throughput pool configuration (#34270)
+* `az cosmosdb fleetspace`: Fix throughput-bound and database account attachment input validation (#34270)
+
+**Key Vault**
+
+* `az keyvault create`: Support new Managed HSM SKUs `Standard_B1v2`, `Standard_B5v2`, `Standard_B10v2`, `Standard_B15v2`, `Standard_B20v2` (#34234)
+
+**Lab**
+
+* Fix #34353: `az lab vm create`: Handle omitted formula password when using `--formula` (#34354)
+
+**Monitor**
+
+* `az monitor trace-association`: Add preview command group to route distributed traces from an Application Insights component, resource group or subscription to an Azure Monitor workspace (#34263)
+* `az monitor account trace-container`: Add preview command group to manage the trace container of an Azure Monitor workspace (#34263)
+
+**MySQL**
+
+* `az mysql flexible-server deploy setup`: Fix GitHub Actions setup input and error handling (#34390)
+
+**NetAppFiles**
+
+* [BREAKING CHANGE] `az netappfiles subvolume`: Remove subvolume commands (#34264)
+* [BREAKING CHANGE] `az netappfiles volume create`: Remove `--enable-subvolumes` parameter (#34264)
+* [BREAKING CHANGE] `az netappfiles volume update`: Remove `--enable-subvolumes` parameter (#34264)
+* `az netappfiles account refresh-ldap-bind-password`: Add command to refresh LDAP Bind DN password by fetching the latest password from Azure Key Vault (#34264)
+* `az netappfiles account ldap-configuration create/update/show/delete`: Add support for LDAP configuration (#34264)
+
+**Network**
+
+* `az network private-endpoint`: Add `--approval-reference-id` to inherit approval from an approved private endpoint (#34340)
+* `az network express-route`: Add MultiCloud circuit support (#34306)
+* Fix #34345: `az network application-gateway waf-policy create`: Fix an issue where `--managed-rules` is silently ignored (#34363)
+* `az network virtual-network-appliance`: Add support for `--capacity-provider` (#34318)
+
+**PostgreSQL**
+
+* `az postgres flexible-server upgrade`: Add support for Elastic Clusters (#34258)
+* `az postgres flexible-server create`: Add immutable backup support (#34320)
+* `az postgres flexible-server migration update`: Fix online cutover request construction (#34323)
+* `az postgres flexible-server create/update`: Add `--fips-mode` to enable or disable FIPS mode (#34288)
+* `az postgres flexible-server deploy`: Fix external tool invocation on Windows (#34329)
+* `az postgres flexible-server deploy`: Resolve deployment tool paths consistently (#34308)
+* `az postgres flexible-server create/update`: Add support for storage autogrow with Premium SSD v2 (#34384)
+* `az postgres flexible-server deploy setup`: Fix GitHub Actions setup input and error handling (#34390)
+
+**Relay**
+
+* `az relay`: Bump API version to 2026-07-01-preview (#34180)
+
+**Service Fabric**
+
+* `az sf cluster create`, `az sf application certificate add`: Fix Key Vault creation failures caused by a missing SKU family (#34234)
+
+**SQL**
+
+* `az sql`: Upgrade azure-mgmt-sql from 4.0.0b22 to 5.0.0b2 (#34266)
+
+**Storage**
+
+* `az storage account create/update`: Add per-service Shared Key, Blob Access Point enablement, delegation SAS, Turbo Tier, and extended-group controls (#34305)
+* `az storage account blob-access-point-configuration`: Add management and connection-testing commands (#34305)
+* `az storage context-cache`: Add cache, container, managed identity, and name-availability commands (#34305)
+* `az storage container-rm create`: Support Blob Access Point configuration attachment (#34305)
+* `az storage account file-service-usage`: Include file-service usage guardrails (#34305)
+* `az storage account network-security-perimeter-configuration show/list`: Include service tags (#34305)
+
+**Synapse**
+
+* `az synapse workspace create/update`: Fix repository argument validation and warning message formatting (#34313)
+
+2.92.0
+++++++
+
+**AKS**
+
+* `az aks nodepool update`: Allow upgrading Windows2022 node pools to Windows2025 with `--os-sku` (#34141)
+* `az aks nodepool add`: Automatically enable FIPS images for Windows2025 node pools (#34141)
+* `az aks create`: Add `--ssh-access` with `localuser`, `disabled` and `entraid` options to configure SSH access for the node pools (#34161)
+* `az aks nodepool add/update`: Add `--ssh-access` with `localuser`, `disabled` and `entraid` options to configure SSH access for the node pool (#34161)
+* `az aks create/update`: Add `--kms-infrastructure-encryption` to support KMS platform-managed keys (PMK) (#34204)
+* `az aks`: Allow longer node pool names; the service enforces the actual limit (#34216)
+* `az aks nodepool add`: Make `--enable-managed-gpu` generally available (#34268)
+
+**App Service**
+
+* `az webapp show/list`: Restore `appServicePlanId` and remove `serverFarmId` from output (#34149)
+* `az functionapp show/list`: Add `appServicePlanId` to output while retaining `serverFarmId` (#34149)
+* `az logicapp show/list`: Add `appServicePlanId` to output while retaining `serverFarmId` (#34149)
+* `az functionapp list`: Handle apps without an App Service Plan ID when using `--output table` (#34149)
+
+**ARM**
+
+* `az stack-whatif`: Fix resource properties not rendering for resource creates and deletes (#34156)
+
+**Backup**
+
+* `az backup container register`: Add managed identity support for Azure Files backup (#34146)
+
+**Cloud**
+
+* `az cloud show`: Add missing `synapseAnalyticsResourceId` for `AzureBleuCloud` (#34188)
+* `az cloud set`: Add `AzureDelosCloud` (Germany sovereign cloud) to the known clouds list (#34200)
+
+**Cognitive Services**
+
+* `az cognitiveservices agent`: Announce hosted agent command deprecation (#34177)
+* `az cognitiveservices account adapter-deployment`: Add new command group (preview) (#34112)
+
+**Compute**
+
+* `az vm create`: Support Aligned Zonal Fault Domains with `--data-disk-storage-fault-domain-alignment` and `--os-disk-storage-fault-domain-alignment` (#33390)
+* `az vmss create`: Support Aligned Zonal Fault Domains with `--data-disk-storage-fault-domain-alignment`, `--os-disk-storage-fault-domain-alignment` and `--zonal-platform-fault-domain-align-mode` (#33390)
+* `az vm create/update`: Support FlexProfile with `--preferred-size` (#34231)
+
+**Compute Fleet**
+
+* `az compute-fleet`: Support API version 2026-08-01 (#34170)
+* `az compute-fleet identity`: Add `assign`, `remove`, `show`, and `wait` commands for managed identities (#34170)
+
+**Container app**
+
+* `az containerapp job execution list`: Follow ARM pagination to return all executions (#34209)
+* `az containerapp env create`: Pre-announce the future change of the `--logs-destination` default from `log-analytics` to `azure-monitor`; the current default remains unchanged (#34243)
+
+**Key Vault**
+
+* `az keyvault`: Add API version 2026-02-01 retirement notice to group help (#34208)
+* `az keyvault purge/recover/show-deleted`: Fix error message to reference `--name/-n` instead of the non-existent `--vault-name` (#34220)
+
+**MySQL**
+
+* `az mysql`: Fix Windows executable-search hijacking (#34190)
+
+**Network**
+
+* `az network application-gateway advanced-routing-set/advanced-routing-map`: Add new command groups to support advanced routing (#34198)
+* `az network application-gateway rule create/update`: Add `--advanced-routing-map` and `--auth-configs` parameters (#34198)
+* `az network application-gateway update`: Add `--reserved-capacity` parameter (#34198)
+
+**Packaging**
+
+* `az version`: Detect Homebrew casks with symlinked prefixes (#34196)
+
+**SQL**
+
+* `az sql db str-policy`: Add short-term backup immutability locking with confirmation and expose immutability status (#34207)
+* `az sql midb short-term-retention-policy`: Add immutability locking for live databases and expose status for live and dropped databases (#34207)
+
+**Storage**
+
+* Fix #34155: `az storage blob list`: Honor the configured storage service endpoint (#34176)
+* `az storage copy`, `az storage fs directory upload/download`: Validate configured account endpoints before attaching SAS credentials (#34230)
+* Fix #32284: `az storage blob sync`: Fix using azcopy with `--sas-token` without login into azcli (#34174)
+* Fix #32147: `az storage file upload-batch`: Fix infinite loop/crash when `--destination-path` is an absolute path (#34173)
+
+2.91.0
+++++++
+
+**ACR**
+
+* `az acr import`: Warn when a regional source endpoint falls back to the source registry's home region (#34032)
+* `az acr create/encryption rotate-key`: Add managed HSM key guidance (#34118)
+* `az acr connected-registry create`: Add user-assigned managed identity authentication options (#34106)
+* `az acr connected-registry update`: Add one-way migration from SyncToken to managed identity authentication (#34106)
+* `az acr connected-registry get-settings`: Return managed identity connection settings (#34106)
+* `az acr connected-registry delete`: Skip sync-token cleanup for managed identity authentication (#34106)
+
+**AKS**
+
+* `az aks create/update`: Preserve the default managed outbound IPv4 count when only the IPv6 count is provided (#33886)
+* `az aks nodepool add/update`: Add `--enable-managed-dranet` to enable Managed DRANET on a node pool. (#34003)
+* `az aks update`: Fix bug where autoscale profile boolean values could be incorrectly serialized as strings (#34058)
+* Fix #33541: `az aks install-cli`: Fall back to the kubelogin version file when the GitHub API rate limit is hit (#34075)
+* Fix #34085: `az aks update`: Correct capitalization and punctuation in reconcile prompt (#34086)
+* `az aks install-desktop`: Add AKS Desktop installation (#34100)
+* `az aks create/update`: Add `--enable-azure-monitor-logs` to onboard Container Insights through the Azure Monitor profile using managed identity authentication (#34077)
+* `az aks update`: Add `--disable-azure-monitor-logs` to offboard Container Insights (#34077)
+* `az aks create/update`: Add `--syslog-port`, `--enable-prometheus-metrics-scraping` and `--disable-prometheus-metrics-scraping` to tune the Azure Monitor Container Insights configuration (#34077)
+* `az aks create/update`: Add `--enable-opentelemetry-metrics`, `--disable-opentelemetry-metrics`, `--opentelemetry-metrics-port-http` and `--opentelemetry-metrics-port-grpc` for the OpenTelemetry metrics receiver (#34077)
+* `az aks create/update`: Add `--enable-opentelemetry-logs-traces`, `--disable-opentelemetry-logs-traces`, `--opentelemetry-logs-traces-port-http` and `--opentelemetry-logs-traces-port-grpc` for the OpenTelemetry logs and traces receiver (#34077)
+* `az aks create/update/enable-addons`: Deprecate `--enable-msi-auth-for-monitoring` in favor of `--enable-azure-monitor-logs` (#34077)
+
+**App Config**
+
+* `az appconfig kv/snapshot`: Add support for `--description` parameter (#33840)
+
+**App Service**
+
+* `az functionapp flex-migration start/revert`: Add in-place CV1 to Flex Consumption upgrade and revert support (#33863)
+* `az webapp troubleshoot config`: Provide application config evaluation summary (#33709)
+* `az webapp config access-restriction
+`: Prevent access restriction updates from dropping site config (#34050)
+* `az webapp deploy`: Add `--deploymentTag` parameter to give friendly name to deployment (#34134)
+* `az webapp deploy`: Add `--show-secure-build` to deploy and display the secure build summary afterward (#34130)
+* `az webapp secure-build show`: Add `--rescan` to force fresh dependency analysis (#34130)
+* `az webapp troubleshoot deployment`: Add command to diagnose the latest deployment (#34130)
+
+**ARM**
+
+* `az stack-whatif`: Render `NoEffect` changes in gray with a cross symbol (#33858)
+
+**Backup**
+
+* `az backup restore restore-azurefileshare`: Add Azure File Share cross-region restore support (#33809)
+* `az backup protection undelete`: Add Azure File Share soft-delete undelete support (#33809)
+* `az backup vault update`: Add `--source-scan-state` to configure Microsoft Defender for Cloud Source Scan (#34076)
+* `az backup item source-scan-configuration set`: Add support for enabling or disabling Source Scan for Azure VM backup items (#34076)
+* `az backup restore files mount-rp`: Fetch ILR mount scripts via dedicated list action (#34073)
+
+**Compute**
+
+* `az vm/vmss create/update`: Add new parameter `--wire-server-use-local-file-rules` to support use local file rules (#33894)
+* `az vm/vmss create`: Add `SpotPlus` option in `--priority` parameter (#34030)
+* `az vm/vmss`: Add new parameter `--processor-mode` to support processor mode (#33985)
+* `az capacity reservation create`: Add new parameters `--schedule-profile-start` and `--minimum-commitment-days` to support future capacity reservation (#34031)
+* `az vm/vmss list-versions`: Add new parameter `--expand` to support extension image release metadata (#34018)
+* `az sig create/update`: Add new parameters `--soft-delete`, `--soft-delete-retention-period` and `--soft-delete-grace-period` to support soft-delete policy (#34107)
+* `az sig image-version delete`: Add new parameter `--bypass-soft-delete` to support bypass-delete (#34107)
+* `az sig image-version list-soft-deleted`: Add new command to support soft-delete recycle-bin listing (#34107)
+
+**Key Vault**
+
+* `az keyvault ekm-connection`: Remove preview status (#34095)
+
+**MySQL**
+
+* `az mysql flexible-server upgrade`: Fix deserialization problem (#34027)
+* Fix #32827: `az mysql`: Restore memory optimized tier terminology (#34019)
+
+**Network**
+
+* `az network route-table route`: Support ECMP routing in route tables (#33493)
+* `az network first-party-service-tag`: Add support for First Party Service Tags (#34081)
+* `az network application-gateway ssl-profile add/update`: Expose `--auth-configuration` to support mTLS `verify-client-auth-mode=Passthrough|Strict` (#34090)
+* `az network private-endpoint create/update`: Add `--billing-sku` to configure the private endpoint billing SKU (#33799)
+* `az network asg address-prefix-set`: Add address prefix set commands (#34024)
+* `az network vnet move-ip-configurations`: Add move IP configurations command (#34025)
+
+**PostgreSQL**
+
+* `az postgres flexible-server restore`: Add `--sku-name` and `--tier` arguments to allow changing compute during point-in-time restore (#33992)
+
+**Resource**
+
+* `az bicep`: Improve help text for Bicep output parameters to clarify output behavior (#32989)
+
+**Storage**
+
+* `az storage blob download-batch`: Ensure downloaded blobs stay within the destination directory (#34126)
+
+2.90.0
+++++++
+
+**ACR**
+
+* `az acr network-rule list/add/remove`: Fix `virtualNetworkRules` entries returning `virtualNetworkResourceId` as null and surface the `virtualNetworkSubnetResourceId` field (#33685)
+
+**AKS**
+
+* `az aks create`, `az aks nodepool add`: Support `--enable-cluster-autoscaler` for VirtualMachines agent pools to create pools in autoscale mode (#33801)
+* `az aks nodepool update`: Support `--enable-cluster-autoscaler` for VirtualMachines agent pools by converting manual scale profiles to autoscale profiles (#33801)
+* `az aks nodepool update`: Support `--disable-cluster-autoscaler` for VirtualMachines agent pools by converting autoscale profiles back to manual profiles (#33801)
+* `az aks nodepool update`: Block `--update-cluster-autoscaler` for VirtualMachines agent pools and direct to `az aks nodepool auto-scale update` (#33801)
+* `az aks nodepool auto-scale add`: Add command to add an autoscale profile to a VirtualMachines agent pool (#33801)
+* `az aks nodepool auto-scale update`: Add command to update an autoscale profile of a VirtualMachines agent pool (#33801)
+* `az aks nodepool auto-scale delete`: Add command to delete an autoscale profile from a VirtualMachines agent pool (#33801)
+* Fix missing wait on LRO pollers when provisioning Azure Monitor metrics artifacts (DCE/DCR/DCRA/Grafana link) for `az aks create --sku automatic` (#33734)
+* `az aks create`: Skip SSH key configuration for Automatic SKU clusters (#33820)
+* `az aks nodepool rollback`: Show an accurate warning when only the node OS upgrade channel is enabled (#33854)
+* Implement enable/disable flags for user-defined scheduler configuration (#33934)
+* `az aks update`: Fix Azure Container Storage configuration detection for lowercase and boolean extension settings (#33938)
+
+**App Config**
+
+* Sanitize resource group name in data-plane test recordings (#33906)
+
+**App Service**
+
+* `az webapp exec`: Add command to run an interactive shell or execute commands in Linux web app containers (preview) (#33640)
+* `az webapp create/list-runtimes`: Change Node.js 26 runtime identifier (#33864)
+* `az appservice plan create`: Fix Windows plan help examples to include `--is-linux false`, consistent with the default Linux behavior when the flag is omitted (#33828)
+* `az webapp config set`: Fix `--generic-configurations` silently dropping camelCase site config properties (e.g. `webJobsEnabled`) (#33826)
+* `az webapp deploy`: Add `--tag` parameter to give friendly name to deployment (#33940)
+* `az webapp exec`: Add `--target kudu` for connecting Kudu container (#33954)
+* `az webapp troubleshoot collect network-capture`: Add command to collect a bounded packet capture from a selected Linux App Service worker (#33949)
+* `az webapp troubleshoot collect network-capture`: Add `--collect-only` to return only the targeted packet capture link (#33949)
+* `az webapp create`: Add `--enriched-errors` parameter to see detailed failure log (#33936)
+
+**ARO**
+
+* `az aro create`: Provide the ability to generate managed identities for users when passing `--enable-mi` (#33912)
+* `az aro identity get-required`: Display the commands required for the user to run to manually created managed identities for an ARO cluster (#33912)
+* `az aro identity create-required`: Create the necessary managed identities for a to-be-created ARO cluster (#33912)
+
+**Bicep**
+
+* `az bicep snapshot`: Show detected changes when validation fails (#33925)
+
+**Compute**
+
+* `az vm deallocate`: Expose new parameter `--force-deallocate` (#33855)
+* `az vmss lifecycle-hook/lifecycle-hook-event`: Add new command groups to support vmss lifecycle hooks (#33758)
+* `az capacity reservation group create/update`: Add new parameter `--reservation-type` to support Open Capacity Reservation (#33901)
+* `az vm create/update`: Add new parameter `--disable-capacity-reservation-assignment` to support Open Capacity Reservation (#33901)
+* `az vmss create/ update`: Add new parameter `--disable-capacity-reservation-assignment` to support Open Capacity Reservation (#33929)
+* `az sig image-version create`: Normalize storage type case in target region validation (#33882)
+* `az vm boot-diagnostics get-boot-log`: Fix `TypeError: 'method' object is not subscriptable` when VM uses a custom storage account for boot diagnostics (regression with azure-mgmt-storage 25.0.0) (#33872)
+
+**Consumption**
+
+* `az consumption usage list/pricesheet show`: Preserve `meterDetails.totalIncludedQuantity` when including meter details (#33908)
+
+**Container app**
+
+* `az containerapp job update`: Fix crash for `--no-wait` parameter (#33807)
+
+**Key Vault**
+
+* `az keyvault`: Support control plane API version `2026-02-01` by upgrading `azure-mgmt-keyvault` to 14.0.1 (#33895)
+
+**MySQL**
+
+* Fix grammar in MySQL import help text (#33819)
+* `az mysql flexible-server ad-admin create`: Fix AD admin creation (#33838)
+* `az mysql flexible-server firewall-rule create`: Fix firewall rule create request payload serialization. (#33865)
+* `az mysql flexible-server geo-restore`: Stop forcing source storage redundancy in target create payload to avoid non-ZRS region restore failures (#33814)
+* `az mysql flexible-server list-skus`: Fix command returning empty list for all regions (#33747)
+
+**Network**
+
+* `az network public-ip create/update`: Add `--ddos-custom-policy` to attach a DDoS custom policy (#33812)
+* `az network application-gateway waf-policy managed-rule rule-set update`: Allow updating rule group without rule IDs (#33871)
+* `az network private-endpoint-connection`: Add provider `Microsoft.HardwareSecurityModules/paymentHsmClusters` (#33889)
+
+**Packaging**
+
+* Azure CLI container images and RPMs based on Azure Linux 4.0 (#33850)
+* Add Ubuntu 26.04 Resolute Raccoon (#33791)
+
+**PostgreSQL**
+
+* `az postgres flexible-server maintenance-event list`: Fix `TypeError` caused by an unsupported `--ids` argument (#33847)
+* Change selection criteria for default SKU when `--sku-name` not provided (#33897)
+* `az postgresql db create`: Correct property bag being sent for creating new database (#33951)
+
+**RDBMS**
+
+* `az postgres flexible-server replica promote`: Populate `sourceServerResourceId` in the PATCH body so that planned switchover promotion no longer fails with `MissingRequiredParameter` (#33777)
+
+**Redis**
+
+* `az redis import`: Add confirmation prompt (`--yes`) matching `az redis flush` and `az redis delete` (#33905)
+
+**Resource**
+
+* Fix #32786: `az bicep publish`: Correct placement of `--force` in help example (#33517)
+* `az deployment what-if`: Point users to Deployment Stacks What-If in the noise notice (#33943)
+
+**SQL**
+
+* Make deleted server location optional (#33918)
+* `az sql mi link create`: Add multi-database link mode support (#33874)
+* `az sql mi link update`: Add database membership updates for multi-database links (#33874)
+* Clean up server update handling for soft-delete (#33933)
+
+
+**Storage**
+
+* `az storage blob`: Allow empty blob with data (#33803)
+* Fix #33671: `az storage container list`: Doesn't return anything with ModuleNotFoundError (#33793)
+* `az storage fs file download`: Stream ADLS Gen2 downloads to avoid content-encoding decode failures (#33730)
+
+2.89.1
+++++++
+
+**Core**
+
+* Allow SSH certificate flow in Cloud Shell (#33860)
+
+2.89.0
+++++++
+
+**ACR**
+
+* `az acr import`: Fix regional endpoint source resolution for multi-label sovereign suffixes (#33754)
+* `az acr create/update`: Add new parameter `--writable-cache-repo` to enable writable behavior for cache repositories within a registry (#33772)
+
+**AKS**
+
+* `az aks upgrade`: Skip Machines mode agent pools during node image and Kubernetes version upgrade (#33693)
+* `az aks identity-binding`: Add command group to manage identity bindings (trust domain) for a managed cluster (#33558)
+* `az aks update`: Fix `--outbound-type` validation for `userDefinedRouting` and `userAssignedNATGateway` so BYO VNet clusters no longer require `--vnet-subnet-id` and managed VNet clusters get a clear error message (#33694)
+* `az aks nodepool rollback`: Fix false auto-upgrade warning when upgrade channels are disabled (#33748)
+* Vendor new SDK and bump API version to 2026-05-01 (#33785)
+
+**App Config**
+
+* Update CLI to use Audience and update to 1.8.0 (#33393)
+
+* `az appconfig`: Increase retry resilience for data-plane operations to better handle transient server throttling (HTTP 429) and network errors (#33219)
+
+**App Service**
+
+* `az appservice plan`: Remove preview flag for managed instance app service plans (#33690)
+* `az appservice plan`: Add Premium V3 SKU support (`P0V3`, `P1-3V3`, `P1-5MV3`) for managed instances (#33690)
+* `az webapp troubleshoot status`: Provide latest application startup attempt data (#33673)
+
+**ARM**
+
+* `az stack-whatif group/sub/mg`: Add deployment stacks what-if commands (#32854)
+
+**Backup**
+
+* Add support for cost management settings (#33757)
+
+**Cognitive Services**
+
+* `az cognitiveservices account compute`: Support compute cluster resources management (#33759)
+
+**Compute**
+
+* `az vmss application set`: Fix command silently failing to set gallery applications and remove leftover debug output (#33715)
+
+**CosmosDB**
+
+* `az cosmosdb`: Revert API version from `2026-03-15` back to `2025-10-15` (#33802)
+
+**MySQL**
+
+* `az mysql flexible-server mirroring`: Add `enable` and `disable` commands to support Fabric Mirroring (#33774)
+
+**MySQL Flexible Server**
+
+* `az mysql flexible-server update`: Add `--maintenance-batch` to set the batch (Default, Batch1, Batch2) of the custom-managed maintenance window; existing batch is preserved when omitted (#33768)
+
+**NetAppFiles**
+
+* `az netappfiles volume create`: Add `--breakthrough-mode` to specify whether the volume operates in Breakthrough Mode (#33763)
+
+**Network**
+
+* `az network nat gateway`: Add `--nat64` to enable/disable NAT64 on StandardV2 NAT gateway (#33679)
+* `az network private-endpoint-connection`: Update provider `Microsoft.HardwareSecurityModules/cloudHsmClusters` (#33739)
+* `az network virtual-appliance migration`: Support migrating NVA to ILB architecture (#33766)
+
+**PostgreSQL**
+
+* `az postgres flexible-server backup create`: Fix duplicate auto-generated backup names after deletions (#33684)
+* `az postgres flexible-server create`: Add example to create elastic cluster with custom database name (#33712)
+* `az postgres flexible-server upgrade`: Introduced `--validate-only` param for PVC (#33683)
+* `az postgres flexible-server maintenance-event list`: Fix `TypeError` caused by an unsupported `--ids` argument (#33846)
+
 2.88.0
 ++++++
 
@@ -96,6 +713,7 @@ Release History
 
 * `az postgres flexible-server create/restore/geo-restore/replica create`: Add new arguments `--federated-client-id` and `--backup-federated-client-id` to support multi-tenant application registration (#33645)
 * `az postgresql flexible-server maintenance-event list/show/apply-now/reschedule`: Add commands for maintenance events (#33662)
+* Fix #33776: `az postgres flexible-server replica promote`: Populate `sourceServerResourceId` in the PATCH body so that planned switchover promote no longer fails with `MissingRequiredParameter` (#33777)
 
 **Resource**
 
@@ -172,6 +790,7 @@ Release History
 **MySQL**
 
 * [BREAKING CHANGE] `az mysql flexible-server backup create/restore/geo-restore/replica`: Remove `--storage-redundancy` (#33428)
+* Fix #31568: `az mysql flexible-server list-skus`: Fix command returning empty list for all regions
 
 **NetAppFiles**
 

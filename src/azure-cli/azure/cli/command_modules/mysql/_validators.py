@@ -214,7 +214,7 @@ def mysql_sku_name_validator(sku_name, sku_info, tier, instance):
         if sku_name not in skus:
             raise CLIError('Incorrect value for --sku-name. The SKU name does not match tier selection. '
                            'Default value for --tier is Burstable. '
-                           'For Business Critical and General Purpose you need to specify --tier value explicitly. '
+                           'For Memory Optimized and General Purpose you need to specify --tier value explicitly. '
                            'Allowed values for given tier: {}'.format(skus))
 
 
@@ -419,6 +419,18 @@ def firewall_rule_name_validator(ns):
         raise ValidationError("The firewall rule name can only contain 0-9, a-z, A-Z, \'-\' and \'_\'. "
                               "Additionally, the name of the firewall rule must be at least 1 character "
                               "and no more than 80 characters in length. ")
+
+
+def validate_server_rename(namespace):
+    ids = getattr(namespace, '_ids', None)
+    if ids:
+        if len(ids) != 1:
+            raise InvalidArgumentValueError('Specify exactly one MySQL flexible server resource ID to rename.')
+        parts = parse_resource_id(ids[0])
+        if (parts.get('namespace', '').lower() != 'microsoft.dbformysql' or
+                parts.get('type', '').lower() != 'flexibleservers' or
+                parts.get('child_name_1')):
+            raise InvalidArgumentValueError('--ids must identify a MySQL flexible server, not another resource type.')
 
 
 def validate_server_name(db_context, server_name, type_):
