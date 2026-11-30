@@ -1422,10 +1422,18 @@ def load_arguments(self, _):
                    "--command", "-c"], help='the command to run')
         c.argument('command_files', options_list=["--file", "-f"], required=False, action="append",
                    help='attach any files the command may use, or use \'.\' to upload the current folder.')
+        c.argument('propagate_exit_code', action='store_true',
+                   help='Exit with the exit code of the command that ran in the cluster, instead of 0. '
+                        'Exit with 1 if the command could not be run. Has no effect with --no-wait; '
+                        'pass it to "aks command result" instead.')
 
     with self.argument_context('aks command result') as c:
         c.argument('command_id', options_list=[
                    "--command-id", "-i"], help='the command ID from "aks command invoke"')
+        c.argument('propagate_exit_code', action='store_true',
+                   help='Exit with the exit code of the command that ran in the cluster, instead of 0. '
+                        'Exit with 1 if the command could not be run. '
+                        'Has no effect while the command is still running.')
 
     with self.argument_context('aks use-dev-spaces') as c:
         c.argument('update', options_list=['--update'], action='store_true')

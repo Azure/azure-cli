@@ -3058,29 +3058,104 @@ class TestRunCommand(unittest.TestCase):
     def _cli_ctx(safe_params):
         return mock.Mock(data={"safe_params": safe_params})
 
-    def test_print_command_result_succeeded(self):
-        result = self._command_result("Succeeded", exit_code=0)
-        self.assertIsNone(acs_custom._print_command_result(self._cli_ctx(["--command"]), result))
-
-    def test_print_command_result_exits_with_inner_exit_code(self):
-        result = self._command_result("Succeeded", exit_code=3)
+    def _registered_exit_code(self, cli_ctx):
+        """Return the exit code the CLI would exit with after rendering output, or None if it would exit normally."""
+        if not cli_ctx.register_event.called:
+            return None
+        event_name, handler = cli_ctx.register_event.call_args[0]
+        self.assertEqual(event_name, "Cli.SuccessfulExecute")
         with self.assertRaises(SystemExit) as cm:
-            acs_custom._print_command_result(self._cli_ctx(["--command"]), result)
-        self.assertEqual(cm.exception.code, 3)
+            handler(cli_ctx, result=None)
+        return cm.exception.code
 
-    def test_print_command_result_exits_when_run_command_failed(self):
-        result = self._command_result("Failed")
-        with self.assertRaises(SystemExit) as cm:
-            acs_custom._print_command_result(self._cli_ctx(["--command"]), result)
-        self.assertEqual(cm.exception.code, 1)
+    def _result_exit_code(self, command_result, safe_params, **kwargs):
+        """Run `az aks command result` against a mocked client; return (return value, CLI exit code)."""
+        cmd = mock.Mock(cli_ctx=self._cli_ctx(safe_params))
+        client = mock.Mock()
+        client.get_command_result.return_value = command_result
+        returned = acs_custom.aks_command_result(cmd, client, "rg", "name", command_id="id", **kwargs)
+        return returned, self._registered_exit_code(cmd.cli_ctx)
 
-    def test_print_command_result_in_progress(self):
-        result = self._command_result("Running")
-        self.assertIsNone(acs_custom._print_command_result(self._cli_ctx(["--command"]), result))
+    def test_print_command_result_never_exits(self):
+        # without --propagate-exit-code the existing behavior is kept: no exit, whatever the result
+        for result in (self._command_result("Succeeded", exit_code=0), self._command_result("Succeeded", exit_code=3),
+                       self._command_result("Failed"), self._command_result("Running")):
+            self.assertIsNone(acs_custom._print_command_result(self._cli_ctx(["--command"]), result))
 
     def test_print_command_result_returns_object_for_explicit_output(self):
         result = self._command_result("Succeeded", exit_code=3)
         self.assertIs(acs_custom._print_command_result(self._cli_ctx(["--command", "-o"]), result), result)
+
+    def test_command_result_without_flag_exits_normally(self):
+        for result in (self._command_result("Succeeded", exit_code=3), self._command_result("Failed")):
+            for safe_params in (["--command-id"], ["--command-id", "-o"]):
+                _, exit_code = self._result_exit_code(result, safe_params)
+                self.assertIsNone(exit_code)
+
+    def test_command_result_propagates_exit_code(self):
+        cases = [
+            (self._command_result("Succeeded", exit_code=0), None),
+            (self._command_result("Succeeded", exit_code=3), 3),
+            (self._command_result("Failed"), 1),
+            (self._command_result("Failed", exit_code=7), 7),
+            (self._command_result("Running"), None),
+        ]
+        for result, expected in cases:
+            returned, exit_code = self._result_exit_code(result, ["--command-id"], propagate_exit_code=True)
+            self.assertIsNone(returned)
+            self.assertEqual(exit_code, expected)
+
+    def test_command_result_propagates_exit_code_with_explicit_output(self):
+        # the result object is still returned for rendering; the exit happens after that
+        for result, expected in ((self._command_result("Succeeded", exit_code=3), 3),
+                                 (self._command_result("Failed"), 1)):
+            for output_param in ("-o", "--output"):
+                returned, exit_code = self._result_exit_code(
+                    result, ["--command-id", output_param], propagate_exit_code=True)
+                self.assertIs(returned, result)
+                self.assertEqual(exit_code, expected)
+
+    def test_command_result_in_progress_ignores_flag(self):
+        returned, exit_code = self._result_exit_code(None, ["--command-id"], propagate_exit_code=True)
+        self.assertIsNone(returned)
+        self.assertIsNone(exit_code)
+
+    def _invoke(self, command_result, safe_params, **kwargs):
+        """Run `az aks command invoke` against a mocked client; return (return value, CLI exit code, client)."""
+        cmd = mock.Mock(cli_ctx=self._cli_ctx(safe_params))
+        client = mock.Mock()
+        client.get.return_value = mock.Mock(aad_profile=None)
+        poller = mock.Mock()
+        poller.done.return_value = True
+        poller.result.return_value = command_result
+        poller.polling_method.return_value._initial_response.http_response.headers = {
+            "location": "https://management.azure.com/commandResults/abc123?api-version=2025-01-01"}
+        with mock.patch.object(acs_custom, "sdk_no_wait", return_value=poller), \
+                mock.patch.object(acs_custom, "_aks_command_result_in_progess_helper"):
+            returned = acs_custom.aks_runcommand(cmd, client, "rg", "name", command_string="kubectl get pods", **kwargs)
+        return returned, self._registered_exit_code(cmd.cli_ctx)
+
+    def test_invoke_without_flag_exits_normally(self):
+        _, exit_code = self._invoke(self._command_result("Succeeded", exit_code=3), ["--command"])
+        self.assertIsNone(exit_code)
+
+    def test_invoke_propagates_exit_code(self):
+        for result, expected in ((self._command_result("Succeeded", exit_code=0), None),
+                                 (self._command_result("Succeeded", exit_code=3), 3),
+                                 (self._command_result("Failed"), 1)):
+            returned, exit_code = self._invoke(result, ["--command"], propagate_exit_code=True)
+            self.assertIsNone(returned)
+            self.assertEqual(exit_code, expected)
+
+    def test_invoke_propagates_exit_code_with_explicit_output(self):
+        result = self._command_result("Succeeded", exit_code=3)
+        returned, exit_code = self._invoke(result, ["--command", "-o"], propagate_exit_code=True)
+        self.assertIs(returned, result)
+        self.assertEqual(exit_code, 3)
+
+    def test_invoke_no_wait_ignores_flag(self):
+        _, exit_code = self._invoke(None, ["--command", "--no-wait"], no_wait=True, propagate_exit_code=True)
+        self.assertIsNone(exit_code)
 
 
 class TestAddonConfigurationAzureBleuCloud(unittest.TestCase):
