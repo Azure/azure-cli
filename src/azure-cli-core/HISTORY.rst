@@ -3,6 +3,17 @@
 Release History
 ===============
 
+2.94.0
+++++++
+* Fix empty `REQUESTS_CA_BUNDLE` values causing invalid-file-path errors (#34459)
+
+2.93.0
+++++++
+* Upgrade bundled Python to 3.14.10 for Windows and Debian packages (#34326)
+* Bump `pymsalruntime` to 0.20.7 on Windows and macOS (#34359)
+* Improve executable lookup consistency on Windows (#34329)
+* Fix removal of a single specified user-assigned identity incorrectly removing all user-assigned identities (#34383)
+
 2.92.0
 ++++++
 * Add `get_safe_executable_path` to prevent binary planting when spawning subprocess (#34212)

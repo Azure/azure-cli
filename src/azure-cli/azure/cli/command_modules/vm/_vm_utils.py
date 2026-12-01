@@ -126,7 +126,10 @@ def list_sku_info(cli_ctx, location=None):
     def _match_location(loc, locations):
         return next((x for x in locations if str(x).lower() == str(loc).lower()), None)
 
-    result = _ListSkus(cli_ctx=cli_ctx)(command_args={})
+    command_args = {}
+    if location:
+        command_args['filter'] = "location eq '{}'".format(location.lower().replace("'", "''"))
+    result = _ListSkus(cli_ctx=cli_ctx)(command_args=command_args)
     if location:
         result = [r for r in result if _match_location(location, r['locations'])]
     return result
@@ -680,7 +683,7 @@ def validate_vm_disk_trusted_launch(namespace, disk_security_profile):
 def validate_image_trusted_launch(namespace):
     from ._constants import UPGRADE_SECURITY_HINT
 
-    if namespace.security_type and namespace.security_type.lower() != 'trustedlaunch':
+    if namespace.security_type and namespace.security_type.lower() not in ('trustedlaunch', 'confidentialvm'):
         logger.warning(UPGRADE_SECURITY_HINT)
 
 
