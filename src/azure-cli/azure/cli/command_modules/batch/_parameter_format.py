@@ -24,8 +24,8 @@ BASIC_TYPES = {
 }
 
 # Parameters that we want to be present in the namespace, but not exposed to the user as arguments. A parameter listed
-# by its own full path is hidden whatever its type; under a listed object, only parameters without a special type
-# (bool, list, date and time, duration) are hidden.
+# by its own full path is hidden whatever its type, and spelled --__NAME; under a listed object, only parameters
+# without a special type (bool, list, date and time, duration) are hidden.
 SILENT_PARAMETERS = [
     'pool.virtual_machine_configuration.image_reference',
     'pool.virtual_machine_configuration.disk_encryption_configuration',

@@ -734,6 +734,7 @@ class TestBatchLoader(unittest.TestCase):  # pylint: disable=protected-access
         # enable_auto_scale is loaded for validate_pool_settings to set from --auto-scale-formula, but stays hidden
         import argparse
         self.assertEqual(dict(args)['enable_auto_scale'].type.settings['help'], argparse.SUPPRESS)
+        self.assertEqual(dict(args)['enable_auto_scale'].type.settings['options_list'], ['--__ENABLE_AUTO_SCALE'])
         self.assertFalse('yes' in [a for a, _ in args])
         self.assertFalse('resource_tags' in [a for a, _ in args])
         self.assertTrue('json_file' in [a for a, _ in args])
@@ -1000,6 +1001,11 @@ class TestBatchSentRequests(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         self.assertNotIn('enableAutoScale', requests[0][2])
         self.assertNotIn('autoScaleFormula', requests[0][2])
+        # The hidden argument doesn't change abbreviations: --enable-auto still means --enable-auto-os-upgrade
+        exit_code, requests = self._invoke(command, '--upgrade-policy-mode', 'automatic', '--enable-auto', 'true')
+
+        self.assertEqual(exit_code, 0)
+        self.assertIs(requests[0][2]['upgradePolicy']['automaticOSUpgradePolicy']['enableAutomaticOSUpgrade'], True)
 
 
 class TestBatchPoolCreate(unittest.TestCase):

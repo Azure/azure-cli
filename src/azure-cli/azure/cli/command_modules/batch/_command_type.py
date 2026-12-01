@@ -348,8 +348,11 @@ class BatchArgumentTree:
         objects.
         """
         for name, details in self._arg_tree.items():
-            if full_name(details) in pformat.SILENT_PARAMETERS:  # listed by its own path: hidden whatever its type
+            if full_name(details) in pformat.SILENT_PARAMETERS:
+                # Listed by its own path: hidden whatever its type, and spelled --__NAME like az's other ignored
+                # arguments, so it can't make an abbreviation of another option ambiguous
                 self._silence(details)
+                details['options']['options_list'] = ['--__{}'.format(name.upper())]
             elif self._is_bool(name):
                 if self._request_param['name'].endswith('patch_parameter'):
                     self._help(name, "Specify either 'true' or 'false' to update the property.")
