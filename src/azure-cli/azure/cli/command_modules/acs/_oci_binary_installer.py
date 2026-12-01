@@ -33,8 +33,6 @@ _STABLE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 _BEARER_PARAM = re.compile(r'(\w+)="([^"]*)"')
 _LINK_NEXT = re.compile(r'<([^>]+)>\s*;\s*rel="?next"?')
 _CHUNK_SIZE = 1024 * 1024
-# Upper bound for an extracted client binary (kubectl and kubelogin are ~50-60 MB).
-_MAX_BINARY_SIZE = 512 * 1024 * 1024
 # Failures while streaming a response body (after the headers), which the session's Retry does not cover.
 _STREAM_ERRORS = (requests.exceptions.ChunkedEncodingError, requests.ConnectionError, requests.Timeout)
 
@@ -80,19 +78,13 @@ def get_archive_layer(manifest):
 
 
 def extract_single_file(archive_path, expected_member, destination):
-    """Extract `expected_member` from a zip that must contain exactly that one file.
-
-    The uncompressed size declared in the zip is capped before extracting. zipfile never returns more than the
-    declared size and fails with BadZipFile if the data does not match it, so the cap also bounds the output."""
+    """Extract `expected_member` from a zip that must contain exactly that one file."""
     try:
         with zipfile.ZipFile(archive_path) as archive:
             files = [info for info in archive.infolist() if not info.is_dir()]
             if len(files) != 1 or files[0].filename != expected_member:
                 raise ClientRequestError("Unexpected archive content: expected only '{}', got {}.".format(
                     expected_member, [info.filename for info in files]))
-            if files[0].file_size > _MAX_BINARY_SIZE:
-                raise ClientRequestError("Unexpected archive content: '{}' is {} bytes, larger than {} bytes.".format(
-                    expected_member, files[0].file_size, _MAX_BINARY_SIZE))
             with archive.open(files[0]) as src, open(destination, "wb") as dst:
                 while True:
                     chunk = src.read(_CHUNK_SIZE)

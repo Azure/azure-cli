@@ -10,7 +10,6 @@ import json
 import os
 import shutil
 import socket
-import struct
 import tempfile
 import threading
 import unittest
@@ -355,29 +354,6 @@ class TestKubeloginOci(unittest.TestCase):
             f.write(b"not a zip")
         with self.assertRaisesRegex(ClientRequestError, "not a valid zip"):
             extract_single_file(archive, "bin/linux_amd64/kubelogin", dest)
-
-    def test_extract_single_file_caps_uncompressed_size(self):
-        member = "bin/linux_amd64/kubelogin"
-        archive = os.path.join(self.temp_dir, "a.zip")
-        dest = os.path.join(self.temp_dir, "out")
-        content = b"A" * (4 * 1024 * 1024)
-        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr(member, content)
-        # Declared size above the cap: rejected before anything is extracted.
-        with mock.patch("azure.cli.command_modules.acs._oci_binary_installer._MAX_BINARY_SIZE", 1024 * 1024):
-            with self.assertRaisesRegex(ClientRequestError, "larger than"):
-                extract_single_file(archive, member, dest)
-        self.assertFalse(os.path.exists(dest))
-        # Declared size forged below the real data: zipfile stops at the declared size and the CRC check fails.
-        with open(archive, "rb") as f:
-            data = bytearray(f.read())
-        struct.pack_into("<I", data, data.find(b"PK\x03\x04") + 22, 1024)
-        struct.pack_into("<I", data, data.find(b"PK\x01\x02") + 24, 1024)
-        with open(archive, "wb") as f:
-            f.write(bytes(data))
-        with self.assertRaisesRegex(ClientRequestError, "not a valid zip"):
-            extract_single_file(archive, member, dest)
-        self.assertLessEqual(os.path.getsize(dest) if os.path.exists(dest) else 0, 1024)
 
     def test_transport_errors_become_client_request_error(self):
         for error in (requests.ConnectionError("reset"), requests.Timeout(),
