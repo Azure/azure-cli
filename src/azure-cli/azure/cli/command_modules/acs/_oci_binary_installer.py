@@ -11,6 +11,7 @@ os/architecture whose single layer is a zip that contains exactly one file, the 
 import hashlib
 import os
 import re
+import tempfile
 import time
 import zipfile
 
@@ -249,15 +250,14 @@ def install_binary_from_registry(registry, repository, name, version, os_name, a
     layer = get_archive_layer(manifest)
     logger.warning('Downloading client to "%s" from "%s:%s" (%s/%s)', install_location, client.reference,
                    version, os_name, architecture)
+    # Stage in a private (0700, unpredictable name) directory next to the target: nothing else can pre-create or
+    # redirect the staging files, and os.replace stays an atomic rename on the same filesystem.
     install_dir = os.path.dirname(os.path.abspath(install_location))
-    prefix = os.path.join(install_dir, ".{}.{}".format(os.path.basename(install_location), os.getpid()))
-    archive_path, binary_path = prefix + ".zip", prefix + ".download"
-    try:
+    with tempfile.TemporaryDirectory(dir=install_dir, prefix=".{}-".format(os.path.basename(install_location))) \
+            as staging_dir:
+        archive_path = os.path.join(staging_dir, "archive.zip")
+        binary_path = os.path.join(staging_dir, "binary")
         client.download_blob(layer, archive_path)
         extract_single_file(archive_path, binary_path_in_archive(name, os_name, architecture), binary_path)
         os.replace(binary_path, install_location)
-    finally:
-        for path in (archive_path, binary_path):
-            if os.path.exists(path):
-                os.remove(path)
     return version

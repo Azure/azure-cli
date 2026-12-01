@@ -281,6 +281,52 @@ class TestKubeloginOci(unittest.TestCase):
             self.assertEqual(f.read(), b"darwin-arm64-binary")
         self.assertEqual(os.listdir(self.temp_dir), ["kubelogin"])
 
+    def test_install_stages_in_private_directory(self):
+        # Downloads are written only inside a fresh 0700 directory in the install directory, never to a
+        # predictable path next to the target.
+        install_location = os.path.join(self.temp_dir, "kubelogin")
+        written = []
+        real_open = open
+
+        def tracking_open(path, mode="r", *args, **kwargs):
+            if "w" in mode:
+                written.append(os.path.abspath(path))
+            return real_open(path, mode, *args, **kwargs)
+
+        registry = FakeRegistry()
+        with mock.patch("azure.cli.command_modules.acs._oci_binary_installer.requests.Session") as session_cls, \
+                mock.patch("azure.cli.command_modules.acs._oci_binary_installer.open", tracking_open, create=True):
+            session_cls.return_value.get.side_effect = registry.get
+            install_binary_from_registry(REGISTRY, REPO, "kubelogin", "v0.2.22", "linux", "amd64", install_location)
+        self.assertTrue(written)
+        staging_dirs = {os.path.dirname(path) for path in written}
+        self.assertEqual(len(staging_dirs), 1)
+        staging_dir = staging_dirs.pop()
+        self.assertEqual(os.path.dirname(staging_dir), os.path.abspath(self.temp_dir))
+        self.assertNotEqual(staging_dir, os.path.abspath(self.temp_dir))
+        self.assertEqual(os.listdir(self.temp_dir), ["kubelogin"])
+
+    @unittest.skipIf(os.name == "nt", "creating symlinks requires extra privileges on Windows")
+    def test_install_does_not_follow_planted_symlinks(self):
+        # A symlink planted at the previously predictable staging paths must not be written through, even when
+        # the download fails validation.
+        install_location = os.path.join(self.temp_dir, "kubelogin")
+        victim = os.path.join(self.temp_dir, "victim")
+        with open(victim, "wb") as f:
+            f.write(b"victim")
+        for suffix in (".zip", ".download"):
+            os.symlink(victim, os.path.join(self.temp_dir, ".kubelogin.{}{}".format(os.getpid(), suffix)))
+        for registry in (FakeRegistry(blob_override=b"tampered-archive!"), FakeRegistry()):
+            with mock.patch("azure.cli.command_modules.acs._oci_binary_installer.requests.Session") as session_cls:
+                session_cls.return_value.get.side_effect = registry.get
+                try:
+                    install_binary_from_registry(REGISTRY, REPO, "kubelogin", "v0.2.22", "linux", "amd64",
+                                                 install_location)
+                except ClientRequestError:
+                    pass
+            with open(victim, "rb") as f:
+                self.assertEqual(f.read(), b"victim")
+
     def _install(self, registry, *args):
         with mock.patch("azure.cli.command_modules.acs._oci_binary_installer.requests.Session") as session_cls:
             session_cls.return_value.get.side_effect = registry.get
