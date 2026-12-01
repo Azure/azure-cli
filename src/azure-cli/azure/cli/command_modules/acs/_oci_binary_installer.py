@@ -110,15 +110,17 @@ class OciRegistryClient:
     def _url(self, path):
         return "https://{}/v2/{}/{}".format(self.registry, self.repository, path)
 
-    def _send(self, url, headers, stream):
+    def _send(self, url, headers=None, stream=False, params=None, authorize=True):
+        """GET with bounded retries on 429/5xx and connection errors; the registry token is attached only if
+        `authorize` (never to the token request itself)."""
         headers = dict(headers or {})
-        if self._token:
+        if authorize and self._token:
             headers["Authorization"] = "Bearer {}".format(self._token)
         last_error = None
         for attempt in range(self.retries + 1):
             try:
-                response = self.session.get(url, headers=headers, stream=stream, timeout=self.timeout,
-                                            allow_redirects=True)
+                response = self.session.get(url, headers=headers, params=params, stream=stream,
+                                            timeout=self.timeout, allow_redirects=True)
             except (requests.ConnectionError, requests.Timeout) as ex:
                 last_error = ex
             else:
@@ -136,11 +138,14 @@ class OciRegistryClient:
         if not realm:
             raise ClientRequestError("Registry {} returned no token realm.".format(self.registry))
         query = {"service": params.get("service"), "scope": "repository:{}:pull".format(self.repository)}
-        response = self.session.get(realm, params=query, timeout=self.timeout)
+        response = self._send(realm, params=query, authorize=False)
         if response.status_code != 200:
             raise ClientRequestError("Failed to get an anonymous token from {} (HTTP {}).".format(
                 realm, response.status_code))
-        body = response.json()
+        try:
+            body = response.json()
+        except ValueError as ex:
+            raise ClientRequestError("Invalid token response from {}: {}".format(realm, ex)) from ex
         self._token = body.get("token") or body.get("access_token")
         if not self._token:
             raise ClientRequestError("Registry {} returned no anonymous token.".format(self.registry))

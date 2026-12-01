@@ -75,9 +75,12 @@ class FakeResponse:
 class FakeRegistry:
     """In-memory registry serving one release zip per platform; requires a bearer token."""
 
-    def __init__(self, tags=("v0.2.21", "v0.2.22"), blob_override=None, raw=False, name="kubelogin"):
+    def __init__(self, tags=("v0.2.21", "v0.2.22"), blob_override=None, raw=False, name="kubelogin",
+                 token_failures=()):
         self.tags = list(tags)
         self.calls = []
+        # Responses (FakeResponse) or exceptions returned by the token endpoint before it succeeds.
+        self.token_failures = list(token_failures)
         self.blobs, self.manifests, entries = {}, {}, []
         for os_name, arch in PLATFORMS:
             binary = "{}-{}-binary".format(os_name, arch)
@@ -101,6 +104,11 @@ class FakeRegistry:
     def get(self, url, headers=None, params=None, **_):
         self.calls.append((url, dict(headers or {}), params))
         if url == "https://registry.example/oauth2/token":
+            if self.token_failures:
+                failure = self.token_failures.pop(0)
+                if isinstance(failure, Exception):
+                    raise failure
+                return failure
             return FakeResponse(body={"access_token": "anon-token"})
         if (headers or {}).get("Authorization") != "Bearer anon-token":
             return FakeResponse(401, headers={"WWW-Authenticate": CHALLENGE})
@@ -145,6 +153,48 @@ class TestKubeloginOci(unittest.TestCase):
         self.assertEqual(len(token_call), 1)
         self.assertEqual(token_call[0][2], {"service": "registry.example", "scope": "repository:{}:pull".format(REPO)})
         self.assertEqual(registry.calls[-1][1]["Authorization"], "Bearer anon-token")
+
+    @staticmethod
+    def _token_calls(registry):
+        return [c for c in registry.calls if c[0].endswith("/oauth2/token")]
+
+    def test_token_request_retries_transient_failures(self):
+        for failure in (FakeResponse(503), FakeResponse(429), requests.ConnectionError("reset"), requests.Timeout()):
+            with self.subTest(failure=failure):
+                registry = FakeRegistry(token_failures=[failure])
+                self.assertEqual(self._client(registry).list_tags(), ["v0.2.21", "v0.2.22"])
+                self.assertEqual(len(self._token_calls(registry)), 2)
+
+    def test_token_request_gives_up_with_client_request_error(self):
+        for failure in (FakeResponse(503), requests.ConnectionError("reset")):
+            with self.subTest(failure=failure):
+                registry = FakeRegistry(token_failures=[failure] * 10)
+                session = mock.MagicMock()
+                session.get.side_effect = registry.get
+                client = OciRegistryClient(REGISTRY, REPO, session=session, retries=2, backoff=0)
+                with self.assertRaisesRegex(ClientRequestError, "oauth2/token"):
+                    client.list_tags()
+                self.assertEqual(len(self._token_calls(registry)), 3)
+
+    def test_token_request_non_retryable_error(self):
+        registry = FakeRegistry(token_failures=[FakeResponse(403)])
+        with self.assertRaisesRegex(ClientRequestError, "anonymous token .*HTTP 403"):
+            self._client(registry).list_tags()
+        self.assertEqual(len(self._token_calls(registry)), 1)
+
+    def test_token_request_invalid_json(self):
+        registry = FakeRegistry(token_failures=[FakeResponse(body=b"not json")])
+        with self.assertRaisesRegex(ClientRequestError, "Invalid token response"):
+            self._client(registry).list_tags()
+
+    def test_token_request_sends_no_registry_token(self):
+        registry = FakeRegistry()
+        client = self._client(registry)
+        client._token = "stale-token"  # pylint: disable=protected-access
+        client._authenticate(CHALLENGE)  # pylint: disable=protected-access
+        token_call = self._token_calls(registry)[0]
+        self.assertNotIn("Authorization", token_call[1])
+        self.assertEqual(token_call[2], {"service": "registry.example", "scope": "repository:{}:pull".format(REPO)})
 
     def test_latest_stable_tag(self):
         self.assertEqual(latest_stable_tag(["v0.2.9", "v0.2.22", "v0.2.10", "v0.3.0-rc.1", "latest", "0.9.9"]),
