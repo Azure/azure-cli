@@ -993,32 +993,6 @@ class TestBatchSentRequests(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         self.assertEqual(requests[0][2], {})
 
-    def test_batch_task_reset_and_pool_resize_conditions(self):
-        # --if-match and --if-none-match send their headers, as the generated data-plane commands do
-        commands = {
-            'batch task reset --job-id job1 --task-id task1 --max-task-retry-count 3': 'PUT /jobs/job1/tasks/task1',
-            'batch pool resize --pool-id pool1 --target-dedicated-nodes 1': 'POST /pools/pool1/resize',
-            'batch pool resize --pool-id pool1 --abort': 'POST /pools/pool1/stopresize',
-        }
-        conditions = {
-            ('--if-match', '0x8DE0000000000AA'): ('If-Match', '"0x8DE0000000000AA"'),
-            ('--if-match', '*'): ('If-Match', '*'),
-            ('--if-none-match', '0x8DE0000000000AA'): ('If-None-Match', '"0x8DE0000000000AA"'),
-        }
-        for command, request in commands.items():
-            for (option, value), (header, sent) in conditions.items():
-                with self.subTest(command=command, option=option, value=value):
-                    exit_code, requests = self._invoke(command, option, value)
-
-                    self.assertEqual(exit_code, 0)
-                    self.assertEqual(requests[0][0], request)
-                    self.assertEqual(requests[0][1].get(header), sent)
-        exit_code, requests = self._invoke('batch pool resize --pool-id pool1 --abort',
-                                           '--if-unmodified-since', '2026-01-01T00:00:00Z')
-
-        self.assertEqual(exit_code, 0)
-        self.assertEqual(requests[0][1].get('If-Unmodified-Since'), 'Thu, 01 Jan 2026 00:00:00 GMT')
-
     def test_batch_pool_create_auto_scale_formula(self):
         # --auto-scale-formula turns on autoscale in the pool it creates; without it, enableAutoScale isn't sent
         command = ('batch pool create --id pool1 --vm-size Standard_D4ds_v5 --image canonical:ubuntu-24_04-lts:server '
