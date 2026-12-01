@@ -194,6 +194,9 @@ class OciRegistryClient:
         index = self.get_manifest(tag, [MEDIA_TYPE_OCI_INDEX])
         if index is None:
             raise ClientRequestError("Version {} was not found in {}.".format(tag, self.reference))
+        if not isinstance(index.get("manifests"), list):
+            raise ClientRequestError("Unexpected artifact format: {}:{} is not a multi-platform image index "
+                                     "(mediaType '{}').".format(self.reference, tag, index.get("mediaType")))
         descriptor = select_platform(index, os_name, architecture)
         if descriptor is None:
             raise ClientRequestError("{}:{} is not available for platform {}/{}.".format(
