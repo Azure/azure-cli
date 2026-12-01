@@ -1518,11 +1518,12 @@ def _validate_private_outbound_subnet(subnet):
     if not subnet or not is_valid_resource_id(subnet):
         raise InvalidArgumentValueError('--private-outbound-subnet must be a full subnet ARM resource ID.')
     parts = parse_resource_id(subnet)
-    if (not parts.get('subscription') or not parts.get('resource_group') or
-            parts.get('namespace', '').lower() != 'microsoft.network' or
+    if not all(parts.get(key) for key in ('subscription', 'resource_group', 'child_name_1')):
+        raise InvalidArgumentValueError('--private-outbound-subnet must identify a Microsoft.Network subnet.')
+    if (parts.get('namespace', '').lower() != 'microsoft.network' or
             parts.get('type', '').lower() != 'virtualnetworks' or
             parts.get('child_type_1', '').lower() != 'subnets' or
-            not parts.get('child_name_1') or 'child_type_2' in parts):
+            'child_type_2' in parts):
         raise InvalidArgumentValueError('--private-outbound-subnet must identify a Microsoft.Network subnet.')
 
 

@@ -177,7 +177,7 @@ class MysqlPrivateOutboundTest(unittest.TestCase):
         self.assertEqual(['mysql flexible-server create', 'mysql flexible-server update'],
                          [command for command, _ in arguments])
         for _, settings in arguments:
-            self.assertEqual(['--private-outbound-subnet'], settings['options_list'])
+            self.assertEqual(['--private-outbound-subnet', '--outbound-subnet'], settings['options_list'])
             self.assertTrue(settings['is_preview'])
 
     def test_mysql_private_outbound_factory_pins_december_without_changing_default(self):
@@ -192,6 +192,14 @@ class MysqlPrivateOutboundTest(unittest.TestCase):
                 factory.assert_called_once_with(self.cmd.cli_ctx, api_version='2025-06-01-preview')
 
     def test_mysql_private_outbound_cli_update_gets_and_patches_with_december_api(self):
+        command = 'mysql flexible-server update -g testGroup -n testserver --private-outbound-subnet {} --set tags.extra=value'.format(self.subnet)
+        self._assert_cli_update(command)
+
+    def test_mysql_private_outbound_cli_update_accepts_shorter_alias(self):
+        command = 'mysql flexible-server update -g testGroup -n testserver --outbound-subnet {} --set tags.extra=value'.format(self.subnet)
+        self._assert_cli_update(command)
+
+    def _assert_cli_update(self, command):
         stdout, stderr = io.StringIO(), io.StringIO()
         with patch.object(_client_factory, 'get_mgmt_service_client', return_value=self.client) as factory, \
                 patch.object(custom, 'mysql_arguments_validator'), \
@@ -199,9 +207,7 @@ class MysqlPrivateOutboundTest(unittest.TestCase):
                 patch.object(custom, '_determine_iops', return_value=300), \
                 patch.object(custom, 'build_identity_and_data_encryption', return_value=(None, None)), \
                 redirect_stdout(stdout), redirect_stderr(stderr):
-            exit_code = DummyCli().invoke([
-                'mysql', 'flexible-server', 'update', '-g', 'testGroup', '-n', 'testserver',
-                '--private-outbound-subnet', self.subnet, '--set', 'tags.extra=value'], out_file=stdout)
+            exit_code = DummyCli().invoke(command.split(), out_file=stdout)
         self.assertEqual(0, exit_code, stderr.getvalue())
         self.assertEqual(['GET', 'PATCH'], [method for method, _ in self.requests])
         body = self.requests[-1][1]

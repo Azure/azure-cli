@@ -346,7 +346,7 @@ def load_arguments(self, _):    # pylint: disable=too-many-statements, too-many-
 
     for command in ['create', 'update']:
         with self.argument_context('mysql flexible-server ' + command) as c:
-            c.argument('private_outbound_subnet', options_list=['--private-outbound-subnet'],
+            c.argument('private_outbound_subnet', options_list=['--private-outbound-subnet', '--outbound-subnet'],
                        is_preview=True,
                        help='Full ARM resource ID of an existing subnet delegated to '
                             'Microsoft.DBforMySQL/flexibleServers for private outbound connectivity. '
