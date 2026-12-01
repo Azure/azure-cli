@@ -433,6 +433,15 @@ class TestKubeloginOci(unittest.TestCase):
         finally:
             server.close()
 
+    def test_only_oci_media_types_requested(self):
+        # The artifacts are OCI only: the index request accepts only the OCI index, the platform manifest only
+        # the OCI manifest (no Docker manifest list / Docker v2 manifest).
+        registry = FakeRegistry()
+        self._client(registry).get_platform_manifest("v0.2.22", "linux", "amd64")
+        accepts = [c[1].get("Accept") for c in registry.calls if "/manifests/" in c[0] and c[1].get("Authorization")]
+        self.assertEqual(accepts, ["application/vnd.oci.image.index.v1+json",
+                                   "application/vnd.oci.image.manifest.v1+json"])
+
     def test_unsupported_digest_algorithm_rejected(self):
         content = b'{"layers": []}'
         sha512 = "sha512:" + hashlib.sha512(content).hexdigest()

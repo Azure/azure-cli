@@ -25,7 +25,6 @@ logger = get_logger(__name__)
 
 MEDIA_TYPE_OCI_INDEX = "application/vnd.oci.image.index.v1+json"
 MEDIA_TYPE_OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json"
-MEDIA_TYPE_DOCKER_LIST = "application/vnd.docker.distribution.manifest.list.v2+json"
 ANNOTATION_TITLE = "org.opencontainers.image.title"
 
 _RETRY_STATUS_CODES = (429, 500, 502, 503, 504)
@@ -192,7 +191,7 @@ class OciRegistryClient:
         return _json(response, "manifest {}:{}".format(self.reference, reference))
 
     def get_platform_manifest(self, tag, os_name, architecture):
-        index = self.get_manifest(tag, [MEDIA_TYPE_OCI_INDEX, MEDIA_TYPE_DOCKER_LIST])
+        index = self.get_manifest(tag, [MEDIA_TYPE_OCI_INDEX])
         if index is None:
             raise ClientRequestError("Version {} was not found in {}.".format(tag, self.reference))
         descriptor = select_platform(index, os_name, architecture)
