@@ -433,6 +433,26 @@ class TestKubeloginOci(unittest.TestCase):
         finally:
             server.close()
 
+    def test_unsupported_digest_algorithm_rejected(self):
+        content = b'{"layers": []}'
+        sha512 = "sha512:" + hashlib.sha512(content).hexdigest()
+        # Manifest fetched by a non-sha256 digest is rejected instead of being accepted unverified.
+        session = mock.MagicMock()
+        session.get.side_effect = [FakeResponse(body=content)]
+        with self.assertRaisesRegex(ClientRequestError, "Unsupported digest algorithm for manifest"):
+            OciRegistryClient(REGISTRY, REPO, session=session).get_manifest(sha512, [MEDIA_TYPE_OCI_INDEX])
+        # Blob with a non-sha256 digest is rejected before it is downloaded.
+        session = mock.MagicMock()
+        with self.assertRaisesRegex(ClientRequestError, "Unsupported digest algorithm for blob"):
+            OciRegistryClient(REGISTRY, REPO, session=session).download_blob(
+                {"digest": sha512, "size": len(content)}, os.path.join(self.temp_dir, "blob"))
+        session.get.assert_not_called()
+        # Tags are not digests and are not verified.
+        session = mock.MagicMock()
+        session.get.side_effect = [FakeResponse(body=content)]
+        self.assertEqual(OciRegistryClient(REGISTRY, REPO, session=session).get_manifest(
+            "v0.2.22", [MEDIA_TYPE_OCI_INDEX]), {"layers": []})
+
     def test_blob_digest_mismatch_not_retried(self):
         registry = FakeRegistry(blob_override=b"tampered-archive!")
         client = self._client(registry)

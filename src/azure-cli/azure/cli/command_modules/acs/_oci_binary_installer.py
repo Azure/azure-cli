@@ -187,7 +187,7 @@ class OciRegistryClient:
             raise ClientRequestError("Failed to get manifest {}:{} (HTTP {}).".format(
                 self.reference, reference, response.status_code))
         content = response.content
-        if reference.startswith("sha256:"):
+        if ":" in reference:  # a digest reference (tags cannot contain ':')
             _verify_digest(content, reference, "manifest {}".format(reference))
         return _json(response, "manifest {}:{}".format(self.reference, reference))
 
@@ -220,6 +220,7 @@ class OciRegistryClient:
 
     def _download_blob_once(self, descriptor, destination):
         digest = descriptor["digest"]
+        _check_digest_algorithm(digest, "blob {}".format(digest))
         response = self.get(self._url("blobs/{}".format(digest)), stream=True)
         if response.status_code != 200:
             response.close()
@@ -249,9 +250,14 @@ def _json(response, what):
         raise ClientRequestError("Invalid response for {}: {}".format(what, ex)) from ex
 
 
-def _verify_digest(content, digest, what):
-    if not digest.startswith("sha256:"):
+def _check_digest_algorithm(digest, what):
+    """Only sha256 digests are supported; reject anything else before using it."""
+    if digest.split(":", 1)[0] != "sha256":
         raise ClientRequestError("Unsupported digest algorithm for {}: {}".format(what, digest))
+
+
+def _verify_digest(content, digest, what):
+    _check_digest_algorithm(digest, what)
     actual = "sha256:" + hashlib.sha256(content).hexdigest()
     if actual != digest:
         raise ClientRequestError("Digest mismatch for {}: got {}.".format(what, actual))
