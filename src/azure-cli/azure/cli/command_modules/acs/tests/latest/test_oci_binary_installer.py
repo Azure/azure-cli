@@ -240,8 +240,19 @@ class TestKubeloginOci(unittest.TestCase):
 
     def test_token_request_invalid_json(self):
         registry = FakeRegistry(token_failures=[FakeResponse(body=b"not json")])
-        with self.assertRaisesRegex(ClientRequestError, "Invalid token response"):
+        with self.assertRaisesRegex(ClientRequestError, "Invalid response for token request"):
             self._client(registry).list_tags()
+
+    def test_invalid_json_responses_become_client_request_error(self):
+        for responses, call, message in (
+                ([FakeResponse(body=b"<html>proxy</html>")], lambda c: c.list_tags(), "Invalid response for tags"),
+                ([FakeResponse(body=b"not json")], lambda c: c.get_manifest("v0.2.22", [MEDIA_TYPE_OCI_INDEX]),
+                 "Invalid response for manifest")):
+            with self.subTest(message=message):
+                session = mock.MagicMock()
+                session.get.side_effect = responses
+                with self.assertRaisesRegex(ClientRequestError, message):
+                    call(OciRegistryClient(REGISTRY, REPO, session=session))
 
     def test_token_request_sends_no_registry_token(self):
         registry = FakeRegistry()
@@ -587,6 +598,19 @@ class TestInstallKubeloginSource(unittest.TestCase):
                                   install_location=self.install_location, arch="amd64")
         self.assertFalse(os.path.exists(self.install_location))
 
+    @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
+    def test_china_cloud_file_system_error_is_reported(self, mock_install, _):
+        from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
+        from azure.cli.core.azclierror import FileOperationError
+        mock_install.side_effect = PermissionError(13, "Permission denied")
+        with self.assertRaises(FileOperationError) as ctx:
+            k8s_install_kubelogin(self._cmd("AzureChinaCloud"), client_version="0.2.22",
+                                  install_location=self.install_location, arch="amd64")
+        self.assertIn('Failed to install kubelogin to "{}"'.format(self.install_location), str(ctx.exception))
+        self.assertIn("Permission denied", str(ctx.exception))
+        self.assertIn("--kubelogin-install-location", ctx.exception.recommendations[0])
+
     @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
     @mock.patch("azure.cli.command_modules.acs.custom._urlretrieve")
     def test_china_cloud_explicit_source_url_uses_zip(self, mock_urlretrieve, mock_install):
@@ -668,6 +692,27 @@ class TestInstallKubectlSource(unittest.TestCase):
             k8s_install_kubectl(self._cmd("AzureChinaCloud"), client_version="1.37.2", install_location=location,
                                 arch="amd64")
         self.assertFalse(os.path.exists(location))
+
+    @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
+    def test_china_cloud_file_system_error_is_reported(self, mock_install, _):
+        from azure.cli.command_modules.acs.custom import k8s_install_kubectl
+        from azure.cli.core.azclierror import FileOperationError
+        location = os.path.join(self.temp_dir, "kubectl")
+        # Error from the installer itself (staging / os.replace), and from the chmod after it.
+        mock_install.side_effect = PermissionError(13, "Permission denied")
+        with self.assertRaises(FileOperationError) as ctx:
+            k8s_install_kubectl(self._cmd("AzureChinaCloud"), client_version="1.37.2", install_location=location,
+                                arch="amd64")
+        self.assertIn('Failed to install kubectl to "{}"'.format(location), str(ctx.exception))
+        self.assertIn("--install-location", ctx.exception.recommendations[0])
+        self.assertNotIn("--kubelogin-install-location", ctx.exception.recommendations[0])
+
+        mock_install.side_effect = lambda *args: open(args[6], "w").close()
+        with mock.patch("azure.cli.command_modules.acs.custom.os.chmod", side_effect=OSError(1, "Operation not permitted")):
+            with self.assertRaisesRegex(FileOperationError, "Operation not permitted"):
+                k8s_install_kubectl(self._cmd("AzureChinaCloud"), client_version="1.37.2", install_location=location,
+                                    arch="amd64")
 
     @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
     @mock.patch("azure.cli.command_modules.acs.custom._urlretrieve")

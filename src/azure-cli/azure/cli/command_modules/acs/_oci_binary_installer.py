@@ -146,10 +146,7 @@ class OciRegistryClient:
         if response.status_code != 200:
             raise ClientRequestError("Failed to get an anonymous token from {} (HTTP {}).".format(
                 realm, response.status_code))
-        try:
-            body = response.json()
-        except ValueError as ex:
-            raise ClientRequestError("Invalid token response from {}: {}".format(realm, ex)) from ex
+        body = _json(response, "token request to {}".format(realm))
         self._token = body.get("token") or body.get("access_token")
         if not self._token:
             raise ClientRequestError("Registry {} returned no anonymous token.".format(self.registry))
@@ -171,7 +168,7 @@ class OciRegistryClient:
             if response.status_code != 200:
                 raise ClientRequestError("Failed to list tags of {} (HTTP {}).".format(
                     self.reference, response.status_code))
-            tags.extend(response.json().get("tags") or [])
+            tags.extend(_json(response, "tags of {}".format(self.reference)).get("tags") or [])
             match = _LINK_NEXT.search(response.headers.get("Link", ""))
             url = requests.compat.urljoin(url, match.group(1)) if match else None
         return tags
@@ -192,7 +189,7 @@ class OciRegistryClient:
         content = response.content
         if reference.startswith("sha256:"):
             _verify_digest(content, reference, "manifest {}".format(reference))
-        return response.json()
+        return _json(response, "manifest {}:{}".format(self.reference, reference))
 
     def get_platform_manifest(self, tag, os_name, architecture):
         index = self.get_manifest(tag, [MEDIA_TYPE_OCI_INDEX, MEDIA_TYPE_DOCKER_LIST])
@@ -242,6 +239,14 @@ class OciRegistryClient:
                 digest, expected_size, size))
         if "sha256:" + sha256.hexdigest() != digest:
             raise ClientRequestError("Digest mismatch for blob {}: got sha256:{}.".format(digest, sha256.hexdigest()))
+
+
+def _json(response, what):
+    """Parse a JSON response body; an unexpected body is reported as a ClientRequestError."""
+    try:
+        return response.json()
+    except ValueError as ex:
+        raise ClientRequestError("Invalid response for {}: {}".format(what, ex)) from ex
 
 
 def _verify_digest(content, digest, what):

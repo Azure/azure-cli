@@ -3030,7 +3030,7 @@ def k8s_install_kubectl(cmd, client_version='latest', install_location=None, sou
     if not source_url:
         if cmd.cli_ctx.cloud.name.lower() == 'azurechinacloud':
             _k8s_install_cli_from_registry('kubectl', _KUBECTL_REPOSITORY, client_version, install_location,
-                                           arch, '--base-src-url')
+                                           arch, '--base-src-url', '--install-location')
             return
         source_url = "https://dl.k8s.io/release"
 
@@ -3135,7 +3135,7 @@ def k8s_install_kubelogin(cmd, client_version='latest', install_location=None, s
     if not source_url:
         if cloud_name.lower() == 'azurechinacloud':
             _k8s_install_cli_from_registry('kubelogin', _KUBELOGIN_REPOSITORY, client_version, install_location,
-                                           arch, '--kubelogin-base-src-url')
+                                           arch, '--kubelogin-base-src-url', '--kubelogin-install-location')
             return
         source_url = 'https://github.com/Azure/kubelogin/releases/download'
 
@@ -3198,7 +3198,9 @@ _KUBECTL_REPOSITORY = 'aks/packages/cli/kubernetes/kubectl'
 
 
 def _k8s_install_cli_from_registry(cli_name, repository, client_version, install_location, arch,
-                                   override_flag):
+                                   source_url_option, install_location_option):
+    """Install `cli_name` from the CLI OCI registry. `source_url_option` / `install_location_option` are the
+    command options that select another download source / install location, named in error recommendations."""
     from azure.cli.command_modules.acs._oci_binary_installer import install_binary_from_registry
 
     system = platform.system()
@@ -3213,18 +3215,23 @@ def _k8s_install_cli_from_registry(cli_name, repository, client_version, install
 
     validate_install_location(install_location, binary_name)
     install_dir, cli = os.path.dirname(install_location), os.path.basename(install_location)
-    if not os.path.exists(install_dir):
-        os.makedirs(install_dir)
 
     version = client_version if client_version == 'latest' else 'v{}'.format(client_version.lstrip('vV'))
     try:
+        if not os.path.exists(install_dir):
+            os.makedirs(install_dir)
         install_binary_from_registry(_CLI_REGISTRY, repository, cli_name, version, os_name, arch, install_location)
+        os.chmod(install_location, os.stat(install_location).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     except ClientRequestError as ex:
         raise ClientRequestError(
             'Failed to install {} from {}/{}: {}'.format(cli_name, _CLI_REGISTRY, repository, ex),
             recommendation='Please retry later, or use {} to download {} from another source.'.format(
-                override_flag, cli_name)) from ex
-    os.chmod(install_location, os.stat(install_location).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+                source_url_option, cli_name)) from ex
+    except OSError as ex:
+        raise FileOperationError(
+            'Failed to install {} to "{}": {}'.format(cli_name, install_location, ex),
+            recommendation='Use {} to install to a writable directory, or make sure {} is not running.'.format(
+                install_location_option, cli_name)) from ex
 
     if system == 'Windows':
         handle_windows_post_install(install_dir, cli)
