@@ -15,7 +15,7 @@ import tempfile
 import zipfile
 
 import requests
-from azure.cli.core.azclierror import ClientRequestError
+from azure.cli.core.azclierror import ClientRequestError, ResourceNotFoundError
 from azure.cli.core.decorators import retry
 from knack.log import get_logger
 from requests.adapters import HTTPAdapter
@@ -193,10 +193,10 @@ class OciRegistryClient:
     def get_platform_manifest(self, tag, os_name, architecture):
         index = self.get_manifest(tag, [MEDIA_TYPE_OCI_INDEX])
         if index is None:
-            raise ClientRequestError("Version {} was not found in {}.".format(tag, self.reference))
+            raise ResourceNotFoundError("Version {} was not found in {}.".format(tag, self.reference))
         descriptor = select_platform(index, os_name, architecture)
         if descriptor is None:
-            raise ClientRequestError("{}:{} is not available for platform {}/{}.".format(
+            raise ResourceNotFoundError("{}:{} is not available for platform {}/{}.".format(
                 self.reference, tag, os_name, architecture))
         manifest = self.get_manifest(descriptor["digest"], [MEDIA_TYPE_OCI_MANIFEST])
         if manifest is None:

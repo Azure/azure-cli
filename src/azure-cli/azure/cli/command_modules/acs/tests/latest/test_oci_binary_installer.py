@@ -8,6 +8,7 @@ import http.server
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import tempfile
@@ -29,7 +30,7 @@ from azure.cli.command_modules.acs._oci_binary_installer import (
     parse_bearer_challenge,
     select_platform,
 )
-from azure.cli.core.azclierror import ClientRequestError
+from azure.cli.core.azclierror import ClientRequestError, ResourceNotFoundError
 
 REGISTRY = "registry.example"
 REPO = "aks/packages/cli/azure/kubelogin"
@@ -178,7 +179,8 @@ class FakeRegistry:
             return FakeResponse(body={"access_token": "anon-token"})
         if (headers or {}).get("Authorization") != "Bearer anon-token":
             return FakeResponse(401, headers={"WWW-Authenticate": CHALLENGE})
-        path = url.split("/v2/{}/".format(REPO), 1)[1]
+        # Any repository: path after /v2/<repo>/ (tags/list, manifests/<ref>, blobs/<digest>).
+        path = re.split(r"/v2/.+?/(?=tags/list$|manifests/|blobs/)", url, maxsplit=1)[1]
         if path == "tags/list":
             return FakeResponse(body={"name": REPO, "tags": self.tags})
         if path.startswith("manifests/"):
@@ -300,11 +302,11 @@ class TestKubeloginOci(unittest.TestCase):
                 self.assertEqual(f.read(), "{}-{}-binary".format(os_name, arch).encode())
 
     def test_missing_platform(self):
-        with self.assertRaisesRegex(ClientRequestError, "not available for platform linux/s390x"):
+        with self.assertRaisesRegex(ResourceNotFoundError, "not available for platform linux/s390x"):
             self._client(FakeRegistry()).get_platform_manifest("v0.2.22", "linux", "s390x")
 
     def test_missing_version(self):
-        with self.assertRaisesRegex(ClientRequestError, "v9.9.9 was not found"):
+        with self.assertRaisesRegex(ResourceNotFoundError, "v9.9.9 was not found"):
             self._client(FakeRegistry()).get_platform_manifest("v9.9.9", "linux", "amd64")
 
     def test_digest_mismatch(self):
@@ -769,6 +771,92 @@ class TestInstallKubectlSource(unittest.TestCase):
                                     source_url=source_url, arch="amd64")
                 self.assertTrue(mock_urlretrieve.call_args[0][0].startswith(prefix + "v1.37.2/bin/"))
         mock_install.assert_not_called()
+
+
+class TestUnpublishedVersion(unittest.TestCase):
+    """A pinned version (or platform) that is not published to mcr.azure.cn: the error recommends installing it
+    from its upstream release with an explicit version and base source URL, and that recommendation works."""
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir)
+
+    @staticmethod
+    def _cmd(cloud_name):
+        cmd = mock.MagicMock()
+        cmd.cli_ctx.cloud.name = cloud_name
+        return cmd
+
+    def _assert_not_found(self, install, version, expected_recommendation):
+        location = os.path.join(self.temp_dir, "bin", "cli")
+        with mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux"), \
+                mock.patch("azure.cli.command_modules.acs._oci_binary_installer.requests.Session") as session_cls:
+            registry = FakeRegistry(tags=["v0.2.22", "v1.37.2"])
+            session_cls.return_value.get.side_effect = registry.get
+            with self.assertRaises(ResourceNotFoundError) as ctx:
+                install(self._cmd("AzureChinaCloud"), client_version=version, install_location=location,
+                        arch="amd64")
+        self.assertIn("was not found", str(ctx.exception))
+        self.assertEqual(ctx.exception.recommendations[0],
+                         "To install this version from its upstream release instead, specify the version and the "
+                         "source explicitly, for example: az aks install-cli " + expected_recommendation)
+        self.assertFalse(os.path.exists(location))
+
+    def test_kubectl_missing_version_recommends_explicit_source(self):
+        from azure.cli.command_modules.acs.custom import k8s_install_kubectl
+        for version in ("1.30.0", "v1.30.0"):
+            with self.subTest(version=version):
+                self._assert_not_found(k8s_install_kubectl, version,
+                                       "--client-version 1.30.0 --base-src-url https://dl.k8s.io/release")
+
+    def test_kubelogin_missing_version_recommends_explicit_source(self):
+        from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
+        self._assert_not_found(k8s_install_kubelogin, "0.1.4",
+                               "--kubelogin-version 0.1.4 --kubelogin-base-src-url "
+                               "https://github.com/Azure/kubelogin/releases/download")
+
+    @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
+    def test_missing_platform_recommends_explicit_source(self, mock_install, _):
+        from azure.cli.command_modules.acs.custom import k8s_install_kubectl
+        mock_install.side_effect = ResourceNotFoundError("v1.37.2 is not available for platform linux/arm64.")
+        with self.assertRaises(ResourceNotFoundError) as ctx:
+            k8s_install_kubectl(self._cmd("AzureChinaCloud"), client_version="1.37.2",
+                                install_location=os.path.join(self.temp_dir, "kubectl"), arch="arm64")
+        self.assertIn("--client-version 1.37.2 --base-src-url https://dl.k8s.io/release",
+                      ctx.exception.recommendations[0])
+
+    @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
+    @mock.patch("azure.cli.command_modules.acs.custom._urlretrieve")
+    def test_recommended_override_installs_from_upstream(self, mock_urlretrieve, mock_install, _):
+        # Following the recommendation in AzureChinaCloud bypasses the registry and downloads the pinned version.
+        from azure.cli.command_modules.acs.custom import k8s_install_kubectl, k8s_install_kubelogin
+        from azure.cli.command_modules.acs.tests.latest.utils import create_kubelogin_zip
+        mock_urlretrieve.side_effect = lambda _, path: open(path, "w").close()
+        k8s_install_kubectl(self._cmd("AzureChinaCloud"), client_version="1.30.0",
+                            install_location=os.path.join(self.temp_dir, "kubectl"),
+                            source_url="https://dl.k8s.io/release", arch="amd64")
+        self.assertEqual(mock_urlretrieve.call_args[0][0], "https://dl.k8s.io/release/v1.30.0/bin/linux/amd64/kubectl")
+        mock_urlretrieve.side_effect = create_kubelogin_zip
+        k8s_install_kubelogin(self._cmd("AzureChinaCloud"), client_version="0.1.4",
+                              install_location=os.path.join(self.temp_dir, "kubelogin"),
+                              source_url="https://github.com/Azure/kubelogin/releases/download", arch="amd64")
+        self.assertEqual(mock_urlretrieve.call_args[0][0],
+                         "https://github.com/Azure/kubelogin/releases/download/v0.1.4/kubelogin.zip")
+        mock_install.assert_not_called()
+
+    @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
+    def test_other_registry_errors_keep_retry_recommendation(self, mock_install, _):
+        from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
+        mock_install.side_effect = ClientRequestError("Failed to reach registry mcr.azure.cn")
+        with self.assertRaises(ClientRequestError) as ctx:
+            k8s_install_kubelogin(self._cmd("AzureChinaCloud"), client_version="0.2.22",
+                                  install_location=os.path.join(self.temp_dir, "kubelogin"), arch="amd64")
+        self.assertIn("Please retry later, or use --kubelogin-base-src-url", ctx.exception.recommendations[0])
 
 
 if __name__ == "__main__":
