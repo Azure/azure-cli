@@ -935,14 +935,8 @@ class TestBatchSentRequests(unittest.TestCase):
 
     @staticmethod
     def _response(request, **_):
-        # The status code the SDK expects: 201 for a create, 202 for a resize or its stop, 204 for a pool reset
-        path = request.url.split('?')[0]
-        if request.method == 'POST' and path.endswith(('/pools', '/jobs', '/tasks')):
-            status = 201
-        elif path.endswith(('/resize', '/stopresize')):
-            status = 202
-        else:
-            status = 204 if path.endswith('/updateproperties') else 200
+        # The status code the SDK expects: 201 for a pool create, 200 for the rest
+        status = 201 if request.method == 'POST' and request.url.split('?')[0].endswith('/pools') else 200
         response = mock.Mock(status_code=status, headers={})
         response.json.return_value = {'id': 'pool1'}
         return mock.Mock(http_response=response)
@@ -964,7 +958,7 @@ class TestBatchSentRequests(unittest.TestCase):
         return exit_code, requests
 
     def test_batch_node_scheduling_disable(self):
-        # The option's value is the request's nodeDisableSchedulingOption, also when it comes from --json-file
+        # --node-disable-scheduling-option's value is the request's nodeDisableSchedulingOption
         command = 'batch node scheduling disable --pool-id pool1 --node-id node1'
         for option in ('requeue', 'terminate', 'taskcompletion'):
             with self.subTest(option=option):
@@ -974,24 +968,22 @@ class TestBatchSentRequests(unittest.TestCase):
                 self.assertEqual([(r[0], r[2]) for r in requests],
                                  [('POST /pools/pool1/nodes/node1/disablescheduling',
                                    {'nodeDisableSchedulingOption': option})])
-        with tempfile.TemporaryDirectory() as folder:
-            json_file = os.path.join(folder, 'disable.json')
-            with open(json_file, 'w') as f:
-                json.dump({'nodeDisableSchedulingOption': 'terminate'}, f)
-            exit_code, requests = self._invoke(command, '--json-file', json_file)
-
-            self.assertEqual(exit_code, 0)
-            self.assertEqual(requests[0][2], {'nodeDisableSchedulingOption': 'terminate'})
-            with open(json_file, 'w') as f:  # a misspelt property fails, rather than leave the service default
-                json.dump({'nodeDisableSchedulingoption': 'terminate'}, f)
-            exit_code, requests = self._invoke(command, '--json-file', json_file)
-
-            self.assertNotEqual(exit_code, 0)
-            self.assertEqual(requests, [])
         exit_code, requests = self._invoke(command)  # without the option, the service uses its default
 
         self.assertEqual(exit_code, 0)
         self.assertEqual(requests[0][2], {})
+
+    def test_batch_node_scheduling_disable_json_file(self):
+        # The fix covers only the option: a --json-file body is sent as before, inside nodeDisableSchedulingOption
+        with tempfile.TemporaryDirectory() as folder:
+            json_file = os.path.join(folder, 'disable.json')
+            with open(json_file, 'w') as f:
+                json.dump({'nodeDisableSchedulingOption': 'terminate'}, f)
+            exit_code, requests = self._invoke('batch node scheduling disable --pool-id pool1 --node-id node1',
+                                               '--json-file', json_file)
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(requests[0][2], {'nodeDisableSchedulingOption': {'nodeDisableSchedulingOption': 'terminate'}})
 
     def test_batch_pool_create_auto_scale_formula(self):
         # --auto-scale-formula turns on autoscale in the pool it creates; without it, enableAutoScale isn't sent

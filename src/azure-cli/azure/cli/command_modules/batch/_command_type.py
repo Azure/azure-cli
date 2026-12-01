@@ -483,16 +483,12 @@ class AzureBatchDataPlaneCommand:
                             param_value)
                     except KeyError:
                         continue
+                # azure-batch's disable_node_scheduling builds the request body itself and takes only the option's
+                # value as 'parameters' (its docstring says the whole body), so pass just the value of
+                # --node-disable-scheduling-option. A --json-file body is passed on as before.
+                if operation.endswith('.disable_node_scheduling') and isinstance(kwargs.get('parameters'), dict):
+                    kwargs['parameters'] = kwargs['parameters'].get('nodeDisableSchedulingOption')
             self.filter_args(kwargs)
-            # azure-batch's disable_node_scheduling builds the request body itself and takes only the option's value
-            # as 'parameters' (its docstring says the whole body), so pass just the value
-            if operation.endswith('.disable_node_scheduling') and isinstance(kwargs.get('parameters'), dict):
-                unknown = sorted(set(kwargs['parameters']) - {'nodeDisableSchedulingOption'})
-                if unknown:  # a misspelt property would otherwise be dropped, and the service would use its default
-                    from azure.cli.core.azclierror import InvalidArgumentValueError
-                    raise InvalidArgumentValueError(f"Unknown property in --json-file: {', '.join(unknown)}. "
-                                                    "This command takes only nodeDisableSchedulingOption.")
-                kwargs['parameters'] = kwargs['parameters'].get('nodeDisableSchedulingOption')
             # Make request
             result = _get_operation()(client, **kwargs)
 
