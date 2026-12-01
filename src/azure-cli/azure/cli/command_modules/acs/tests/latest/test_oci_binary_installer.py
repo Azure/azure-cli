@@ -4,11 +4,14 @@
 # --------------------------------------------------------------------------------------------
 
 import hashlib
+import http.server
 import io
 import json
 import os
 import shutil
+import socket
 import tempfile
+import threading
 import unittest
 import zipfile
 from unittest import mock
@@ -17,6 +20,7 @@ import requests
 from azure.cli.command_modules.acs._oci_binary_installer import (
     MEDIA_TYPE_OCI_INDEX,
     OciRegistryClient,
+    create_session,
     extract_single_file,
     binary_path_in_archive,
     get_archive_layer,
@@ -47,6 +51,68 @@ def _zip(files):
         for name, content in files.items():
             archive.writestr(name, content)
     return buffer.getvalue()
+
+
+class _FlakyRegistryServer:
+    """Local HTTP registry: anonymous token endpoint plus tags/list (bearer required), and blobs. `failures` maps a
+    path to the failures it returns first, in order: an HTTP status, "drop" (close the connection without a
+    response) or "cut" (blob only: send the headers and part of the body, then close)."""
+
+    def __init__(self, failures, blob=b""):
+        self.failures = {path: list(items) for path, items in failures.items()}
+        self.hits, self.headers, self.blob = {}, {}, blob
+        owner = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):  # pylint: disable=arguments-differ
+                pass
+
+            def _reply(self, status, body=b"", headers=None):
+                self.send_response(status)
+                for key, value in (headers or {}).items():
+                    self.send_header(key, value)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):  # pylint: disable=invalid-name
+                path = self.path.split("?", 1)[0]
+                owner.hits[path] = owner.hits.get(path, 0) + 1
+                owner.headers[path] = dict(self.headers)
+                pending = owner.failures.get(path)
+                failure = pending.pop(0) if pending else None
+                if failure == "drop":
+                    self.close_connection = True
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                    return
+                if failure == "cut":
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(owner.blob)))
+                    self.end_headers()
+                    self.wfile.write(owner.blob[:len(owner.blob) // 2])
+                    self.wfile.flush()
+                    self.close_connection = True
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                    return
+                if failure:
+                    self._reply(failure)
+                elif path == "/oauth2/token":
+                    self._reply(200, json.dumps({"access_token": "anon-token"}).encode())
+                elif self.headers.get("Authorization") != "Bearer anon-token":
+                    challenge = 'Bearer realm="http://{}/oauth2/token",service="local"'.format(owner.address)
+                    self._reply(401, headers={"WWW-Authenticate": challenge})
+                elif path.endswith("/tags/list"):
+                    self._reply(200, json.dumps({"tags": ["v0.2.22"]}).encode())
+                else:
+                    self._reply(200, owner.blob)
+
+        self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.address = "127.0.0.1:{}".format(self._server.server_address[1])
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self._server.shutdown()
+        self._server.server_close()
 
 
 class FakeResponse:
@@ -158,23 +224,13 @@ class TestKubeloginOci(unittest.TestCase):
     def _token_calls(registry):
         return [c for c in registry.calls if c[0].endswith("/oauth2/token")]
 
-    def test_token_request_retries_transient_failures(self):
-        for failure in (FakeResponse(503), FakeResponse(429), requests.ConnectionError("reset"), requests.Timeout()):
+    def test_token_request_gives_up_with_client_request_error(self):
+        for failure, message in ((FakeResponse(503), "anonymous token .*HTTP 503"),
+                                 (requests.ConnectionError("reset"), "Failed to reach registry .*oauth2/token")):
             with self.subTest(failure=failure):
                 registry = FakeRegistry(token_failures=[failure])
-                self.assertEqual(self._client(registry).list_tags(), ["v0.2.21", "v0.2.22"])
-                self.assertEqual(len(self._token_calls(registry)), 2)
-
-    def test_token_request_gives_up_with_client_request_error(self):
-        for failure in (FakeResponse(503), requests.ConnectionError("reset")):
-            with self.subTest(failure=failure):
-                registry = FakeRegistry(token_failures=[failure] * 10)
-                session = mock.MagicMock()
-                session.get.side_effect = registry.get
-                client = OciRegistryClient(REGISTRY, REPO, session=session, retries=2, backoff=0)
-                with self.assertRaisesRegex(ClientRequestError, "oauth2/token"):
-                    client.list_tags()
-                self.assertEqual(len(self._token_calls(registry)), 3)
+                with self.assertRaisesRegex(ClientRequestError, message):
+                    self._client(registry).list_tags()
 
     def test_token_request_non_retryable_error(self):
         registry = FakeRegistry(token_failures=[FakeResponse(403)])
@@ -288,21 +344,51 @@ class TestKubeloginOci(unittest.TestCase):
         with self.assertRaisesRegex(ClientRequestError, "not a valid zip"):
             extract_single_file(archive, "bin/linux_amd64/kubelogin", dest)
 
-    def test_retries_on_server_error_and_connection_error(self):
-        session = mock.MagicMock()
-        session.get.side_effect = [FakeResponse(503), requests.ConnectionError("reset"),
-                                   FakeResponse(body={"tags": ["v0.2.22"]})]
-        client = OciRegistryClient(REGISTRY, REPO, session=session, backoff=0)
-        self.assertEqual(client.list_tags(), ["v0.2.22"])
-        self.assertEqual(session.get.call_count, 3)
+    def test_transport_errors_become_client_request_error(self):
+        for error in (requests.ConnectionError("reset"), requests.Timeout(),
+                      requests.exceptions.RetryError("too many 503 error responses")):
+            with self.subTest(error=error):
+                session = mock.MagicMock()
+                session.get.side_effect = error
+                with self.assertRaisesRegex(ClientRequestError, "Failed to reach registry"):
+                    OciRegistryClient(REGISTRY, REPO, session=session).list_tags()
 
-    def test_gives_up_after_retries(self):
-        session = mock.MagicMock()
-        session.get.return_value = FakeResponse(503)
-        client = OciRegistryClient(REGISTRY, REPO, session=session, retries=2, backoff=0)
-        with self.assertRaisesRegex(ClientRequestError, "HTTP 503"):
-            client.list_tags()
-        self.assertEqual(session.get.call_count, 3)
+    def test_session_retry_policy(self):
+        retry = create_session(3, 1.0).get_adapter("https://registry.example/").max_retries
+        self.assertEqual(retry.total, 3)
+        self.assertEqual(retry.backoff_factor, 1.0)
+        self.assertEqual(set(retry.status_forcelist), {429, 500, 502, 503, 504})
+        self.assertEqual(set(retry.allowed_methods), {"GET"})
+        self.assertTrue(retry.respect_retry_after_header)
+        self.assertFalse(retry.raise_on_status)
+
+    def test_session_retries_over_the_wire(self):
+        # Real HTTP to a local server, so the urllib3 Retry policy of create_session is exercised end to end:
+        # the anonymous token request and the registry requests are retried on 503 and on dropped connections.
+        server = _FlakyRegistryServer({"/oauth2/token": [503, "drop"], "/v2/{}/tags/list".format(REPO): [503]})
+        try:
+            session = create_session(3, 0)
+            session.mount("http://", session.get_adapter("https://registry.example/"))
+            client = OciRegistryClient(server.address, REPO, session=session)
+            client._url = lambda path: "http://{}/v2/{}/{}".format(server.address, REPO, path)  # pylint: disable=protected-access
+            self.assertEqual(client.list_tags(), ["v0.2.22"])
+            self.assertEqual(server.hits["/oauth2/token"], 3)
+            self.assertNotIn("Authorization", server.headers["/oauth2/token"])
+            self.assertEqual(server.hits["/v2/{}/tags/list".format(REPO)], 3)  # 401, 503, 200
+        finally:
+            server.close()
+
+        server = _FlakyRegistryServer({"/oauth2/token": [503] * 5})
+        try:
+            session = create_session(2, 0)
+            session.mount("http://", session.get_adapter("https://registry.example/"))
+            client = OciRegistryClient(server.address, REPO, session=session)
+            client._url = lambda path: "http://{}/v2/{}/{}".format(server.address, REPO, path)  # pylint: disable=protected-access
+            with self.assertRaisesRegex(ClientRequestError, "anonymous token .*HTTP 503"):
+                client.list_tags()
+            self.assertEqual(server.hits["/oauth2/token"], 3)
+        finally:
+            server.close()
 
     def test_install_keeps_existing_binary_on_failure(self):
         install_location = os.path.join(self.temp_dir, "kubelogin")

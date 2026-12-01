@@ -12,12 +12,13 @@ import hashlib
 import os
 import re
 import tempfile
-import time
 import zipfile
 
 import requests
 from azure.cli.core.azclierror import ClientRequestError
 from knack.log import get_logger
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 logger = get_logger(__name__)
 
@@ -91,13 +92,23 @@ def extract_single_file(archive_path, expected_member, destination):
         raise ClientRequestError("Downloaded archive is not a valid zip: {}".format(ex)) from ex
 
 
+def create_session(retries, backoff):
+    """requests session whose transport retries connection errors and 429/5xx responses (honoring Retry-After)
+    with exponential backoff. After the last retry the response is returned, so callers report its status."""
+    retry = Retry(total=retries, backoff_factor=backoff, status_forcelist=_RETRY_STATUS_CODES,
+                  allowed_methods=frozenset({"GET"}), respect_retry_after_header=True, raise_on_status=False)
+    session = requests.Session()
+    session.mount("https://", HTTPAdapter(max_retries=retry))
+    return session
+
+
 class OciRegistryClient:
     """Anonymous pull client for one repository of an OCI distribution registry."""
 
     def __init__(self, registry, repository, session=None, timeout=(10, 60), retries=3, backoff=1.0):
         self.registry = registry
         self.repository = repository
-        self.session = session or requests.Session()
+        self.session = session or create_session(retries, backoff)
         self.timeout = timeout
         self.retries = retries
         self.backoff = backoff
@@ -111,26 +122,16 @@ class OciRegistryClient:
         return "https://{}/v2/{}/{}".format(self.registry, self.repository, path)
 
     def _send(self, url, headers=None, stream=False, params=None, authorize=True):
-        """GET with bounded retries on 429/5xx and connection errors; the registry token is attached only if
-        `authorize` (never to the token request itself)."""
+        """GET through the session; retries on connection errors and 429/5xx come from the session's urllib3
+        Retry policy. The registry token is attached only if `authorize` (never to the token request itself)."""
         headers = dict(headers or {})
         if authorize and self._token:
             headers["Authorization"] = "Bearer {}".format(self._token)
-        last_error = None
-        for attempt in range(self.retries + 1):
-            try:
-                response = self.session.get(url, headers=headers, params=params, stream=stream,
-                                            timeout=self.timeout, allow_redirects=True)
-            except (requests.ConnectionError, requests.Timeout) as ex:
-                last_error = ex
-            else:
-                if response.status_code not in _RETRY_STATUS_CODES:
-                    return response
-                last_error = "HTTP {}".format(response.status_code)
-                response.close()
-            if attempt < self.retries:
-                time.sleep(self.backoff * (2 ** attempt))
-        raise ClientRequestError("Failed to reach registry {} ({}): {}".format(self.registry, url, last_error))
+        try:
+            return self.session.get(url, headers=headers, params=params, stream=stream, timeout=self.timeout,
+                                    allow_redirects=True)
+        except (requests.ConnectionError, requests.Timeout, requests.exceptions.RetryError) as ex:
+            raise ClientRequestError("Failed to reach registry {} ({}): {}".format(self.registry, url, ex)) from ex
 
     def _authenticate(self, challenge_header):
         params = parse_bearer_challenge(challenge_header)
