@@ -16,6 +16,7 @@ import zipfile
 
 import requests
 from azure.cli.core.azclierror import ClientRequestError
+from azure.cli.core.decorators import retry
 from knack.log import get_logger
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -32,6 +33,8 @@ _STABLE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 _BEARER_PARAM = re.compile(r'(\w+)="([^"]*)"')
 _LINK_NEXT = re.compile(r'<([^>]+)>\s*;\s*rel="?next"?')
 _CHUNK_SIZE = 1024 * 1024
+# Failures while streaming a response body (after the headers), which the session's Retry does not cover.
+_STREAM_ERRORS = (requests.exceptions.ChunkedEncodingError, requests.ConnectionError, requests.Timeout)
 
 
 def parse_bearer_challenge(header):
@@ -95,10 +98,10 @@ def extract_single_file(archive_path, expected_member, destination):
 def create_session(retries, backoff):
     """requests session whose transport retries connection errors and 429/5xx responses (honoring Retry-After)
     with exponential backoff. After the last retry the response is returned, so callers report its status."""
-    retry = Retry(total=retries, backoff_factor=backoff, status_forcelist=_RETRY_STATUS_CODES,
-                  allowed_methods=frozenset({"GET"}), respect_retry_after_header=True, raise_on_status=False)
+    retry_policy = Retry(total=retries, backoff_factor=backoff, status_forcelist=_RETRY_STATUS_CODES,
+                         allowed_methods=frozenset({"GET"}), respect_retry_after_header=True, raise_on_status=False)
     session = requests.Session()
-    session.mount("https://", HTTPAdapter(max_retries=retry))
+    session.mount("https://", HTTPAdapter(max_retries=retry_policy))
     return session
 
 
@@ -205,10 +208,24 @@ class OciRegistryClient:
         return manifest
 
     def download_blob(self, descriptor, destination):
-        """Stream a blob to `destination`, verifying its size and sha256 digest."""
+        """Stream a blob to `destination`, verifying its size and sha256 digest.
+
+        The session retries until the response headers arrive; a transfer interrupted while streaming the body
+        (connection reset, read timeout) is retried here as a whole, rewriting `destination` from the start.
+        A size or digest mismatch of a complete transfer is not retried."""
+        download = retry(retry_times=self.retries + 1, interval=self.backoff,
+                         exceptions=_STREAM_ERRORS)(self._download_blob_once)
+        try:
+            download(descriptor, destination)
+        except _STREAM_ERRORS as ex:
+            raise ClientRequestError("Failed to download blob {} from {}: {}".format(
+                descriptor["digest"], self.reference, ex)) from ex
+
+    def _download_blob_once(self, descriptor, destination):
         digest = descriptor["digest"]
         response = self.get(self._url("blobs/{}".format(digest)), stream=True)
         if response.status_code != 200:
+            response.close()
             raise ClientRequestError("Failed to download blob {} from {} (HTTP {}).".format(
                 digest, self.reference, response.status_code))
         sha256 = hashlib.sha256()

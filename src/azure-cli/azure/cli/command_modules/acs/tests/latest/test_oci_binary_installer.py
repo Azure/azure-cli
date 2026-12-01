@@ -390,6 +390,47 @@ class TestKubeloginOci(unittest.TestCase):
         finally:
             server.close()
 
+    def _local_client(self, server, retries=3):
+        session = create_session(retries, 0)
+        session.mount("http://", session.get_adapter("https://registry.example/"))
+        client = OciRegistryClient(server.address, REPO, session=session, retries=retries, backoff=0)
+        client._url = lambda path: "http://{}/v2/{}/{}".format(server.address, REPO, path)  # pylint: disable=protected-access
+        return client
+
+    def test_blob_download_retries_interrupted_stream(self):
+        blob = os.urandom(256 * 1024)
+        descriptor = {"digest": _digest(blob), "size": len(blob)}
+        server = _FlakyRegistryServer({"/v2/{}/blobs/{}".format(REPO, descriptor["digest"]): ["cut", "cut"]}, blob=blob)
+        try:
+            destination = os.path.join(self.temp_dir, "blob")
+            self._local_client(server).download_blob(descriptor, destination)
+            with open(destination, "rb") as f:
+                self.assertEqual(f.read(), blob)  # rewritten from the start, no bytes left over from cut attempts
+            self.assertEqual(server.hits["/v2/{}/blobs/{}".format(REPO, descriptor["digest"])], 4)  # 2 cut, 401, ok
+        finally:
+            server.close()
+
+    def test_blob_download_gives_up_with_client_request_error(self):
+        blob = os.urandom(64 * 1024)
+        descriptor = {"digest": _digest(blob), "size": len(blob)}
+        blob_path = "/v2/{}/blobs/{}".format(REPO, descriptor["digest"])
+        server = _FlakyRegistryServer({blob_path: ["cut"] * 10}, blob=blob)
+        try:
+            with self.assertRaisesRegex(ClientRequestError, "Failed to download blob"):
+                self._local_client(server, retries=2).download_blob(descriptor, os.path.join(self.temp_dir, "blob"))
+            self.assertEqual(server.hits[blob_path], 3)  # retries + 1 attempts, each cut mid-body
+        finally:
+            server.close()
+
+    def test_blob_digest_mismatch_not_retried(self):
+        registry = FakeRegistry(blob_override=b"tampered-archive!")
+        client = self._client(registry)
+        layer = dict(get_archive_layer(client.get_platform_manifest("v0.2.22", "linux", "amd64")),
+                     size=len(b"tampered-archive!"))
+        with self.assertRaisesRegex(ClientRequestError, "Digest mismatch"):
+            client.download_blob(layer, os.path.join(self.temp_dir, "kubelogin.zip"))
+        self.assertEqual(len([c for c in registry.calls if "/blobs/" in c[0]]), 1)
+
     def test_install_keeps_existing_binary_on_failure(self):
         install_location = os.path.join(self.temp_dir, "kubelogin")
         with open(install_location, "wb") as f:
