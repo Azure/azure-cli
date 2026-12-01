@@ -220,6 +220,9 @@ class OciRegistryClient:
     def _download_blob_once(self, descriptor, destination):
         digest = descriptor["digest"]
         _check_digest_algorithm(digest, "blob {}".format(digest))
+        expected_size = descriptor.get("size")
+        if not isinstance(expected_size, int) or isinstance(expected_size, bool) or expected_size < 0:
+            raise ClientRequestError("Blob descriptor {} has no valid size: {!r}.".format(digest, expected_size))
         response = self.get(self._url("blobs/{}".format(digest)), stream=True)
         if response.status_code != 200:
             response.close()
@@ -233,8 +236,7 @@ class OciRegistryClient:
                     sha256.update(chunk)
                     size += len(chunk)
                     f.write(chunk)
-        expected_size = descriptor.get("size")
-        if expected_size is not None and size != expected_size:
+        if size != expected_size:
             raise ClientRequestError("Size mismatch for blob {}: expected {}, got {}.".format(
                 digest, expected_size, size))
         if "sha256:" + sha256.hexdigest() != digest:

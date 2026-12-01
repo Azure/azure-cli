@@ -442,6 +442,19 @@ class TestKubeloginOci(unittest.TestCase):
         self.assertEqual(accepts, ["application/vnd.oci.image.index.v1+json",
                                    "application/vnd.oci.image.manifest.v1+json"])
 
+    def test_blob_descriptor_without_valid_size_rejected(self):
+        content = b"blob"
+        for size in (None, "4", -1, True):
+            with self.subTest(size=size):
+                descriptor = {"digest": _digest(content)}
+                if size is not None:
+                    descriptor["size"] = size
+                session = mock.MagicMock()
+                with self.assertRaisesRegex(ClientRequestError, "has no valid size"):
+                    OciRegistryClient(REGISTRY, REPO, session=session).download_blob(
+                        descriptor, os.path.join(self.temp_dir, "blob"))
+                session.get.assert_not_called()
+
     def test_unsupported_digest_algorithm_rejected(self):
         content = b'{"layers": []}'
         sha512 = "sha512:" + hashlib.sha512(content).hexdigest()
