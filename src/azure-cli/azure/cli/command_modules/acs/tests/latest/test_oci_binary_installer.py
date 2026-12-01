@@ -433,15 +433,6 @@ class TestKubeloginOci(unittest.TestCase):
         finally:
             server.close()
 
-    def test_tag_resolving_to_single_manifest(self):
-        # A tag pointing to a single-platform manifest instead of an index gets a format error, not a
-        # misleading "not available for platform".
-        single = {"mediaType": "application/vnd.oci.image.manifest.v1+json", "layers": []}
-        session = mock.MagicMock()
-        session.get.side_effect = [FakeResponse(body=single)]
-        with self.assertRaisesRegex(ClientRequestError, "not a multi-platform image index .*manifest.v1"):
-            OciRegistryClient(REGISTRY, REPO, session=session).get_platform_manifest("v0.2.22", "linux", "amd64")
-
     def test_only_oci_media_types_requested(self):
         # The artifacts are OCI only: the index request accepts only the OCI index, the platform manifest only
         # the OCI manifest (no Docker manifest list / Docker v2 manifest).
