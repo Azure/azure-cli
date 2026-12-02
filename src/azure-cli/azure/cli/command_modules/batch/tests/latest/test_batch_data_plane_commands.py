@@ -533,6 +533,69 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
 
     @ResourceGroupPreparer()
     @BatchAccountPreparer()
+    def test_batch_job_lifecycle(self, resource_group, batch_account_name):
+        self.set_account_info(batch_account_name, resource_group)
+        self.kwargs.update({
+            'p_id': 'cli-test-lifecycle-pool',
+            'j_id': 'cli-test-job-lifecycle',
+            'j_prep': 'cli-test-job-prep',
+            'j_file': self._get_test_data_file('batchCreateJobWithPreparationTask.json')
+        })
+
+        # A pool with no nodes, so no VMs: the jobs need a pool but run no tasks
+        self.batch_cmd('batch pool create --id {p_id} --vm-size Standard_DS1_v2 '
+                       '--image canonical:ubuntu-24_04-lts:server --node-agent-sku-id "batch.node.ubuntu 24.04"')
+
+        # Not 'terminatejob': a job with no tasks counts as having all tasks complete, so it would end right away
+        self.batch_cmd('batch job create --id {j_id} --pool-id {p_id} --on-all-tasks-complete noaction '
+                       '--metadata purpose=lifecycle owner=cli --job-max-wall-clock-time P1D')
+        self.batch_cmd('batch job show --job-id {j_id}').assert_with_checks([
+            self.check('state', 'active'),
+            self.check('poolInfo.poolId', '{p_id}'),
+            self.check('onAllTasksComplete', 'noaction'),
+            self.check('constraints.maxWallClockTime', 'P1D'),
+            self.check('length(metadata)', 2),
+            self.check("metadata[?name=='purpose'].value", ['lifecycle']),
+            self.check("metadata[?name=='owner'].value", ['cli'])])
+
+        # The job passes through disabling, enabling and terminating
+        self.batch_cmd('batch job disable --job-id {j_id} --disable-tasks requeue')
+        self.wait_for_job_state(self.kwargs['j_id'], 'disabled')
+
+        self.batch_cmd('batch job enable --job-id {j_id}')
+        self.wait_for_job_state(self.kwargs['j_id'], 'active')
+
+        self.batch_cmd('batch job stop --job-id {j_id} --terminate-reason "Stopped by the CLI test"')
+        self.wait_for_job_state(self.kwargs['j_id'], 'completed')
+        self.batch_cmd('batch job show --job-id {j_id}').assert_with_checks([
+            self.check('state', 'completed'),
+            self.check('executionInfo.terminateReason', 'Stopped by the CLI test')])
+
+        # The CLI sets a job preparation task only from a JSON file
+        self.batch_cmd('batch job create --json-file "{j_file}"')
+        self.batch_cmd('batch job show --job-id {j_prep}').assert_with_checks([
+            self.check('state', 'active'),
+            self.check('poolInfo.poolId', '{p_id}'),
+            self.check('jobPreparationTask.id', 'cli-test-job-preparation'),
+            self.check('jobPreparationTask.commandLine', "/bin/sh -c 'echo prepare'")])
+
+        # The status is kept per node, and the pool has none
+        self.batch_cmd('batch job prep-release-status list --job-id {j_prep}').assert_with_checks([
+            self.check('@', [])])
+
+        # Without --terminate-reason the service gives its default reason
+        self.batch_cmd('batch job stop --job-id {j_prep}')
+        self.wait_for_job_state(self.kwargs['j_prep'], 'completed')
+        self.batch_cmd('batch job show --job-id {j_prep}').assert_with_checks([
+            self.check('state', 'completed'),
+            self.check('executionInfo.terminateReason', 'UserTerminate')])
+
+        self.batch_cmd('batch job delete --job-id {j_id} --yes')
+        self.batch_cmd('batch job delete --job-id {j_prep} --yes')
+        self.batch_cmd('batch pool delete --pool-id {p_id} --yes')
+
+    @ResourceGroupPreparer()
+    @BatchAccountPreparer()
     def test_batch_pools_and_nodes(
             self,
             resource_group,
@@ -712,6 +775,18 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
                 raise TimeoutError("Timed out waiting for pool to reach steady state")
             if self.is_live or self.in_recording:
                 time.sleep(2)
+
+    def wait_for_job_state(self, job_id, state, timeout_seconds=300):
+        start_time = time.time()
+        while True:
+            job = self.batch_cmd(f"batch job show --job-id {job_id}").get_output_in_json()
+            if job["state"] == state:
+                return
+            elapsed_seconds = time.time() - start_time
+            if elapsed_seconds > timeout_seconds:
+                raise TimeoutError(f"Timed out waiting for job {job_id} to reach the {state} state")
+            if self.is_live or self.in_recording:
+                time.sleep(5)
 
     def wait_for_task_complete(self, job_id, tasks=0, timeout_seconds=300):
         start_time = time.time()
