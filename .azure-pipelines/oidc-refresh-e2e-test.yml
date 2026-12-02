@@ -1,0 +1,172 @@
+# Manual Azure Pipelines E2E for `az login --federated-credential-provider azure-pipelines` (PR #34497).
+# Test-only branch; not for merging. Runs in the user's own Azure DevOps org against service connection
+# 'oidc-refresh-test-sc'. Run manually; takes about 45 minutes.
+
+trigger: none
+pr: none
+
+variables:
+  SERVICE_CONNECTION_NAME: 'oidc-refresh-test-sc'
+
+jobs:
+- job: Main
+  displayName: 'C1-C4a (job uses the service connection)'
+  timeoutInMinutes: 60
+  pool:
+    vmImage: ubuntu-latest
+  steps:
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: '3.12'
+
+  - checkout: self
+    fetchDepth: 2
+
+  - script: |
+      set -e
+      echo "Testing azure-cli commits:"; git log -2 --oneline
+      python -m pip install --upgrade pip
+      pip install ./src/azure-cli-core ./src/azure-cli
+    displayName: 'Install azure-cli from this branch'
+
+  - task: AzureCLI@2
+    name: c1
+    displayName: 'C1 - refresh after token expiry'
+    inputs:
+      azureSubscription: $(SERVICE_CONNECTION_NAME)
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        set -euo pipefail
+        which az
+        az login --help > help.txt
+        grep -- '--federated-credential-provider' help.txt > /dev/null || { echo "FAIL: the az on PATH isn't the PR build"; exit 1; }
+        # Pass the IDs to the later steps, which run outside AzureCLI@2.
+        echo "##vso[task.setvariable variable=scId;isOutput=true]$AZURESUBSCRIPTION_SERVICE_CONNECTION_ID"
+        echo "##vso[task.setvariable variable=clientId;isOutput=true]$AZURESUBSCRIPTION_CLIENT_ID"
+        echo "##vso[task.setvariable variable=tenantId;isOutput=true]$AZURESUBSCRIPTION_TENANT_ID"
+        az login --service-principal -u "$AZURESUBSCRIPTION_CLIENT_ID" --tenant "$AZURESUBSCRIPTION_TENANT_ID" \
+          --federated-credential-provider azure-pipelines --allow-no-subscriptions -o none
+        echo "Saved login fields:"; jq -c 'map(keys)' "${AZURE_CONFIG_DIR:-$HOME/.azure}/service_principal_entries.json"
+        az account get-access-token --resource https://graph.microsoft.com -o none
+        echo "Waiting 15 minutes so the first Azure Pipelines token expires..."
+        sleep 900
+        az account get-access-token --resource https://vault.azure.net -o none
+        echo "PASS C1: got a new token after the first Azure Pipelines token expired."
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+  - task: AzureCLI@2
+    displayName: 'C2 - control: static --federated-token fails'
+    inputs:
+      azureSubscription: $(SERVICE_CONNECTION_NAME)
+      addSpnToEnvironment: true   # exposes the task's own token as $idToken
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        set -uo pipefail
+        python -c 'import base64,json,os,datetime as d; p=os.environ["idToken"].split(".")[1]; p+="="*(-len(p)%4); c=json.loads(base64.urlsafe_b64decode(p)); f=lambda t: d.datetime.fromtimestamp(t, d.timezone.utc).strftime("%H:%M:%S"); print("Azure Pipelines token valid", f(c["iat"]), "to", f(c["exp"]), "UTC:", (c["exp"]-c["iat"])//60, "minutes")'
+        az login --service-principal -u "$servicePrincipalId" --tenant "$tenantId" \
+          --federated-token "$idToken" --allow-no-subscriptions -o none
+        az account get-access-token --resource https://graph.microsoft.com -o none
+        echo "Waiting 15 minutes..."
+        sleep 900
+        if az account get-access-token --resource https://vault.azure.net -o none 2> err.txt; then
+          echo "UNEXPECTED: the static token still worked after 15 minutes. Increase the waits in C1 and C2."; exit 1
+        fi
+        cat err.txt
+        grep AADSTS700024 err.txt > /dev/null && echo "PASS C2: the static token failed with AADSTS700024, as expected."
+
+  - task: AzureCLI@2
+    displayName: 'C3a - error when SYSTEM_ACCESSTOKEN is not mapped'
+    inputs:
+      azureSubscription: $(SERVICE_CONNECTION_NAME)
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        set -uo pipefail
+        if az login --service-principal -u "$AZURESUBSCRIPTION_CLIENT_ID" --tenant "$AZURESUBSCRIPTION_TENANT_ID" \
+             --federated-credential-provider azure-pipelines --allow-no-subscriptions -o none 2> err.txt; then
+          echo "UNEXPECTED: login succeeded"; exit 1
+        fi
+        cat err.txt
+        grep -F 'environment variable(s): SYSTEM_ACCESSTOKEN.' err.txt > /dev/null && echo "PASS C3a: error names only SYSTEM_ACCESSTOKEN."
+
+  - script: |
+      set -uo pipefail
+      if az login --service-principal -u "$(c1.clientId)" --tenant "$(c1.tenantId)" \
+           --federated-credential-provider azure-pipelines --allow-no-subscriptions -o none 2> err.txt; then
+        echo "UNEXPECTED: login succeeded"; exit 1
+      fi
+      cat err.txt
+      grep -F 'environment variable(s): AZURESUBSCRIPTION_SERVICE_CONNECTION_ID.' err.txt > /dev/null && echo "PASS C3b: error names only AZURESUBSCRIPTION_SERVICE_CONNECTION_ID."
+    displayName: 'C3b - error in a plain script step'
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+  - script: |
+      set -uo pipefail
+      if az login --service-principal -u "$(c1.clientId)" --tenant "$(c1.tenantId)" \
+           --federated-credential-provider azure-pipelines --federated-credential-audience api://x -o none 2> err.txt; then
+        echo "UNEXPECTED: login succeeded"; exit 1
+      fi
+      cat err.txt
+      grep -F "requires '--federated-credential-provider github'" err.txt > /dev/null && echo "PASS C3c: audience rejected."
+    displayName: 'C3c - audience usage error'
+
+  # Exploratory. If this works, saving the service connection ID at login would let plain script steps
+  # later in the same job keep getting tokens after the AzureCLI@2 task ends.
+  - script: |
+      set -uo pipefail
+      if az login --service-principal -u "$(c1.clientId)" --tenant "$(c1.tenantId)" \
+           --federated-credential-provider azure-pipelines --allow-no-subscriptions -o none \
+         && az account get-access-token --resource https://vault.azure.net -o none; then
+        echo "RESULT C4a: works in a plain script step in the same job when the connection ID is set by hand."
+      else
+        echo "RESULT C4a: doesn't work outside the AzureCLI@2 task, even with the connection ID."
+      fi
+    displayName: 'C4a - exploratory: plain step, same job, connection ID set by hand'
+    continueOnError: true
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      AZURESUBSCRIPTION_SERVICE_CONNECTION_ID: $(c1.scId)
+
+# Exploratory. A job that never references the service connection.
+- job: NoConnection
+  displayName: 'C4b (job never uses the service connection)'
+  dependsOn: Main
+  condition: succeededOrFailed()
+  pool:
+    vmImage: ubuntu-latest
+  variables:
+    scId: $[ dependencies.Main.outputs['c1.scId'] ]
+    clientId: $[ dependencies.Main.outputs['c1.clientId'] ]
+    tenantId: $[ dependencies.Main.outputs['c1.tenantId'] ]
+  steps:
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: '3.12'
+
+  - checkout: self
+    fetchDepth: 2
+
+  - script: |
+      set -e
+      echo "Testing azure-cli commits:"; git log -2 --oneline
+      python -m pip install --upgrade pip
+      pip install ./src/azure-cli-core ./src/azure-cli
+    displayName: 'Install azure-cli from this branch'
+
+  - script: |
+      set -uo pipefail
+      if az login --service-principal -u "$(clientId)" --tenant "$(tenantId)" \
+           --federated-credential-provider azure-pipelines --allow-no-subscriptions -o none; then
+        echo "RESULT C4b: works in a job that never references the service connection."
+      else
+        echo "RESULT C4b: Azure Pipelines won't issue a token to a job that doesn't reference the service connection."
+      fi
+    displayName: 'C4b - exploratory: plain step, connection ID set by hand'
+    continueOnError: true
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      AZURESUBSCRIPTION_SERVICE_CONNECTION_ID: $(scId)
