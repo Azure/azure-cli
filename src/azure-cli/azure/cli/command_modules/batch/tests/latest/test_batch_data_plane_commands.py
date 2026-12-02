@@ -286,6 +286,50 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
 
     @ResourceGroupPreparer()
     @BatchAccountPreparer()
+    def test_batch_job_conditional_requests(self, resource_group, batch_account_name):
+        self.set_account_info(batch_account_name, resource_group)
+        self.kwargs.update({
+            'p_id': 'cli-test-conditional-pool',
+            'j_id': 'cli-test-job-conditional',
+            # Fixed times, before the job exists and far in the future. Playback doesn't compare headers.
+            'before': '2026-01-01T00:00:00Z',
+            'future': '2050-01-01T00:00:00Z'
+        })
+        not_met = r'\(ConditionNotMet\)'
+
+        # A pool with no nodes, so no VMs
+        self.batch_cmd('batch pool create --id {p_id} --vm-size Standard_DS1_v2 '
+                       '--image canonical:ubuntu-24_04-lts:server --node-agent-sku-id "batch.node.ubuntu 24.04"')
+        self.batch_cmd('batch job create --id {j_id} --pool-id {p_id}')
+        self.kwargs['etag'] = self.batch_cmd('batch job show --job-id {j_id}').get_output_in_json()['eTag']
+
+        # Each kind of condition once met and once not (412). Each request sets another priority, so only the
+        # requests that were done change the job.
+        self.batch_cmd('batch job set --job-id {j_id} --priority 1 --if-match {etag}')
+        with self.assertRaisesRegex(CLIError, not_met):
+            self.batch_cmd('batch job set --job-id {j_id} --priority 2 --if-match {etag}')
+
+        self.batch_cmd('batch job set --job-id {j_id} --priority 3 --if-none-match {etag}')
+        self.kwargs['etag'] = self.batch_cmd('batch job show --job-id {j_id}').get_output_in_json()['eTag']
+        with self.assertRaisesRegex(CLIError, not_met):
+            self.batch_cmd('batch job set --job-id {j_id} --priority 4 --if-none-match {etag}')
+
+        self.batch_cmd('batch job set --job-id {j_id} --priority 5 --if-modified-since {before}')
+        with self.assertRaisesRegex(CLIError, not_met):
+            self.batch_cmd('batch job set --job-id {j_id} --priority 6 --if-modified-since {future}')
+
+        with self.assertRaisesRegex(CLIError, not_met):
+            self.batch_cmd('batch job set --job-id {j_id} --priority 7 --if-unmodified-since {before}')
+        self.batch_cmd('batch job set --job-id {j_id} --priority 8 --if-unmodified-since {future}')
+
+        self.batch_cmd('batch job show --job-id {j_id}').assert_with_checks([
+            self.check('priority', 8)])
+
+        self.batch_cmd('batch job delete --job-id {j_id} --yes')
+        self.batch_cmd('batch pool delete --pool-id {p_id} --yes')
+
+    @ResourceGroupPreparer()
+    @BatchAccountPreparer()
     def test_batch_job_list_cmd(
             self,
             resource_group,
