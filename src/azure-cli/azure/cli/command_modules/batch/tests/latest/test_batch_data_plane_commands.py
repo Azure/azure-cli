@@ -327,12 +327,18 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
             'not_until': '2036-01-01T00:00:00Z'
         })
 
-        # A pool with no nodes, so no VMs, for the jobs the schedule would create
+        # A pool with no nodes, so no VMs, for the jobs the schedule would create. If the test fails, cleanups delete
+        # the pool and the schedule: their IDs are fixed, so with a reused account they'd make the next run fail. A
+        # run that passes deletes them itself and sends no more requests.
+        passed = []
         self.batch_cmd('batch pool create --id {p_id} --vm-size Standard_DS1_v2 '
                        '--image canonical:ubuntu-24_04-lts:server --node-agent-sku-id "batch.node.ubuntu 24.04"')
+        self.addCleanup(self.delete_after_failure, passed, 'batch pool delete --pool-id {p_id} --yes')
 
         self.batch_cmd('batch job-schedule create --id {js_id} --pool-id {p_id} --do-not-run-until {not_until} '
                        '--recurrence-interval PT6H --metadata stage=create --job-metadata source=schedule')
+        self.addCleanup(self.delete_after_failure, passed,
+                        'batch job-schedule delete --job-schedule-id {js_id} --yes')
         self.batch_cmd('batch job-schedule show --job-schedule-id {js_id}').assert_with_checks([
             self.check('id', '{js_id}'),
             self.check('state', 'active'),
@@ -389,6 +395,7 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
         self.batch_cmd('batch job-schedule delete --job-schedule-id {js_id} --yes')
         self.wait_for_job_schedule_state(self.kwargs['js_id'], None)
         self.batch_cmd('batch pool delete --pool-id {p_id} --yes')
+        passed.append(True)
 
     @ResourceGroupPreparer()
     @BatchAccountPreparer(location='eastus2')
@@ -816,3 +823,15 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
                 raise TimeoutError(f"Timed out waiting for job schedule {job_schedule_id} to reach the {state} state")
             if self.is_live or self.in_recording:
                 time.sleep(5)
+
+    def delete_after_failure(self, passed, command):
+        """A cleanup for a failed test: run the delete command unless the test passed, and ignore its failure (the
+        resource may be gone already, the endpoint may not answer, or, in playback, the request isn't in the
+        recording)."""
+        from azure.core.exceptions import ServiceRequestError, ServiceResponseError
+        if passed:
+            return
+        try:
+            self.batch_cmd(command)
+        except (CLIError, AssertionError, ServiceRequestError, ServiceResponseError):
+            pass
