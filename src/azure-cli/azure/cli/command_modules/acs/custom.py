@@ -3276,7 +3276,8 @@ def aks_get_versions(cmd, client, location):
     return client.list_kubernetes_versions(location)
 
 
-def aks_runcommand(cmd, client, resource_group_name, name, command_string="", command_files=None, no_wait=False):
+def aks_runcommand(cmd, client, resource_group_name, name, command_string="", command_files=None, no_wait=False,
+                   propagate_exit_code=False):
     colorama.init()
 
     mc = client.get(resource_group_name, name)
@@ -3333,15 +3334,20 @@ def aks_runcommand(cmd, client, resource_group_name, name, command_string="", co
         time.sleep(0.5)
 
     progress_controller.end()
-    return _print_command_result(cmd.cli_ctx, command_result_poller.result(timeout=0))
+    commandResult = command_result_poller.result(timeout=0)
+    if propagate_exit_code:
+        _propagate_exit_code(cmd.cli_ctx, commandResult)
+    return _print_command_result(cmd.cli_ctx, commandResult)
 
 
-def aks_command_result(cmd, client, resource_group_name, name, command_id=""):
+def aks_command_result(cmd, client, resource_group_name, name, command_id="", propagate_exit_code=False):
     if not command_id:
         raise ValidationError('CommandID cannot be empty.')
 
     commandResult = client.get_command_result(
         resource_group_name, name, command_id)
+    if propagate_exit_code:
+        _propagate_exit_code(cmd.cli_ctx, commandResult)
     if commandResult is None:
         _aks_command_result_in_progess_helper(
             client, resource_group_name, name, command_id)
@@ -3400,6 +3406,23 @@ def _print_command_result(cli_ctx, commandResult):
     # *-ing state
     print(f"{colorama.Fore.BLUE}command (id: {commandResult.id}) is in {commandResult.provisioning_state} state{colorama.Style.RESET_ALL}")
     return
+
+
+def _propagate_exit_code(cli_ctx, commandResult):
+    """Make the CLI exit with the exit code of the command that ran in the cluster.
+
+    The exit happens after the CLI has rendered the command's output, so it works the same way with and
+    without -o/--output. A command that is still running has no exit code yet and leaves the CLI exit code alone.
+    """
+    if commandResult is None:
+        return
+    exit_code = commandResult.exit_code
+    if commandResult.provisioning_state == "Failed":
+        # the run command itself failed; there may be no exit code from inside the cluster
+        exit_code = exit_code or 1
+    if exit_code:
+        from knack.events import EVENT_CLI_SUCCESSFUL_EXECUTE
+        cli_ctx.register_event(EVENT_CLI_SUCCESSFUL_EXECUTE, lambda *_, **__: sys.exit(exit_code))
 
 
 def _get_command_context(command_files):
