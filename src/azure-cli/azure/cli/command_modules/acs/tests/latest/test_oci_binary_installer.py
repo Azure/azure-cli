@@ -359,7 +359,9 @@ class TestKubeloginOci(unittest.TestCase):
 
     def test_transport_errors_become_client_request_error(self):
         for error in (requests.ConnectionError("reset"), requests.Timeout(),
-                      requests.exceptions.RetryError("too many 503 error responses")):
+                      requests.exceptions.RetryError("too many 503 error responses"),
+                      requests.TooManyRedirects("Exceeded 30 redirects."), requests.exceptions.InvalidSchema("ftp"),
+                      requests.exceptions.ContentDecodingError("bad gzip")):
             with self.subTest(error=error):
                 session = mock.MagicMock()
                 session.get.side_effect = error
@@ -476,6 +478,17 @@ class TestKubeloginOci(unittest.TestCase):
         session.get.side_effect = [FakeResponse(body=content)]
         self.assertEqual(OciRegistryClient(REGISTRY, REPO, session=session).get_manifest(
             "v0.2.22", [MEDIA_TYPE_OCI_INDEX]), {"layers": []})
+
+    def test_blob_decoding_error_not_retried(self):
+        blob = b"blob"
+        response = FakeResponse(body=blob)
+        response.iter_content = mock.Mock(side_effect=requests.exceptions.ContentDecodingError("bad gzip"))
+        session = mock.MagicMock()
+        session.get.return_value = response
+        with self.assertRaisesRegex(ClientRequestError, "Failed to download blob .*bad gzip"):
+            OciRegistryClient(REGISTRY, REPO, session=session).download_blob(
+                {"digest": _digest(blob), "size": len(blob)}, os.path.join(self.temp_dir, "blob"))
+        self.assertEqual(session.get.call_count, 1)
 
     def test_blob_digest_mismatch_not_retried(self):
         registry = FakeRegistry(blob_override=b"tampered-archive!")

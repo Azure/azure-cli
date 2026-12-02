@@ -132,7 +132,7 @@ class OciRegistryClient:
         try:
             return self.session.get(url, headers=headers, params=params, stream=stream, timeout=self.timeout,
                                     allow_redirects=True)
-        except (requests.ConnectionError, requests.Timeout, requests.exceptions.RetryError) as ex:
+        except requests.RequestException as ex:
             raise ClientRequestError("Failed to reach registry {} ({}): {}".format(self.registry, url, ex)) from ex
 
     def _authenticate(self, challenge_header):
@@ -213,7 +213,7 @@ class OciRegistryClient:
                          exceptions=_STREAM_ERRORS)(self._download_blob_once)
         try:
             download(descriptor, destination)
-        except _STREAM_ERRORS as ex:
+        except requests.RequestException as ex:  # transient stream errors after retries, or e.g. decoding errors
             raise ClientRequestError("Failed to download blob {} from {}: {}".format(
                 descriptor["digest"], self.reference, ex)) from ex
 
