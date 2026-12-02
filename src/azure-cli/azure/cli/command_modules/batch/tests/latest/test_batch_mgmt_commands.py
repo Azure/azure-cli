@@ -223,6 +223,64 @@ class BatchMgmtApplicationScenarioTests(ScenarioTest):
             self.check('accountAccess.defaultAction', 'Allow'),
             self.check('accountAccess.ipRules[0].value', '1.2.3.6')]).get_output_in_json()
 
+        # A rule in the other profile, to check below that changes to the BatchAccount profile leave it as it is
+        self.cmd('batch account network-profile network-rule add -n {acc} -g {rg} --profile NodeManagement '
+                 '--ip-address 1.2.3.7').assert_with_checks([
+                     self.check('nodeManagementAccess.defaultAction', 'Allow'),
+                     self.check('length(nodeManagementAccess.ipRules)', 1),
+                     self.check('nodeManagementAccess.ipRules[0].value', '1.2.3.7'),
+                     self.check('length(accountAccess.ipRules)', 1)])
+
+        def unrelated_settings(account):
+            """Account settings that the network commands must leave as they are"""
+            return {'storageAccountId': account['autoStorage']['storageAccountId'],
+                    'storageAuthenticationMode': account['autoStorage']['authenticationMode'],
+                    'poolAllocationMode': account['poolAllocationMode'],
+                    'encryption': account.get('encryption'),
+                    'allowedAuthenticationModes': account.get('allowedAuthenticationModes')}
+
+        profile = self.cmd('batch account network-profile show -n {acc} -g {rg}').assert_with_checks([
+            self.check('accountAccess.defaultAction', 'Allow'),
+            self.check('length(accountAccess.ipRules)', 1),
+            self.check('accountAccess.ipRules[0].action', 'Allow'),
+            self.check('accountAccess.ipRules[0].value', '1.2.3.6'),
+            self.check('nodeManagementAccess.ipRules[0].value', '1.2.3.7')]).get_output_in_json()
+        node_management_access = profile['nodeManagementAccess']
+
+        # set changes the default action of one profile only, and keeps its rules
+        account = self.cmd('batch account network-profile set -n {acc} -g {rg} --profile BatchAccount '
+                           '--default-action Deny').assert_with_checks([
+                               self.check('networkProfile.accountAccess.defaultAction', 'Deny'),
+                               self.check('length(networkProfile.accountAccess.ipRules)', 1),
+                               self.check('networkProfile.accountAccess.ipRules[0].value', '1.2.3.6'),
+                               self.check('publicNetworkAccess', 'Enabled')]).get_output_in_json()
+        self.assertEqual(account['networkProfile']['nodeManagementAccess'], node_management_access)
+        self.assertEqual(unrelated_settings(account), unrelated_settings(batchaccount))
+
+        self.cmd('batch account network-profile network-rule list -n {acc} -g {rg}').assert_with_checks([
+            self.check('accountAccess.defaultAction', 'Deny'),
+            self.check('length(accountAccess.ipRules)', 1),
+            self.check('accountAccess.ipRules[0].value', '1.2.3.6')])
+
+        # delete removes the rule and keeps the default action
+        profile = self.cmd('batch account network-profile network-rule delete -n {acc} -g {rg} --profile BatchAccount '
+                           '--ip-address 1.2.3.6 --yes').assert_with_checks([
+                               self.check('accountAccess.defaultAction', 'Deny'),
+                               self.check('length(accountAccess.ipRules || `[]`)', 0)]).get_output_in_json()
+        self.assertEqual(profile['nodeManagementAccess'], node_management_access)
+
+        # The network commands turn public network access on (they only take effect with it), so test turning it
+        # off and on last. Neither change touches the network profile or the other settings.
+        for access in ('Disabled', 'Enabled'):
+            self.kwargs['access'] = access
+            self.cmd('batch account set -n {acc} -g {rg} --public-network-access {access}')
+            account = self.cmd('batch account show -n {acc} -g {rg}').assert_with_checks([
+                self.check('publicNetworkAccess', access),
+                self.check('networkProfile.accountAccess.defaultAction', 'Deny'),
+                self.check('length(networkProfile.accountAccess.ipRules || `[]`)', 0)]).get_output_in_json()
+            self.assertEqual(account['networkProfile']['nodeManagementAccess'], node_management_access)
+            self.assertEqual(unrelated_settings(account), unrelated_settings(batchaccount))
+
 
     @ResourceGroupPreparer(location='eastus2')
     @StorageAccountPreparer(location='eastus2', name_prefix='clibatchteststor', kind='StorageV2')
