@@ -852,23 +852,53 @@ class TestUnpublishedVersion(unittest.TestCase):
     @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
     @mock.patch("azure.cli.command_modules.acs.custom._urlretrieve")
     @mock.patch("azure.cli.command_modules.acs.custom._urlopen_read")
-    def test_china_cloud_explicit_source_latest_resolves_from_github(
+    def test_china_cloud_explicit_source_latest_resolves_from_registry_tags(
             self, mock_urlopen_read, mock_urlretrieve, mock_install, _):
-        # --kubelogin-base-src-url without a version resolves `latest` from GitHub, as in other clouds
-        # (no mirror.azure.cn), and downloads from the given source.
+        # --kubelogin-base-src-url without a version: `latest` is the highest vX.Y.Z tag in mcr.azure.cn
+        # (not GitHub, not mirror.azure.cn), and the zip is downloaded from the given source.
+        from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
+        from azure.cli.command_modules.acs.tests.latest.utils import create_kubelogin_zip
+        mock_urlretrieve.side_effect = create_kubelogin_zip
+        registry = FakeRegistry(tags=["v0.1.4", "v0.2.21", "v0.2.22", "v0.3.0-rc.1"])
+        with mock.patch("azure.cli.command_modules.acs._oci_binary_installer.requests.Session") as session_cls:
+            session_cls.return_value.get.side_effect = registry.get
+            k8s_install_kubelogin(self._cmd("AzureChinaCloud"), client_version="latest",
+                                  install_location=os.path.join(self.temp_dir, "kubelogin"),
+                                  source_url="https://example.com/kubelogin", arch="amd64")
+        self.assertTrue(any(c[0] == "https://mcr.azure.cn/v2/aks/packages/cli/azure/kubelogin/tags/list"
+                            for c in registry.calls))
+        self.assertEqual(mock_urlretrieve.call_args[0][0], "https://example.com/kubelogin/v0.2.22/kubelogin.zip")
+        mock_urlopen_read.assert_not_called()  # no GitHub API / mirror.azure.cn lookup
+        mock_install.assert_not_called()  # the binary itself comes from the given source
+
+    @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux")
+    @mock.patch("azure.cli.command_modules.acs.custom._urlretrieve")
+    def test_china_cloud_explicit_source_latest_registry_failure(self, mock_urlretrieve, _):
+        from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
+        with mock.patch("azure.cli.command_modules.acs._oci_binary_installer.requests.Session") as session_cls:
+            session_cls.return_value.get.side_effect = requests.ConnectionError("reset")
+            with self.assertRaises(ClientRequestError) as ctx:
+                k8s_install_kubelogin(self._cmd("AzureChinaCloud"), client_version="latest",
+                                      install_location=os.path.join(self.temp_dir, "kubelogin"),
+                                      source_url="https://example.com/kubelogin", arch="amd64")
+        self.assertIn("latest version of kubelogin from mcr.azure.cn/aks/packages/cli/azure/kubelogin",
+                      str(ctx.exception))
+        self.assertIn("--kubelogin-version", ctx.exception.recommendations[0])
+        mock_urlretrieve.assert_not_called()
+
+    @mock.patch("azure.cli.command_modules.acs.custom._urlretrieve")
+    @mock.patch("azure.cli.command_modules.acs.custom._urlopen_read")
+    def test_public_cloud_explicit_source_latest_resolves_from_github(self, mock_urlopen_read, mock_urlretrieve):
         from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
         from azure.cli.command_modules.acs.tests.latest.utils import create_kubelogin_zip
         mock_urlopen_read.return_value = json.dumps({"tag_name": "v0.2.22"}).encode()
         mock_urlretrieve.side_effect = create_kubelogin_zip
-        k8s_install_kubelogin(self._cmd("AzureChinaCloud"), client_version="latest",
-                              install_location=os.path.join(self.temp_dir, "kubelogin"),
+        k8s_install_kubelogin(self._cmd("AzureCloud"), client_version="latest",
+                              install_location=os.path.join(self.temp_dir, "kubelogin.exe" if os.name == "nt"
+                                                            else "kubelogin"),
                               source_url="https://example.com/kubelogin", arch="amd64")
         self.assertEqual(mock_urlopen_read.call_args[0][0],
                          "https://api.github.com/repos/Azure/kubelogin/releases/latest")
-        self.assertEqual(mock_urlretrieve.call_args[0][0], "https://example.com/kubelogin/v0.2.22/kubelogin.zip")
-        requested = [c[0][0] for c in mock_urlopen_read.call_args_list + mock_urlretrieve.call_args_list]
-        self.assertFalse([url for url in requested if "mirror.azure.cn" in url])
-        mock_install.assert_not_called()
 
     @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux")
     @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")

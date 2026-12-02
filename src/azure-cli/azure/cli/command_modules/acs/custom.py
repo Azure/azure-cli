@@ -3133,7 +3133,13 @@ def k8s_install_kubelogin(cmd, client_version='latest', install_location=None, s
         source_url = 'https://github.com/Azure/kubelogin/releases/download'
 
     if client_version == 'latest':
-        client_version = _get_latest_kubelogin_version(gh_token=gh_token)
+        if cloud_name.lower() == 'azurechinacloud':
+            # The latest version is the highest vX.Y.Z tag in the CLI registry, also when downloading from
+            # --kubelogin-base-src-url.
+            client_version = _get_latest_version_from_registry('kubelogin', _KUBELOGIN_REPOSITORY,
+                                                               _KUBELOGIN_INSTALL_OPTIONS)
+        else:
+            client_version = _get_latest_kubelogin_version(gh_token=gh_token)
     else:
         client_version = "v%s" % client_version
 
@@ -3197,6 +3203,19 @@ _KUBELOGIN_INSTALL_OPTIONS = {
     'version': '--kubelogin-version', 'source_url': '--kubelogin-base-src-url',
     'install_location': '--kubelogin-install-location',
     'upstream_url': 'https://github.com/Azure/kubelogin/releases/download'}
+
+
+def _get_latest_version_from_registry(cli_name, repository, options):
+    """Highest vX.Y.Z tag of `repository` in the CLI registry."""
+    from azure.cli.command_modules.acs._oci_binary_installer import OciRegistryClient
+    reference = '{}/{}'.format(_CLI_REGISTRY, repository)
+    logger.warning('No version specified, will get the latest version of %s from "%s"', cli_name, reference)
+    try:
+        return OciRegistryClient(_CLI_REGISTRY, repository).resolve_latest_version()
+    except ClientRequestError as ex:
+        raise ClientRequestError(
+            'Failed to get the latest version of {} from {}: {}'.format(cli_name, reference, ex),
+            recommendation='Please retry later, or specify a version with {}.'.format(options['version'])) from ex
 
 
 def _k8s_install_cli_from_registry(cli_name, repository, client_version, install_location, arch, options):
