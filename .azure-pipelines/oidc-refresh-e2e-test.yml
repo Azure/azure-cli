@@ -1,6 +1,6 @@
 # Manual Azure Pipelines E2E for `az login --federated-credential-provider azure-pipelines` (PR #34497).
 # Test-only branch; not for merging. Runs in the user's own Azure DevOps org against service connection
-# 'oidc-refresh-test-sc'. Run manually; takes about 45 minutes.
+# 'oidc-refresh-test-sc'. Run manually; takes up to an hour (see the C1 + C2 step).
 
 trigger: none
 pr: none
@@ -11,7 +11,7 @@ variables:
 jobs:
 - job: Main
   displayName: 'C1-C4a (job uses the service connection)'
-  timeoutInMinutes: 60
+  timeoutInMinutes: 75
   pool:
     vmImage: ubuntu-latest
   steps:
@@ -29,15 +29,19 @@ jobs:
       pip install ./src/azure-cli-core ./src/azure-cli
     displayName: 'Install azure-cli from this branch'
 
+  # C1 and C2 log in with Azure Pipelines tokens, wait until those tokens have expired, then each ask for a new
+  # access token. Tokens from the Microsoft Entra issuer can last about 24 hours, and Azure DevOps can return a
+  # token issued earlier, so a test only runs if its token expires within 45 minutes.
   - task: AzureCLI@2
     name: c1
-    displayName: 'C1 - refresh after token expiry'
+    displayName: 'C1 + C2 - provider refreshes after the token expires; static --federated-token fails'
     inputs:
       azureSubscription: $(SERVICE_CONNECTION_NAME)
+      addSpnToEnvironment: true   # exposes the task's own token as $idToken, for C2
       scriptType: bash
       scriptLocation: inlineScript
       inlineScript: |
-        set -euo pipefail
+        set -uo pipefail
         which az
         az login --help > help.txt
         grep -- '--federated-credential-provider' help.txt > /dev/null || { echo "FAIL: the az on PATH isn't the PR build"; exit 1; }
@@ -45,37 +49,71 @@ jobs:
         echo "##vso[task.setvariable variable=scId;isOutput=true]$AZURESUBSCRIPTION_SERVICE_CONNECTION_ID"
         echo "##vso[task.setvariable variable=clientId;isOutput=true]$AZURESUBSCRIPTION_CLIENT_ID"
         echo "##vso[task.setvariable variable=tenantId;isOutput=true]$AZURESUBSCRIPTION_TENANT_ID"
-        az login --service-principal -u "$AZURESUBSCRIPTION_CLIENT_ID" --tenant "$AZURESUBSCRIPTION_TENANT_ID" \
-          --federated-credential-provider azure-pipelines --allow-no-subscriptions -o none
-        echo "Saved login fields:"; jq -c 'map(keys)' "${AZURE_CONFIG_DIR:-$HOME/.azure}/service_principal_entries.json"
-        az account get-access-token --resource https://graph.microsoft.com -o none
-        echo "Waiting 15 minutes so the first Azure Pipelines token expires..."
-        sleep 900
-        az account get-access-token --resource https://vault.azure.net -o none
-        echo "PASS C1: got a new token after the first Azure Pipelines token expired."
+
+        cat > token_info.py <<'EOF'
+        import base64, datetime, hashlib, json, sys
+        token = sys.stdin.read().strip()
+        payload = token.split('.')[1]
+        claims = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
+        utc = lambda s: datetime.datetime.fromtimestamp(s, datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+        # A fingerprint lets tokens be compared without printing them.
+        print(f"{sys.argv[1]}: fingerprint {hashlib.sha256(token.encode()).hexdigest()[:8]}, "
+              f"issued {utc(claims['iat'])}, expires {utc(claims['exp'])} UTC", file=sys.stderr)
+        print(claims['exp'])
+        EOF
+        # Gets a token from the oidctoken API the same way --federated-credential-provider does.
+        api_token() {
+          python -c 'from azure.cli.core.auth.federated_credential import get_federated_id_token as g; print(g("azure-pipelines"))'
+        }
+
+        static_exp=$(printf '%s' "$idToken" | python token_info.py "Task's token (C2 logs in with it)")
+        api_exp=$(api_token | python token_info.py "OIDC API token now (C1 logs in with it)")
+        [ -n "$static_exp" ] && [ -n "$api_exp" ] || { echo "FAIL: couldn't read the Azure Pipelines tokens"; exit 1; }
+        # Each test is ready 6 minutes after its token expires, beyond Entra's clock skew allowance. A test whose
+        # token outlives the 45-minute window is skipped.
+        limit=$(( $(date +%s) + 2700 ))
+        c1_ready=$(( api_exp + 360 )); c2_ready=$(( static_exp + 360 ))
+        run_c1=false; run_c2=false; ready=0
+        [ "$c1_ready" -le "$limit" ] && { run_c1=true; ready=$c1_ready; }
+        [ "$c2_ready" -le "$limit" ] && { run_c2=true; [ "$c2_ready" -gt "$ready" ] && ready=$c2_ready; }
+        if [ "$run_c1" = false ] && [ "$run_c2" = false ]; then
+          echo "INCONCLUSIVE: neither token expires within 45 minutes. Run the pipeline again so this step starts" \
+               "after $(date -u -d @$(( (api_exp < static_exp ? api_exp : static_exp) + 360 - 2700 )) '+%Y-%m-%d %H:%M') UTC."
+          exit 1
+        fi
+
+        static_dir=$(mktemp -d); provider_dir=$(mktemp -d)
+        AZURE_CONFIG_DIR=$static_dir az login --service-principal -u "$servicePrincipalId" --tenant "$tenantId" \
+          --federated-token "$idToken" --allow-no-subscriptions -o none || { echo "FAIL: --federated-token login"; exit 1; }
+        AZURE_CONFIG_DIR=$provider_dir az login --service-principal -u "$AZURESUBSCRIPTION_CLIENT_ID" \
+          --tenant "$AZURESUBSCRIPTION_TENANT_ID" --federated-credential-provider azure-pipelines \
+          --allow-no-subscriptions -o none || { echo "FAIL: --federated-credential-provider login"; exit 1; }
+        echo "Saved login fields:"; jq -c 'map(keys)' "$provider_dir/service_principal_entries.json"
+        wait=$(( ready - $(date +%s) ))
+        echo "Waiting $(( wait / 60 )) minutes, until 6 minutes after the token expires..."
+        sleep "$wait"
+        api_token | python token_info.py "OIDC API token after expiry" > /dev/null
+
+        result=0
+        if [ "$run_c1" = false ]; then
+          echo "SKIPPED C1: the OIDC API token doesn't expire within 45 minutes."; result=1
+        elif AZURE_CONFIG_DIR=$provider_dir az account get-access-token --resource https://vault.azure.net -o none 2> c1.txt; then
+          echo "PASS C1: --federated-credential-provider got a new token after the first Azure Pipelines token expired."
+        else
+          cat c1.txt; echo "FAIL C1: --federated-credential-provider couldn't get a new token."; result=1
+        fi
+        if [ "$run_c2" = false ]; then
+          echo "SKIPPED C2: the task's token doesn't expire within 45 minutes."; result=1
+        elif AZURE_CONFIG_DIR=$static_dir az account get-access-token --resource https://vault.azure.net -o none 2> c2.txt; then
+          echo "FAIL C2: the static --federated-token still worked after the token expired."; result=1
+        elif grep AADSTS700024 c2.txt > /dev/null; then
+          echo "PASS C2: the static --federated-token failed with AADSTS700024, as expected."
+        else
+          cat c2.txt; echo "FAIL C2: the static --federated-token failed, but not with AADSTS700024."; result=1
+        fi
+        exit $result
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-
-  - task: AzureCLI@2
-    displayName: 'C2 - control: static --federated-token fails'
-    inputs:
-      azureSubscription: $(SERVICE_CONNECTION_NAME)
-      addSpnToEnvironment: true   # exposes the task's own token as $idToken
-      scriptType: bash
-      scriptLocation: inlineScript
-      inlineScript: |
-        set -uo pipefail
-        python -c 'import base64,json,os,datetime as d; p=os.environ["idToken"].split(".")[1]; p+="="*(-len(p)%4); c=json.loads(base64.urlsafe_b64decode(p)); f=lambda t: d.datetime.fromtimestamp(t, d.timezone.utc).strftime("%H:%M:%S"); print("Azure Pipelines token valid", f(c["iat"]), "to", f(c["exp"]), "UTC:", (c["exp"]-c["iat"])//60, "minutes")'
-        az login --service-principal -u "$servicePrincipalId" --tenant "$tenantId" \
-          --federated-token "$idToken" --allow-no-subscriptions -o none
-        az account get-access-token --resource https://graph.microsoft.com -o none
-        echo "Waiting 15 minutes..."
-        sleep 900
-        if az account get-access-token --resource https://vault.azure.net -o none 2> err.txt; then
-          echo "UNEXPECTED: the static token still worked after 15 minutes. Increase the waits in C1 and C2."; exit 1
-        fi
-        cat err.txt
-        grep AADSTS700024 err.txt > /dev/null && echo "PASS C2: the static token failed with AADSTS700024, as expected."
 
   - task: AzureCLI@2
     displayName: 'C3a - error when SYSTEM_ACCESSTOKEN is not mapped'
