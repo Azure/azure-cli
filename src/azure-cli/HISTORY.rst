@@ -3,6 +3,16 @@
 Release History
 ===============
 
+2.94.1
+++++++
+
+**Core**
+
+* Upgrade cryptography to 50.0.2 and pyOpenSSL to 26.4.0 to resolve CVE-2026-69249 (#34504)
+* Upgrade urllib3 to 2.8.0 to resolve CVE-2026-97687 (#34504)
+* Upgrade OAuthLib to 4.0.1 (#34507)
+* Retire Windows 32-bit packages; retain x64 MSI and ZIP packages (#34504)
+
 2.94.0
 ++++++
 
