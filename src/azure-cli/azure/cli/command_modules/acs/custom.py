@@ -3088,14 +3088,7 @@ def k8s_install_kubectl(cmd, client_version='latest', install_location=None, sou
 
 
 # get the latest version of kubelogin
-def _get_latest_kubelogin_version(cloud_name, gh_token=None):
-    if cloud_name.lower() == 'azurechinacloud':
-        latest_release_url = 'https://mirror.azure.cn/kubernetes/kubelogin/latest'
-        logger.warning(
-            'No version specified, will get the latest version of kubelogin from "%s"', latest_release_url)
-        latest_release = _urlopen_read(latest_release_url, gh_token=gh_token)
-        return json.loads(latest_release)['tag_name'].strip()
-
+def _get_latest_kubelogin_version(gh_token=None):
     latest_release_url = 'https://api.github.com/repos/Azure/kubelogin/releases/latest'
     fallback_url = 'https://github.com/Azure/kubelogin/releases/latest/download/kubelogin-version.txt'
     logger.warning(
@@ -3140,7 +3133,7 @@ def k8s_install_kubelogin(cmd, client_version='latest', install_location=None, s
         source_url = 'https://github.com/Azure/kubelogin/releases/download'
 
     if client_version == 'latest':
-        client_version = _get_latest_kubelogin_version(cloud_name, gh_token=gh_token)
+        client_version = _get_latest_kubelogin_version(gh_token=gh_token)
     else:
         client_version = "v%s" % client_version
 

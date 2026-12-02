@@ -850,6 +850,28 @@ class TestUnpublishedVersion(unittest.TestCase):
 
     @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux")
     @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
+    @mock.patch("azure.cli.command_modules.acs.custom._urlretrieve")
+    @mock.patch("azure.cli.command_modules.acs.custom._urlopen_read")
+    def test_china_cloud_explicit_source_latest_resolves_from_github(
+            self, mock_urlopen_read, mock_urlretrieve, mock_install, _):
+        # --kubelogin-base-src-url without a version resolves `latest` from GitHub, as in other clouds
+        # (no mirror.azure.cn), and downloads from the given source.
+        from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
+        from azure.cli.command_modules.acs.tests.latest.utils import create_kubelogin_zip
+        mock_urlopen_read.return_value = json.dumps({"tag_name": "v0.2.22"}).encode()
+        mock_urlretrieve.side_effect = create_kubelogin_zip
+        k8s_install_kubelogin(self._cmd("AzureChinaCloud"), client_version="latest",
+                              install_location=os.path.join(self.temp_dir, "kubelogin"),
+                              source_url="https://example.com/kubelogin", arch="amd64")
+        self.assertEqual(mock_urlopen_read.call_args[0][0],
+                         "https://api.github.com/repos/Azure/kubelogin/releases/latest")
+        self.assertEqual(mock_urlretrieve.call_args[0][0], "https://example.com/kubelogin/v0.2.22/kubelogin.zip")
+        requested = [c[0][0] for c in mock_urlopen_read.call_args_list + mock_urlretrieve.call_args_list]
+        self.assertFalse([url for url in requested if "mirror.azure.cn" in url])
+        mock_install.assert_not_called()
+
+    @mock.patch("azure.cli.command_modules.acs.custom.platform.system", return_value="Linux")
+    @mock.patch("azure.cli.command_modules.acs._oci_binary_installer.install_binary_from_registry")
     def test_other_registry_errors_keep_retry_recommendation(self, mock_install, _):
         from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
         mock_install.side_effect = ClientRequestError("Failed to reach registry mcr.azure.cn")
