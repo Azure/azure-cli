@@ -96,13 +96,22 @@ def extract_single_file(archive_path, expected_member, destination):
         raise ClientRequestError("Downloaded archive is not a valid zip: {}".format(ex)) from ex
 
 
+class _CappedRetry(Retry):
+    """Retry that caps a server-sent Retry-After at _RETRY_AFTER_MAX seconds. urllib3's own `retry_after_max`
+    parameter needs urllib3 >= 2.6.3, which azure-cli does not require."""
+
+    def get_retry_after(self, response):
+        retry_after = super().get_retry_after(response)
+        return None if retry_after is None else min(retry_after, _RETRY_AFTER_MAX)
+
+
 def create_session(retries, backoff):
     """requests session whose transport retries connection errors and 429/5xx responses (honoring Retry-After, capped
     at _RETRY_AFTER_MAX seconds) with exponential backoff. After the last retry the response is returned, so callers
     report its status."""
-    retry_policy = Retry(total=retries, backoff_factor=backoff, status_forcelist=_RETRY_STATUS_CODES,
-                         allowed_methods=frozenset({"GET"}), respect_retry_after_header=True,
-                         retry_after_max=_RETRY_AFTER_MAX, raise_on_status=False)
+    retry_policy = _CappedRetry(total=retries, backoff_factor=backoff, status_forcelist=_RETRY_STATUS_CODES,
+                                allowed_methods=frozenset({"GET"}), respect_retry_after_header=True,
+                                raise_on_status=False)
     session = requests.Session()
     session.mount("https://", HTTPAdapter(max_retries=retry_policy))
     return session

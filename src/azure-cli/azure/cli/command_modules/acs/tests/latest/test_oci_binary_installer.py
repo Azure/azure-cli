@@ -375,9 +375,27 @@ class TestKubeloginOci(unittest.TestCase):
         self.assertEqual(set(retry.status_forcelist), {429, 500, 502, 503, 504})
         self.assertEqual(set(retry.allowed_methods), {"GET"})
         self.assertTrue(retry.respect_retry_after_header)
-        self.assertEqual(retry.retry_after_max, 60)
-        self.assertEqual(retry.parse_retry_after("86400"), 60)
         self.assertFalse(retry.raise_on_status)
+        # Retry-After is capped at 60 s, also on the retry objects urllib3 derives for later attempts.
+        for policy in (retry, retry.increment(method="GET", url="/", response=mock.Mock(status=503, headers={}))):
+            with self.subTest(policy=policy):
+                self.assertEqual(policy.get_retry_after(mock.Mock(headers={"Retry-After": "86400"})), 60)
+                self.assertEqual(policy.get_retry_after(mock.Mock(headers={"Retry-After": "5"})), 5)
+                self.assertIsNone(policy.get_retry_after(mock.Mock(headers={})))
+
+    def test_session_does_not_need_retry_after_max(self):
+        # urllib3 < 2.6.3 (e.g. 2.0.7) has no Retry(retry_after_max=...): create_session must not pass it.
+        from urllib3.util.retry import Retry
+        original_init = Retry.__init__
+
+        def old_urllib3_init(self, *args, **kwargs):
+            if "retry_after_max" in kwargs:
+                raise TypeError("__init__() got an unexpected keyword argument 'retry_after_max'")
+            original_init(self, *args, **kwargs)
+
+        with mock.patch.object(Retry, "__init__", old_urllib3_init):
+            retry = create_session(3, 1.0).get_adapter("https://registry.example/").max_retries
+        self.assertEqual(retry.total, 3)
 
     def test_session_retries_over_the_wire(self):
         # Real HTTP to a local server, so the urllib3 Retry policy of create_session is exercised end to end:
