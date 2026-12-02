@@ -375,6 +375,8 @@ class TestKubeloginOci(unittest.TestCase):
         self.assertEqual(set(retry.status_forcelist), {429, 500, 502, 503, 504})
         self.assertEqual(set(retry.allowed_methods), {"GET"})
         self.assertTrue(retry.respect_retry_after_header)
+        self.assertEqual(retry.retry_after_max, 60)
+        self.assertEqual(retry.parse_retry_after("86400"), 60)
         self.assertFalse(retry.raise_on_status)
 
     def test_session_retries_over_the_wire(self):

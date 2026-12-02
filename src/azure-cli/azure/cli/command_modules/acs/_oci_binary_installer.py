@@ -28,6 +28,8 @@ MEDIA_TYPE_OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 ANNOTATION_TITLE = "org.opencontainers.image.title"
 
 _RETRY_STATUS_CODES = (429, 500, 502, 503, 504)
+# Upper bound for a server-sent Retry-After, so a large value cannot stall `az aks install-cli`.
+_RETRY_AFTER_MAX = 60
 _STABLE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 _BEARER_PARAM = re.compile(r'(\w+)="([^"]*)"')
 _LINK_NEXT = re.compile(r'<([^>]+)>\s*;\s*rel="?next"?')
@@ -95,10 +97,12 @@ def extract_single_file(archive_path, expected_member, destination):
 
 
 def create_session(retries, backoff):
-    """requests session whose transport retries connection errors and 429/5xx responses (honoring Retry-After)
-    with exponential backoff. After the last retry the response is returned, so callers report its status."""
+    """requests session whose transport retries connection errors and 429/5xx responses (honoring Retry-After, capped
+    at _RETRY_AFTER_MAX seconds) with exponential backoff. After the last retry the response is returned, so callers
+    report its status."""
     retry_policy = Retry(total=retries, backoff_factor=backoff, status_forcelist=_RETRY_STATUS_CODES,
-                         allowed_methods=frozenset({"GET"}), respect_retry_after_header=True, raise_on_status=False)
+                         allowed_methods=frozenset({"GET"}), respect_retry_after_header=True,
+                         retry_after_max=_RETRY_AFTER_MAX, raise_on_status=False)
     session = requests.Session()
     session.mount("https://", HTTPAdapter(max_retries=retry_policy))
     return session
