@@ -346,10 +346,9 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
             self.check('jobSpecification.metadata[0].name', 'source'),
             self.check('jobSpecification.metadata[0].value', 'schedule')])
 
+        # Only this test's schedule: the account may hold others (BatchAccountPreparer can reuse an account)
         self.batch_cmd('batch job-schedule list').assert_with_checks([
-            self.check('length(@)', 1),
-            self.check('[0].id', '{js_id}'),
-            self.check('[0].state', 'active')])
+            self.check("[?id=='{js_id}'].state", ['active'])])
 
         # set changes only what it's given
         self.batch_cmd('batch job-schedule set --job-schedule-id {js_id} --metadata stage=set')
