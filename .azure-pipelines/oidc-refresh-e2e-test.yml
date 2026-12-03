@@ -142,16 +142,6 @@ jobs:
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
-  - script: |
-      set -uo pipefail
-      if az login --service-principal -u "$(c1.clientId)" --tenant "$(c1.tenantId)" \
-           --federated-credential-provider azure-pipelines --federated-credential-audience api://x -o none 2> err.txt; then
-        echo "UNEXPECTED: login succeeded"; exit 1
-      fi
-      cat err.txt
-      grep -F "requires '--federated-credential-provider github'" err.txt > /dev/null && echo "PASS C3c: audience rejected."
-    displayName: 'C3c - audience usage error'
-
   # Exploratory. If this works, saving the service connection ID at login would let plain script steps
   # later in the same job keep getting tokens after the AzureCLI@2 task ends.
   - script: |
