@@ -48,8 +48,8 @@ examples:
       text: az login --service-principal --username APP_ID --certificate /path/to/cert.pem --tenant TENANT_ID
     - name: "Log in with a service principal in GitHub Actions and refresh the OIDC token automatically. The workflow or job needs the 'id-token: write' permission."
       text: az login --service-principal --username APP_ID --tenant TENANT_ID --federated-credential-provider github
-    - name: Log in with a service principal in GitHub Actions for Azure US Government. The audience must match the audience in the app's federated identity credential.
-      text: az login --service-principal --username APP_ID --tenant TENANT_ID --federated-credential-provider github --federated-credential-audience api://AzureADTokenExchangeUSGov
+    - name: Log in with a service principal in GitHub Actions for Azure US Government. Run 'az cloud set --name AzureUSGovernment' first; Azure CLI then requests the audience api://AzureADTokenExchangeUSGov.
+      text: az login --service-principal --username APP_ID --tenant TENANT_ID --federated-credential-provider github
     - name: Log in with a service principal in an Azure Pipelines AzureCLI@2 task and refresh the OIDC token automatically. Map System.AccessToken into the step's env as SYSTEM_ACCESSTOKEN. The task sets AZURESUBSCRIPTION_CLIENT_ID and AZURESUBSCRIPTION_TENANT_ID.
       text: az login --service-principal --username APP_ID --tenant TENANT_ID --federated-credential-provider azure-pipelines
     - name: Log in with a system-assigned managed identity.

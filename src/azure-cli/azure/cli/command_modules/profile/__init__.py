@@ -92,10 +92,6 @@ class ProfileCommandsLoader(AzCommandsLoader):
                        arg_type=get_enum_type(FEDERATED_CREDENTIAL_PROVIDERS),
                        help='CI/CD provider to get federated tokens from for OIDC token exchange. '
                             'Tokens are refreshed automatically.')
-            c.argument('federated_credential_audience',
-                       options_list=['--federated-credential-audience', '--fed-cred-audience'],
-                       help="Audience to request in the federated token. Must match the app's federated identity "
-                            'credential. Requires --federated-credential-provider github.')
 
             # Managed identity
             c.argument('identity', options_list=('-i', '--identity'), action='store_true',

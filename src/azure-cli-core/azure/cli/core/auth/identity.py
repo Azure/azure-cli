@@ -306,12 +306,14 @@ class ServicePrincipalAuth:  # pylint: disable=too-many-instance-attributes
                          certificate=None, use_cert_sn_issuer=None,
                          client_assertion=None, federated_credential_provider=None, federated_credential_audience=None):
         """Build credential from user input. The credential looks like below, but only one of client_secret,
-        certificate, client_assertion or federated_credential_provider can exist.
+        certificate, client_assertion or federated_credential_provider can exist. federated_credential_audience is
+        only saved for the github provider.
         {
             'client_secret': 'my_secret',
             'certificate': '/path/to/cert.pem',
             'client_assertion': 'my_federated_token',
-            'federated_credential_provider': 'github'
+            'federated_credential_provider': 'github',
+            'federated_credential_audience': 'api://AzureADTokenExchange'
         }
         """
         entry = {}

@@ -139,7 +139,7 @@ def login(cmd, username=None, password=None, tenant=None, scopes=None, allow_no_
           use_device_code=False,
           # Service principal
           service_principal=None, certificate=None, use_cert_sn_issuer=None, client_assertion=None,
-          federated_credential_provider=None, federated_credential_audience=None,
+          federated_credential_provider=None,
           # Managed identity
           identity=False, client_id=None, object_id=None, resource_id=None,
           # Subscription discovery and default subscription selection control
@@ -167,11 +167,6 @@ def login(cmd, username=None, password=None, tenant=None, scopes=None, allow_no_
                        "cannot be used with '--password' or '--certificate'")
     if federated_credential_provider and not service_principal:
         raise CLIError("usage error: '--federated-credential-provider' is only applicable with a service principal")
-    if federated_credential_audience:
-        from azure.cli.core.auth.federated_credential import PROVIDER_GITHUB
-        if federated_credential_provider != PROVIDER_GITHUB:
-            raise CLIError("usage error: '--federated-credential-audience' requires "
-                           "'--federated-credential-provider github'. Azure Pipelines sets the token audience itself.")
     if skip_subscription_discovery and not tenant:
         raise CLIError("usage error: '--skip-subscription-discovery' requires '--tenant'")
     if skip_subscription_discovery and subscription:
@@ -213,6 +208,10 @@ def login(cmd, username=None, password=None, tenant=None, scopes=None, allow_no_
 
     if service_principal:
         from azure.cli.core.auth.identity import ServicePrincipalAuth
+        from azure.cli.core.auth.federated_credential import PROVIDER_GITHUB, get_github_audience
+        federated_credential_audience = None
+        if federated_credential_provider == PROVIDER_GITHUB:
+            federated_credential_audience = get_github_audience(cmd.cli_ctx.cloud.endpoints.active_directory)
         password = ServicePrincipalAuth.build_credential(
             client_secret=password,
             certificate=certificate, use_cert_sn_issuer=use_cert_sn_issuer,

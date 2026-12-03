@@ -32,7 +32,17 @@ _OIDC_HTTP_TIMEOUT = (10, 30)
 _OIDC_RETRY_DELAYS = (1, 2)  # seconds to wait before the 2nd and 3rd attempts
 _OIDC_RETRY_STATUS_CODES = (429, 500, 502, 503, 504)
 
-_DEFAULT_AAD_TOKEN_EXCHANGE_AUDIENCE = 'api://AzureADTokenExchange'
+# Audience to request from GitHub Actions. It must match the audience of the app's federated identity credential,
+# and Microsoft Entra's default differs per cloud. Keyed by the cloud's login server; the extra host for each cloud
+# is an alias MSAL also recognizes. Other clouds use the public cloud audience.
+# https://learn.microsoft.com/entra/workload-id/workload-identity-federation-config-app-trust-managed-identity
+_PUBLIC_CLOUD_AUDIENCE = 'api://AzureADTokenExchange'
+_SOVEREIGN_CLOUD_AUDIENCES = {
+    'login.microsoftonline.us': 'api://AzureADTokenExchangeUSGov',
+    'login.usgovcloudapi.net': 'api://AzureADTokenExchangeUSGov',
+    'login.chinacloudapi.cn': 'api://AzureADTokenExchangeChina',
+    'login.partner.microsoftonline.cn': 'api://AzureADTokenExchangeChina',
+}
 
 _GITHUB_DISPLAY_NAME = 'GitHub Actions'
 _GITHUB_REQUEST_URL_ENV = 'ACTIONS_ID_TOKEN_REQUEST_URL'
@@ -52,15 +62,22 @@ def get_federated_id_token(provider, audience=None):
     """Get a fresh OIDC ID token from a CI/CD provider.
 
     Used as MSAL's client_assertion callback for `az login --federated-credential-provider`, so MSAL can get a new
-    ID token whenever it needs a new access token. audience only applies to GitHub Actions; Azure Pipelines sets
-    the token's audience itself.
+    ID token whenever it needs a new access token. audience is required for GitHub Actions (see get_github_audience);
+    Azure Pipelines sets the token's audience itself.
     """
     with _federated_id_token_lock:
         if provider == PROVIDER_GITHUB:
-            return _get_id_token_github(audience or _DEFAULT_AAD_TOKEN_EXCHANGE_AUDIENCE)
+            return _get_id_token_github(audience)
         if provider == PROVIDER_AZURE_PIPELINES:
             return _get_id_token_azure_pipelines()
     raise CLIError(f"Unknown federated credential provider '{provider}'. Supported values: {', '.join(PROVIDERS)}.")
+
+
+def get_github_audience(login_endpoint):
+    """Return the audience to request from GitHub Actions for the cloud with this login endpoint."""
+    from urllib.parse import urlsplit
+    host = (urlsplit(login_endpoint or '').hostname or '').lower()
+    return _SOVEREIGN_CLOUD_AUDIENCES.get(host, _PUBLIC_CLOUD_AUDIENCE)
 
 
 def _require_env(provider, names, hint):
