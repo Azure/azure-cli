@@ -770,6 +770,8 @@ class PolicyDefinitionCreate(DefinitionCreate):
         args_schema = super()._build_arguments_schema(*args, **kwargs)
         Common.SetSchemaNullable(args_schema)
         Common.AllowKeyValueShorthand(args_schema.metadata)
+        # The service rejects a definition without a policy rule, so require it up front.
+        args_schema.rules._required = True                # pylint: disable=protected-access
         return args_schema
 
     class PolicyDefinitionsCreateOrUpdateAtManagementGroup(
@@ -1035,6 +1037,8 @@ class PolicyDefinitionVersionCreate(DefinitionVersionCreate):
         args_schema = super()._build_arguments_schema(*args, **kwargs)
         Common.SetSchemaNullable(args_schema)
         Common.AllowKeyValueShorthand(args_schema.metadata)
+        # The service rejects a definition without a policy rule, so require it up front.
+        args_schema.rules._required = True                # pylint: disable=protected-access
         return args_schema
 
     class PolicyDefinitionVersionsCreateOrUpdateAtManagementGroup(
