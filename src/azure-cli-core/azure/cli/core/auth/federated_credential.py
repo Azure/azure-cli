@@ -32,7 +32,17 @@ _OIDC_HTTP_TIMEOUT = (10, 30)
 _OIDC_RETRY_DELAYS = (1, 2)  # seconds to wait before the 2nd and 3rd attempts
 _OIDC_RETRY_STATUS_CODES = (429, 500, 502, 503, 504)
 
-_DEFAULT_AAD_TOKEN_EXCHANGE_AUDIENCE = 'api://AzureADTokenExchange'
+# Audience to request from GitHub Actions. It must match the audience of the app's federated identity credential,
+# and Microsoft Entra's default differs per cloud. Keyed by the cloud's login server; the extra host for each cloud
+# is an alias MSAL also recognizes. Other clouds use the public cloud audience.
+# https://learn.microsoft.com/entra/workload-id/workload-identity-federation-config-app-trust-managed-identity
+_PUBLIC_CLOUD_AUDIENCE = 'api://AzureADTokenExchange'
+_SOVEREIGN_CLOUD_AUDIENCES = {
+    'login.microsoftonline.us': 'api://AzureADTokenExchangeUSGov',
+    'login.usgovcloudapi.net': 'api://AzureADTokenExchangeUSGov',
+    'login.chinacloudapi.cn': 'api://AzureADTokenExchangeChina',
+    'login.partner.microsoftonline.cn': 'api://AzureADTokenExchangeChina',
+}
 
 _GITHUB_DISPLAY_NAME = 'GitHub Actions'
 _GITHUB_REQUEST_URL_ENV = 'ACTIONS_ID_TOKEN_REQUEST_URL'
@@ -43,7 +53,7 @@ _ADO_DISPLAY_NAME = 'Azure Pipelines'
 _ADO_REQUEST_URL_ENV = 'SYSTEM_OIDCREQUESTURI'
 # Predefined variable System.AccessToken. It's a secret, so YAML pipelines must map it into the step's env.
 _ADO_REQUEST_TOKEN_ENV = 'SYSTEM_ACCESSTOKEN'
-# Set by the AzureCLI@2 task to the ID of the service connection the task runs with.
+# Set by the AzureCLI@2 and AzureCLI@3 tasks to the ID of the service connection the task runs with.
 _ADO_SERVICE_CONNECTION_ENV = 'AZURESUBSCRIPTION_SERVICE_CONNECTION_ID'
 _ADO_DEFAULT_API_VERSION = '7.1'
 
@@ -52,15 +62,22 @@ def get_federated_id_token(provider, audience=None):
     """Get a fresh OIDC ID token from a CI/CD provider.
 
     Used as MSAL's client_assertion callback for `az login --federated-credential-provider`, so MSAL can get a new
-    ID token whenever it needs a new access token. audience only applies to GitHub Actions; Azure Pipelines sets
-    the token's audience itself.
+    ID token whenever it needs a new access token. audience is required for GitHub Actions (see get_github_audience);
+    Azure Pipelines sets the token's audience itself.
     """
     with _federated_id_token_lock:
         if provider == PROVIDER_GITHUB:
-            return _get_id_token_github(audience or _DEFAULT_AAD_TOKEN_EXCHANGE_AUDIENCE)
+            return _get_id_token_github(audience)
         if provider == PROVIDER_AZURE_PIPELINES:
             return _get_id_token_azure_pipelines()
     raise CLIError(f"Unknown federated credential provider '{provider}'. Supported values: {', '.join(PROVIDERS)}.")
+
+
+def get_github_audience(login_endpoint):
+    """Return the audience to request from GitHub Actions for the cloud with this login endpoint."""
+    from urllib.parse import urlsplit
+    host = (urlsplit(login_endpoint or '').hostname or '').lower()
+    return _SOVEREIGN_CLOUD_AUDIENCES.get(host, _PUBLIC_CLOUD_AUDIENCE)
 
 
 def _require_env(provider, names, hint):
@@ -78,6 +95,19 @@ def _require_https(name, url, hint):
     from urllib.parse import urlsplit
     if urlsplit(url).scheme != 'https':
         raise CLIError(f"{name} isn't an https:// URL, so Azure CLI won't send the request token to it. {hint}")
+
+
+def _clean_request_token(name, token):
+    """Return the CI system's bearer token without surrounding whitespace.
+
+    Raise a CLIError if it can't be sent in a header. The error never includes the token, because HTTP libraries
+    quote the whole header value in their own errors.
+    """
+    token = token.strip()
+    if not token or '\r' in token or '\n' in token:
+        raise CLIError(f"{name} is empty or contains a line break, so Azure CLI can't send it. "
+                       "Check how the variable is set.")
+    return token
 
 
 def _send_with_retries(display_name, method, url, headers):
@@ -145,6 +175,7 @@ def _get_id_token_github(audience):
         "Grant the workflow or job the 'id-token: write' permission.")
     _require_https(_GITHUB_REQUEST_URL_ENV, request_url,
                    "GitHub Actions sets this variable; check that the workflow doesn't override it.")
+    request_token = _clean_request_token(_GITHUB_REQUEST_TOKEN_ENV, request_token)
 
     # The request URL normally already has a query string (api-version), so append with the right separator.
     separator = '&' if '?' in request_url else '?'
@@ -165,7 +196,7 @@ def _get_id_token_azure_pipelines():
 
     - SYSTEM_OIDCREQUESTURI: predefined variable System.OidcRequestUri
     - SYSTEM_ACCESSTOKEN: predefined variable System.AccessToken, which YAML pipelines must map into the step's env
-    - AZURESUBSCRIPTION_SERVICE_CONNECTION_ID: set by the AzureCLI@2 task
+    - AZURESUBSCRIPTION_SERVICE_CONNECTION_ID: set by the AzureCLI@2 and AzureCLI@3 tasks
 
     https://learn.microsoft.com/azure/devops/pipelines/build/variables
     https://learn.microsoft.com/rest/api/azure/devops/distributedtask/oidctoken/create
@@ -176,10 +207,11 @@ def _get_id_token_azure_pipelines():
     request_url, request_token, service_connection_id = _require_env(
         PROVIDER_AZURE_PIPELINES,
         (_ADO_REQUEST_URL_ENV, _ADO_REQUEST_TOKEN_ENV, _ADO_SERVICE_CONNECTION_ENV),
-        "Map System.AccessToken into the step's env as SYSTEM_ACCESSTOKEN, and run az in an AzureCLI@2 task, "
-        "which sets AZURESUBSCRIPTION_SERVICE_CONNECTION_ID.")
+        "Map System.AccessToken into the step's env as SYSTEM_ACCESSTOKEN, and run az in an AzureCLI@2 or "
+        "AzureCLI@3 task, which sets AZURESUBSCRIPTION_SERVICE_CONNECTION_ID.")
     _require_https(_ADO_REQUEST_URL_ENV, request_url,
                    "Azure Pipelines sets this variable; check that the pipeline doesn't override it.")
+    request_token = _clean_request_token(_ADO_REQUEST_TOKEN_ENV, request_token)
 
     parts = urlsplit(request_url)
     query = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True)

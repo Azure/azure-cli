@@ -407,17 +407,6 @@ class TestLoginFederatedCredentialProvider(unittest.TestCase):
                                               "service principal"):
             login(cmd, federated_credential_provider='github')
 
-    def test_federated_credential_audience_requires_github_provider(self):
-        cmd = mock.MagicMock()
-        cmd.cli_ctx = DummyCli()
-
-        # Without a provider, and with azure-pipelines, which sets the audience itself.
-        for provider in (None, 'azure-pipelines'):
-            with self.assertRaisesRegex(CLIError, "'--federated-credential-audience' requires "
-                                                  "'--federated-credential-provider github'"):
-                login(cmd, service_principal=True, username='app-id', tenant='tenant-id',
-                      federated_credential_provider=provider, federated_credential_audience='api://custom-audience')
-
     @mock.patch('azure.cli.core.auth.identity.ServicePrincipalAuth.build_credential', autospec=True)
     @mock.patch('azure.cli.command_modules.profile.custom.Profile', autospec=True)
     def test_federated_credential_provider_passed_to_build_credential(self, profile_mock, build_credential_mock):
@@ -436,8 +425,7 @@ class TestLoginFederatedCredentialProvider(unittest.TestCase):
             service_principal=True,
             username='app-id',
             tenant='tenant-id',
-            federated_credential_provider='github',
-            federated_credential_audience='api://custom-audience'
+            federated_credential_provider='github'
         )
 
         build_credential_mock.assert_called_once_with(
@@ -446,5 +434,34 @@ class TestLoginFederatedCredentialProvider(unittest.TestCase):
             use_cert_sn_issuer=None,
             client_assertion=None,
             federated_credential_provider='github',
-            federated_credential_audience='api://custom-audience'
+            federated_credential_audience='api://AzureADTokenExchange'
         )
+
+    @mock.patch('azure.cli.core.auth.identity.ServicePrincipalAuth.build_credential', autospec=True)
+    @mock.patch('azure.cli.command_modules.profile.custom.Profile', autospec=True)
+    def test_federated_credential_audience_from_active_cloud(self, profile_mock, build_credential_mock):
+        from azure.cli.core.cloud import AZURE_CHINA_CLOUD, AZURE_PUBLIC_CLOUD, AZURE_US_GOV_CLOUD
+        profile_mock.return_value.login.return_value = []
+        build_credential_mock.return_value = {}
+
+        cases = [
+            # (active cloud, provider, audience saved with the login)
+            (AZURE_US_GOV_CLOUD, 'github', 'api://AzureADTokenExchangeUSGov'),
+            (AZURE_CHINA_CLOUD, 'github', 'api://AzureADTokenExchangeChina'),
+            (AZURE_PUBLIC_CLOUD, 'github', 'api://AzureADTokenExchange'),
+            # Azure Pipelines sets the token audience itself.
+            (AZURE_US_GOV_CLOUD, 'azure-pipelines', None),
+        ]
+        for cloud, provider, expected in cases:
+            with self.subTest(cloud=cloud.name, provider=provider):
+                build_credential_mock.reset_mock()
+                cmd = mock.MagicMock()
+                cmd.cli_ctx = DummyCli()
+                cmd.cli_ctx.cloud = cloud
+                cmd.cli_ctx.config = mock.MagicMock()
+                cmd.cli_ctx.config.getboolean.return_value = False
+
+                login(cmd, service_principal=True, username='app-id', tenant='tenant-id',
+                      federated_credential_provider=provider)
+
+                assert build_credential_mock.call_args.kwargs['federated_credential_audience'] == expected
