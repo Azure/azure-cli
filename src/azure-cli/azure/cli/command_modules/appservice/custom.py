@@ -1425,8 +1425,8 @@ def _plan_deployment_storage_from_existing_access(cmd, source, source_name, host
             "Migration stopped before making changes. The managed identity '{}' that function app '{}' uses for "
             "host storage has no verified blob data access (Storage Blob Data Contributor or Owner) to storage "
             "account '{}'. Grant the identity access, or rerun with --deployment-storage-name and "
-            "--deployment-storage-auth-type to choose deployment storage explicitly. No keys were read and no "
-            "roles were assigned.".format(identity['principal_id'], source_name, host_storage['account_name']))
+            "--deployment-storage-auth-type to choose deployment storage explicitly."
+            .format(identity['principal_id'], source_name, host_storage['account_name']))
     return {
         'deployment_storage_name': storage_account.id,
         'deployment_storage_auth_type': identity['auth_type'],
