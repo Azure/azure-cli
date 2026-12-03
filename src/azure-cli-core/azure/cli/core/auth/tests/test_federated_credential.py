@@ -56,6 +56,16 @@ class TestFederatedCredential(unittest.TestCase):
         called_url = get_mock.call_args.args[0]
         assert called_url == 'https://github.example/token?audience=api%3A%2F%2FAzureADTokenExchangeUSGov'
 
+    @mock.patch.dict(os.environ, {**GITHUB_ENV, 'ACTIONS_ID_TOKEN_REQUEST_TOKEN': ' request_token\n'}, clear=True)
+    @mock.patch('requests.get')
+    def test_get_federated_id_token_github_strips_request_token(self, get_mock):
+        # A trailing newline, e.g. from a value read from a file, would otherwise make the header invalid.
+        get_mock.return_value = mock.MagicMock(status_code=200, json=lambda: {'value': 'fresh_id_token'})
+
+        get_federated_id_token('github', PUBLIC_AUDIENCE)
+
+        assert get_mock.call_args.kwargs['headers']['Authorization'] == 'bearer request_token'
+
     @mock.patch.dict(os.environ, {}, clear=True)
     def test_get_federated_id_token_github_missing_id_token_permission(self):
         # Without 'id-token: write', GitHub doesn't set the request env vars; the error should say so.
@@ -184,6 +194,15 @@ class TestFederatedCredential(unittest.TestCase):
         with self.assertRaisesRegex(CLIError, "SYSTEM_OIDCREQUESTURI isn't an https:// URL, so Azure CLI "
                                               "won't send the request token to it. Azure Pipelines sets this"):
             get_federated_id_token('azure-pipelines')
+        post_mock.assert_not_called()
+
+    @mock.patch.dict(os.environ, {**AZURE_PIPELINES_ENV, 'SYSTEM_ACCESSTOKEN': 'secret_token\r\nx'}, clear=True)
+    @mock.patch('requests.post')
+    def test_get_federated_id_token_azure_pipelines_rejects_token_with_line_break(self, post_mock):
+        # The error names the variable but never includes the token, and no request is sent.
+        with self.assertRaisesRegex(CLIError, "SYSTEM_ACCESSTOKEN is empty or contains a line break") as cm:
+            get_federated_id_token('azure-pipelines')
+        assert 'secret_token' not in str(cm.exception)
         post_mock.assert_not_called()
 
     @mock.patch.dict(os.environ, {}, clear=True)

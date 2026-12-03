@@ -97,6 +97,19 @@ def _require_https(name, url, hint):
         raise CLIError(f"{name} isn't an https:// URL, so Azure CLI won't send the request token to it. {hint}")
 
 
+def _clean_request_token(name, token):
+    """Return the CI system's bearer token without surrounding whitespace.
+
+    Raise a CLIError if it can't be sent in a header. The error never includes the token, because HTTP libraries
+    quote the whole header value in their own errors.
+    """
+    token = token.strip()
+    if not token or '\r' in token or '\n' in token:
+        raise CLIError(f"{name} is empty or contains a line break, so Azure CLI can't send it. "
+                       "Check how the variable is set.")
+    return token
+
+
 def _send_with_retries(display_name, method, url, headers):
     """Send the ID token request, retrying timeouts, connection errors, 429 and 5xx responses.
 
@@ -162,6 +175,7 @@ def _get_id_token_github(audience):
         "Grant the workflow or job the 'id-token: write' permission.")
     _require_https(_GITHUB_REQUEST_URL_ENV, request_url,
                    "GitHub Actions sets this variable; check that the workflow doesn't override it.")
+    request_token = _clean_request_token(_GITHUB_REQUEST_TOKEN_ENV, request_token)
 
     # The request URL normally already has a query string (api-version), so append with the right separator.
     separator = '&' if '?' in request_url else '?'
@@ -197,6 +211,7 @@ def _get_id_token_azure_pipelines():
         "AzureCLI@3 task, which sets AZURESUBSCRIPTION_SERVICE_CONNECTION_ID.")
     _require_https(_ADO_REQUEST_URL_ENV, request_url,
                    "Azure Pipelines sets this variable; check that the pipeline doesn't override it.")
+    request_token = _clean_request_token(_ADO_REQUEST_TOKEN_ENV, request_token)
 
     parts = urlsplit(request_url)
     query = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True)
