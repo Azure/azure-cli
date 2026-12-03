@@ -1531,7 +1531,8 @@ class TestFlexMigrationInPlaceMocked(unittest.TestCase):
             mock.ANY, 'target-rg', 'target-app', 'storage', flexconsumption_location='eastus',
             runtime='python', runtime_version='3.11', maximum_instance_count=None)
         mocks['_migrate_app_settings'].assert_called_once_with(
-            mock.ANY, 'src-rg', 'src-app', 'target-rg', 'target-app', 'storage')
+            mock.ANY, 'src-rg', 'src-app', 'target-rg', 'target-app', 'storage', host_storage_reused=False,
+            deployment_storage_setting='DEPLOYMENT_STORAGE_CONNECTION_STRING')
 
     @mock.patch('azure.cli.command_modules.appservice.custom.get_mgmt_service_client')
     @mock.patch('azure.cli.command_modules.appservice.custom.list_flexconsumption_locations', return_value=[{'name': 'eastus'}])
@@ -2362,8 +2363,8 @@ class TestFlexMigrationInPlaceStorageMocked(_PatchingTestCase):
         self.auth_client = mock.MagicMock()
         self.patch('get_mgmt_service_client', return_value=self.auth_client)
         self.validate_storage = self.patch('_validate_and_get_deployment_storage', side_effect=_get_storage_account)
-        self.patch('list_storage_accounts', target=_LIST_STORAGE_ACCOUNTS,
-                   return_value=[_storage_account('srcappstore', 'app-rg'), _storage_account('otherstore', 'app-rg')])
+        self.list_accounts = self.patch('list_storage_accounts', target=_LIST_STORAGE_ACCOUNTS, return_value=[
+            _storage_account('srcappstore', 'app-rg'), _storage_account('otherstore', 'app-rg')])
         self.source = SimpleNamespace(location='eastus', server_farm_id='cv1-plan',
                                       identity=SimpleNamespace(type='SystemAssigned', principal_id='app-principal',
                                                                user_assigned_identities=None))
@@ -2418,12 +2419,16 @@ class TestFlexMigrationInPlaceStorageMocked(_PatchingTestCase):
         self.flex_client.web_apps.update_application_settings.assert_not_called()
 
     def test_existing_container_is_validated_without_new_access(self):
+        self.list_accounts.side_effect = lambda cmd, rg=None: \
+            [] if rg == 'app-rg' else [_storage_account('srcappstore', 'storage-rg')]
+
         self._upgrade({'AzureWebJobsStorage': _SOURCE_CONNECTION}, container='deployments')
 
+        account_id = _storage_account_id('srcappstore', 'storage-rg')
         self.assertEqual(self._submitted_storage()['authentication'], {
             'type': 'StorageAccountConnectionString', 'storageAccountConnectionStringName': 'AzureWebJobsStorage'})
-        self.validate_storage.assert_called_once_with(mock.ANY, 'app-rg', 'srcappstore')
-        self.spies.arm_container.assert_called_once_with(mock.ANY, 'app-rg', 'src', 'srcappstore', 'deployments')
+        self.validate_storage.assert_called_once_with(mock.ANY, 'app-rg', account_id)
+        self.spies.arm_container.assert_called_once_with(mock.ANY, 'app-rg', 'src', account_id, 'deployments')
         self.spies.list_keys.assert_not_called()
         self.spies.assign_role.assert_not_called()
         self.spies.blob_service.create_container.assert_not_called()
@@ -2512,8 +2517,9 @@ class TestFlexMigrationSideBySideStorageMocked(_PatchingTestCase):
                      'get_functionapp'):
             self.patch(name)
         accounts = [_storage_account('srcappstore', 'app-rg'), _storage_account('otherstore', 'other-rg')]
-        self.patch('list_storage_accounts', target=_LIST_STORAGE_ACCOUNTS,
-                   side_effect=lambda cmd, rg=None: [a for a in accounts if rg is None or a.id.split('/')[4] == rg])
+        self.list_accounts = self.patch(
+            'list_storage_accounts', target=_LIST_STORAGE_ACCOUNTS,
+            side_effect=lambda cmd, rg=None: [a for a in accounts if rg is None or a.id.split('/')[4] == rg])
 
     def _migrate(self, values, **kwargs):
         self.patch('get_app_settings', return_value=_app_settings(values))
@@ -2543,11 +2549,15 @@ class TestFlexMigrationSideBySideStorageMocked(_PatchingTestCase):
             allow_deployment_storage_role_assignment=False)
         self.migrate_app_settings.assert_called_once_with(
             self.cmd, 'app-rg', 'src', 'app-rg', 'src-flex', _storage_account_id('srcappstore', 'app-rg'),
-            host_storage_reused=True)
+            host_storage_reused=True, deployment_storage_setting='AzureWebJobsStorage')
+        self.list_accounts.assert_called_once_with(self.cmd, 'app-rg')
 
     def test_identity_source_requires_access_held_by_the_source_identity(self):
         find_access = self.patch('_find_storage_account_with_identity_access',
                                  return_value=_storage_account('srcappstore', 'app-rg'))
+        self.patch('show_identity', return_value=SimpleNamespace(principal_id='target-principal'))
+        self.patch('_validate_and_get_deployment_storage', side_effect=_get_storage_account)
+        has_access = self.patch('_has_deployment_storage_role_assignment_on_resource', return_value=True)
 
         self._migrate(_IDENTITY_STORAGE_SETTINGS, skip_managed_identities=False)
 
@@ -2557,6 +2567,17 @@ class TestFlexMigrationSideBySideStorageMocked(_PatchingTestCase):
                           kwargs['deployment_container_connection_string'],
                           kwargs['allow_deployment_storage_role_assignment']),
                          (_storage_account_id('srcappstore', 'app-rg'), 'SystemAssignedIdentity', None, False))
+        self.assertEqual(has_access.call_args.args[2], 'target-principal')
+
+    def test_missing_target_identity_access_is_reported(self):
+        self.patch('_find_storage_account_with_identity_access', return_value=_storage_account('srcappstore', 'app-rg'))
+        self.patch('show_identity', return_value=SimpleNamespace(principal_id='target-principal'))
+        self.patch('_validate_and_get_deployment_storage', side_effect=_get_storage_account)
+        self.patch('_has_deployment_storage_role_assignment_on_resource', return_value=False)
+
+        with self.assertRaisesRegex(ValidationError, "identity 'target-principal' doesn't have Storage Blob Data"):
+            self._migrate(_IDENTITY_STORAGE_SETTINGS, skip_managed_identities=False)
+        self.create_functionapp.assert_called_once()
 
     def test_identity_source_without_role_migration_requires_explicit_deployment_storage(self):
         with self.assertRaisesRegex(RequiredArgumentMissingError, '--deployment-storage-name'):
@@ -2747,3 +2768,14 @@ class TestFlexMigrationCopiedSettingsMocked(_PatchingTestCase):
 
         update.assert_called_once_with(mock.ANY, 'rg', 'src-flex', ['OTHER=1'])
         delete.assert_not_called()
+
+    def test_target_deployment_storage_setting_is_not_overwritten(self):
+        self.patch('get_app_settings', return_value=_app_settings({'DEPLOYMENT_STORAGE_CONNECTION_STRING': 'source',
+                                                                   'OTHER': '1'}))
+        update = self.patch('update_app_settings')
+        self.patch('delete_app_settings')
+
+        custom._migrate_app_settings(_get_test_cmd(), 'rg', 'src', 'rg', 'src-flex', 'newstore',
+                                     deployment_storage_setting='DEPLOYMENT_STORAGE_CONNECTION_STRING')
+
+        update.assert_called_once_with(mock.ANY, 'rg', 'src-flex', ['OTHER=1'])
