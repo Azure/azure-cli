@@ -854,6 +854,17 @@ class FunctionappDapr(LiveScenarioTest):
 
 
 class FunctionAppFlexMigrationTest(LiveScenarioTest):
+    def _assign_identity_with_blob_access(self, resource_group, app_name, storage_account):
+        # Identity-based host storage uses the app's managed identity, which needs blob data access to the account.
+        principal_id = self.cmd('functionapp identity assign -g {} -n {}'
+                                .format(resource_group, app_name)).get_output_in_json()['principalId']
+        # Wait for the managed identity service principal to propagate to Azure AD
+        time.sleep(60)
+        self.cmd('role assignment create --assignee-object-id {} --assignee-principal-type ServicePrincipal '
+                 '--role "Storage Blob Data Contributor" '
+                 '--scope /subscriptions/{}/resourceGroups/{}/providers/Microsoft.Storage/storageAccounts/{}'
+                 .format(principal_id, self.get_subscription_id(), resource_group, storage_account))
+
     @ResourceGroupPreparer(location=FLEX_ASP_LOCATION_FUNCTIONAPP)
     @StorageAccountPreparer()
     def test_functionapp_flex_migration_list_candidates(self, resource_group, storage_account):
@@ -991,6 +1002,8 @@ class FunctionAppFlexMigrationTest(LiveScenarioTest):
         self.cmd('functionapp config appsettings set -g {} -n {} --settings AzureWebJobsStorage__accountName={}'
                 .format(resource_group, src_name, storage_account))
 
+        self._assign_identity_with_blob_access(resource_group, src_name, storage_account)
+
         self.cmd(
             'functionapp flex-migration start --source-resource-group {} --source-name {} --resource-group {} --name {}'
             .format(resource_group, src_name, resource_group2, tgt_name)
@@ -1054,6 +1067,8 @@ class FunctionAppFlexMigrationTest(LiveScenarioTest):
         blob_service_uri = f"https://{storage_account}.blob.core.windows.net"
         self.cmd('functionapp config appsettings set -g {} -n {} --settings AzureWebJobsStorage__blobServiceUri={}'
                 .format(resource_group, src_name, blob_service_uri))
+
+        self._assign_identity_with_blob_access(resource_group, src_name, storage_account)
 
         self.cmd(
             'functionapp flex-migration start --source-resource-group {} --source-name {} --resource-group {} --name {}'
