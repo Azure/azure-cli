@@ -28,6 +28,11 @@ long-summary: >-
     To log in with a service principal, specify --service-principal.
 
 
+    To log in with a service principal in GitHub Actions or Azure Pipelines, specify --federated-credential-provider.
+    Azure CLI then requests a new token from the provider whenever it needs one.
+    A token passed with --federated-token can't be refreshed, so commands fail with AADSTS700024 once it expires.
+
+
     To log in with a managed identity, specify --identity.
 
 
@@ -41,6 +46,10 @@ examples:
       text: az login --service-principal --username APP_ID --password CLIENT_SECRET --tenant TENANT_ID
     - name: Log in with a service principal using certificate.
       text: az login --service-principal --username APP_ID --certificate /path/to/cert.pem --tenant TENANT_ID
+    - name: "Log in with a service principal in GitHub Actions. The workflow or job needs the 'id-token: write' permission. In Azure US Government or Azure China, run 'az cloud set' first so Azure CLI requests that cloud's token audience."
+      text: az login --service-principal --username APP_ID --tenant TENANT_ID --federated-credential-provider github
+    - name: Log in with a service principal in an Azure Pipelines AzureCLI task. Map System.AccessToken to SYSTEM_ACCESSTOKEN in the step's env, and use the AZURESUBSCRIPTION_CLIENT_ID and AZURESUBSCRIPTION_TENANT_ID variables the task sets.
+      text: az login --service-principal --username APP_ID --tenant TENANT_ID --federated-credential-provider azure-pipelines
     - name: Log in with a system-assigned managed identity.
       text: az login --identity
     - name: Log in with a user-assigned managed identity's client ID.
