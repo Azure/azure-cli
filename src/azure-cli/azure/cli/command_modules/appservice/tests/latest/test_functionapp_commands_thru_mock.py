@@ -2220,3 +2220,530 @@ class TestFlexConsumptionLocationsMocked(unittest.TestCase):
 
         expected = [{'name': 'eastus'}, {'name': 'northcentralus(stage)'}]
         self.assertEqual(list_flexconsumption_locations(cmd), expected)
+
+
+# Flex migration storage: when no storage account is named, migration reuses the access the source app already
+# has. Keys are read, roles are assigned, and containers are created only on a storage account named explicitly.
+_CUSTOM = 'azure.cli.command_modules.appservice.custom.'
+_LIST_STORAGE_ACCOUNTS = 'azure.cli.command_modules.storage.operations.account.list_storage_accounts'
+_SUBSCRIPTION = '00000000-0000-0000-0000-000000000000'
+_BLOB_DATA_CONTRIBUTOR = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
+_BLOB_DATA_OWNER = 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
+_READER = 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
+_SOURCE_CONNECTION = ('DefaultEndpointsProtocol=https;AccountName=srcappstore;'
+                      'AccountKey=veryFakedStorageAccountKey==;EndpointSuffix=core.windows.net')
+_FLEX_SKU = {
+    'functionAppConfigProperties': {'runtime': {'name': 'python', 'version': '3.11'}},
+    'instanceMemoryMB': [{'isDefault': True, 'size': 2048}],
+    'maximumInstanceCount': {'defaultValue': 100}
+}
+# Storage settings that name a different account than the app's connection string.
+_CONFLICTING_STORAGE_SETTINGS = {
+    'account name after the connection string': {
+        'AzureWebJobsStorage': _SOURCE_CONNECTION, 'AzureWebJobsStorage__accountName': 'otherstore'},
+    'account name before the connection string': {
+        'AzureWebJobsStorage__accountName': 'otherstore', 'AzureWebJobsStorage': _SOURCE_CONNECTION},
+    'blob service URI': {
+        'AzureWebJobsStorage': _SOURCE_CONNECTION,
+        'AzureWebJobsStorage__blobServiceUri': 'https://otherstore.blob.core.windows.net'},
+    'queue service URI': {
+        'AzureWebJobsStorage': _SOURCE_CONNECTION,
+        'AzureWebJobsStorage__queueServiceUri': 'https://otherstore.queue.core.windows.net'},
+}
+_IDENTITY_STORAGE_SETTINGS = {'AzureWebJobsStorage__accountName': 'srcappstore',
+                              'AzureWebJobsStorage__credential': 'managedidentity'}
+
+
+def _app_settings(values):
+    return [{'name': name, 'value': value, 'slotSetting': False} for name, value in values.items()]
+
+
+def _storage_account_id(name, resource_group):
+    return '/subscriptions/{}/resourceGroups/{}/providers/Microsoft.Storage/storageAccounts/{}'.format(
+        _SUBSCRIPTION, resource_group, name)
+
+
+def _storage_account(name, resource_group):
+    return SimpleNamespace(name=name, id=_storage_account_id(name, resource_group),
+                           sku=SimpleNamespace(name='Standard_LRS'), is_hns_enabled=False,
+                           primary_endpoints=SimpleNamespace(blob='https://{}.blob.core.windows.net/'.format(name)))
+
+
+def _get_storage_account(cli_ctx, resource_group, name):
+    if name.startswith('/subscriptions/'):
+        resource_group, name = name.split('/')[4], name.split('/')[-1]
+    return _storage_account(name, resource_group)
+
+
+def _role_assignment(role, scope, principal='source-principal', condition=None):
+    return SimpleNamespace(
+        role_definition_id='/subscriptions/{}/providers/Microsoft.Authorization/roleDefinitions/{}'.format(
+            _SUBSCRIPTION, role),
+        scope=scope, principal_id=principal, condition=condition)
+
+
+class _PatchingTestCase(unittest.TestCase):
+
+    def patch(self, name, target=None, **kwargs):
+        patcher = mock.patch(target or _CUSTOM + name, **kwargs)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+
+class _StorageProvisioningSpies:
+    """Patches every call that reads storage keys, assigns roles, or creates containers."""
+
+    def __init__(self, test):
+        self.list_keys = test.patch('_get_storage_connection_string', return_value='new-connection-string')
+        self.validate_and_list_keys = test.patch('_validate_and_get_connection_string')
+        self.assign_role = test.patch('_assign_deployment_storage_managed_identity_role')
+        self.arm_container = test.patch('_get_or_create_deployment_storage_container',
+                                        return_value=SimpleNamespace(name='app-package-arm'))
+        self.blob_service = mock.MagicMock(scheme='https', primary_hostname='srcappstore.blob.core.windows.net')
+        self.blob_service.get_account_information.return_value = {'sku_name': 'Standard_LRS',
+                                                                   'is_hns_enabled': False}
+        self.blob_service_factory = test.patch('_get_blob_service_client_from_connection_string',
+                                               return_value=self.blob_service)
+
+    def assert_nothing_provisioned(self):
+        self.list_keys.assert_not_called()
+        self.validate_and_list_keys.assert_not_called()
+        self.assign_role.assert_not_called()
+        self.arm_container.assert_not_called()
+        self.blob_service.create_container.assert_not_called()
+
+
+class TestFlexMigrationSourceStorageMocked(unittest.TestCase):
+
+    def test_connection_string_source(self):
+        host = custom._get_source_host_storage('src', _app_settings({'AzureWebJobsStorage': _SOURCE_CONNECTION}))
+        self.assertEqual((host['account_name'], host['connection_string_setting']),
+                         ('srcappstore', 'AzureWebJobsStorage'))
+
+    def test_identity_source(self):
+        host = custom._get_source_host_storage('src', _app_settings(_IDENTITY_STORAGE_SETTINGS))
+        self.assertEqual((host['account_name'], host['connection_string_setting']), ('srcappstore', None))
+        self.assertEqual(host['settings'], _IDENTITY_STORAGE_SETTINGS)
+
+    def test_settings_for_the_same_account_are_accepted(self):
+        host = custom._get_source_host_storage('src', _app_settings({
+            'AzureWebJobsStorage': _SOURCE_CONNECTION, 'AzureWebJobsStorage__accountName': 'SrcAppStore'}))
+        self.assertEqual(host['account_name'], 'srcappstore')
+
+    def test_settings_naming_different_accounts_are_rejected(self):
+        for case, values in _CONFLICTING_STORAGE_SETTINGS.items():
+            with self.subTest(case), self.assertRaisesRegex(ValidationError, 'reference different storage accounts'):
+                custom._get_source_host_storage('src', _app_settings(values))
+
+    @mock.patch(_CUSTOM + 'get_mgmt_service_client')
+    def test_deployment_storage_authentication_requires_a_named_account(self, get_client_mock):
+        options = {'deployment_storage_auth_type': 'SystemAssignedIdentity',
+                   'deployment_storage_auth_value': 'DEPLOYMENT_STORAGE_CONNECTION_STRING'}
+        for target in ({'resource_group': 'app-rg', 'name': 'src-flex'}, {'in_place': True}):
+            for option, value in options.items():
+                with self.subTest(target=target, option=option), \
+                        self.assertRaisesRegex(RequiredArgumentMissingError, '--deployment-storage-name'):
+                    migrate_consumption_to_flex(_get_test_cmd(), 'app-rg', 'src', **target, **{option: value})
+        get_client_mock.assert_not_called()
+
+
+class TestFlexMigrationInPlaceStorageMocked(_PatchingTestCase):
+
+    def setUp(self):
+        self.cmd = _get_test_cmd()
+        self.spies = _StorageProvisioningSpies(self)
+        self.flex_client = mock.MagicMock()
+        self.patch('web_client_factory', return_value=self.flex_client)
+        self.patch('_FlexFunctionAppStackRuntimeHelper').return_value.resolve.return_value = \
+            SimpleNamespace(sku=_FLEX_SKU)
+        self.patch('LongRunningOperation')
+        self.patch('get_functionapp')
+        self.assign_identity = self.patch('assign_identity', return_value=SimpleNamespace(principal_id='app-principal'))
+        self.auth_client = mock.MagicMock()
+        self.patch('get_mgmt_service_client', return_value=self.auth_client)
+        self.validate_storage = self.patch('_validate_and_get_deployment_storage', side_effect=_get_storage_account)
+        self.patch('list_storage_accounts', target=_LIST_STORAGE_ACCOUNTS,
+                   return_value=[_storage_account('srcappstore', 'app-rg'), _storage_account('otherstore', 'app-rg')])
+        self.source = SimpleNamespace(location='eastus', server_farm_id='cv1-plan',
+                                      identity=SimpleNamespace(type='SystemAssigned', principal_id='app-principal',
+                                                               user_assigned_identities=None))
+
+    def _upgrade(self, values, container=None, storage_account=None):
+        self.patch('get_app_settings', return_value=_app_settings(values))
+        self.flex_client.web_apps.list_application_settings.return_value.properties = dict(values)
+        return custom._upgrade_consumption_to_flex_in_place(
+            self.cmd, self.source, 'app-rg', 'src', storage_account, None, container, None, None, 'python', '3.11',
+            None, None, None)
+
+    def _submitted_storage(self):
+        payload = self.flex_client.web_apps.begin_create_or_update.call_args.args[2]
+        return payload['properties']['functionAppConfig']['deployment']['storage']
+
+    def _assert_no_changes(self):
+        self.spies.assert_nothing_provisioned()
+        self.flex_client.web_apps.update_application_settings.assert_not_called()
+        self.flex_client.web_apps.begin_create_or_update.assert_not_called()
+
+    def test_conflicting_settings_stop_before_any_change(self):
+        for case, values in _CONFLICTING_STORAGE_SETTINGS.items():
+            with self.subTest(case), self.assertRaisesRegex(ValidationError, 'reference different storage accounts'):
+                self._upgrade(values)
+        self._assert_no_changes()
+
+    def test_identity_without_access_to_the_configured_account_stops_before_any_change(self):
+        self.auth_client.role_assignments.list_for_subscription.return_value = [
+            _role_assignment(_BLOB_DATA_CONTRIBUTOR, _storage_account_id('srcappstore', 'app-rg'),
+                             principal='app-principal')]
+
+        with self.assertRaisesRegex(ValidationError, 'Migration stopped before making changes'):
+            self._upgrade({'AzureWebJobsStorage__accountName': 'otherstore',
+                           'AzureWebJobsStorage__credential': 'managedidentity'})
+
+        self._assert_no_changes()
+        self.assign_identity.assert_not_called()
+
+    def test_connection_string_app_reuses_its_own_credential(self):
+        self._upgrade({'AzureWebJobsStorage': _SOURCE_CONNECTION})
+
+        self.assertEqual(self._submitted_storage()['authentication'], {
+            'type': 'StorageAccountConnectionString', 'storageAccountConnectionStringName': 'AzureWebJobsStorage'})
+        self.assertRegex(self._submitted_storage()['value'],
+                         r'^https://srcappstore\.blob\.core\.windows\.net/app-package-src-\d{7}$')
+        self.spies.blob_service_factory.assert_called_once_with(self.cmd, _SOURCE_CONNECTION)
+        self.spies.blob_service.create_container.assert_called_once()
+        self.spies.list_keys.assert_not_called()
+        self.spies.assign_role.assert_not_called()
+        self.spies.arm_container.assert_not_called()
+        self.validate_storage.assert_not_called()
+        self.flex_client.web_apps.update_application_settings.assert_not_called()
+
+    def test_existing_container_is_validated_without_new_access(self):
+        self._upgrade({'AzureWebJobsStorage': _SOURCE_CONNECTION}, container='deployments')
+
+        self.assertEqual(self._submitted_storage()['authentication'], {
+            'type': 'StorageAccountConnectionString', 'storageAccountConnectionStringName': 'AzureWebJobsStorage'})
+        self.validate_storage.assert_called_once_with(mock.ANY, 'app-rg', 'srcappstore')
+        self.spies.arm_container.assert_called_once_with(mock.ANY, 'app-rg', 'src', 'srcappstore', 'deployments')
+        self.spies.list_keys.assert_not_called()
+        self.spies.assign_role.assert_not_called()
+        self.spies.blob_service.create_container.assert_not_called()
+        self.flex_client.web_apps.update_application_settings.assert_not_called()
+
+    def test_named_account_does_not_reuse_a_connection_string_for_another_account(self):
+        self._upgrade({'AzureWebJobsStorage': _SOURCE_CONNECTION}, storage_account='otherstore')
+
+        self.assertEqual(self._submitted_storage()['authentication'], {
+            'type': 'StorageAccountConnectionString',
+            'storageAccountConnectionStringName': 'DEPLOYMENT_STORAGE_CONNECTION_STRING'})
+        self.spies.arm_container.assert_called_once_with(mock.ANY, 'app-rg', 'src', 'otherstore', None)
+        self.spies.list_keys.assert_called_once()
+
+    def test_identity_app_with_verified_access_uses_its_identity_without_new_roles(self):
+        self.auth_client.role_assignments.list_for_subscription.return_value = [
+            _role_assignment(_READER, '/subscriptions/{}'.format(_SUBSCRIPTION), principal='app-principal'),
+            _role_assignment(_BLOB_DATA_OWNER, '/subscriptions/{}/resourceGroups/app-rg'.format(_SUBSCRIPTION),
+                             principal='app-principal')]
+
+        self._upgrade(_IDENTITY_STORAGE_SETTINGS)
+
+        self.assertEqual(self._submitted_storage()['authentication'], {'type': 'SystemAssignedIdentity'})
+        self.spies.arm_container.assert_called_once_with(
+            mock.ANY, 'app-rg', 'src', _storage_account_id('srcappstore', 'app-rg'), None)
+        self.spies.list_keys.assert_not_called()
+        self.spies.assign_role.assert_not_called()
+        self.flex_client.web_apps.update_application_settings.assert_not_called()
+
+    def test_user_assigned_identity_used_for_host_storage_is_reused(self):
+        uai_id = ('/subscriptions/{}/resourceGroups/app-rg/providers/Microsoft.ManagedIdentity/'
+                  'userAssignedIdentities/app-uai'.format(_SUBSCRIPTION))
+        self.source.identity = SimpleNamespace(type='UserAssigned', principal_id=None, user_assigned_identities={
+            uai_id: SimpleNamespace(client_id='uai-client', principal_id='uai-principal')})
+        self.patch('_get_or_create_user_assigned_identity',
+                   return_value=SimpleNamespace(id=uai_id, principal_id='uai-principal'))
+        list_assignments = self.auth_client.role_assignments.list_for_subscription
+        list_assignments.return_value = [_role_assignment(
+            _BLOB_DATA_CONTRIBUTOR, _storage_account_id('srcappstore', 'app-rg'), principal='uai-principal')]
+
+        for setting, value in (('AzureWebJobsStorage__clientId', 'uai-client'),
+                               ('AzureWebJobsStorage__managedIdentityResourceId', uai_id.upper())):
+            with self.subTest(setting):
+                self.flex_client.reset_mock()
+                list_assignments.reset_mock()
+
+                self._upgrade(dict(_IDENTITY_STORAGE_SETTINGS, **{setting: value}))
+
+                self.assertEqual(self._submitted_storage()['authentication'],
+                                 {'type': 'UserAssignedIdentity', 'userAssignedIdentityResourceId': uai_id})
+                list_assignments.assert_called_once_with(filter="principalId eq 'uai-principal'")
+        self.spies.list_keys.assert_not_called()
+        self.spies.assign_role.assert_not_called()
+
+    def test_conditional_role_assignments_are_not_treated_as_access(self):
+        self.auth_client.role_assignments.list_for_subscription.return_value = [
+            _role_assignment(_BLOB_DATA_CONTRIBUTOR, _storage_account_id('srcappstore', 'app-rg'),
+                             principal='app-principal',
+                             condition="@Resource[...containers:name] StringEquals 'other'")]
+
+        with self.assertRaisesRegex(ValidationError, 'no verified blob data access'):
+            self._upgrade(_IDENTITY_STORAGE_SETTINGS)
+        self._assert_no_changes()
+
+
+class TestFlexMigrationSideBySideStorageMocked(_PatchingTestCase):
+
+    def setUp(self):
+        self.cmd = _get_test_cmd()
+        self.spies = _StorageProvisioningSpies(self)
+        self.source = SimpleNamespace(location='eastus', name='src',
+                                      identity=SimpleNamespace(type='SystemAssigned', principal_id='source-principal',
+                                                               user_assigned_identities=None))
+        self.patch('get_mgmt_service_client').return_value.web_apps.get.return_value = self.source
+        self.patch('list_flexconsumption_locations', return_value=[{'name': 'eastus'}])
+        self.patch('_is_linux_consumption_function_app', return_value=True)
+        self.patch('validate_flex_migration_eligibility_for_linux_consumption_app', return_value=(True, []))
+        self.patch('list_slots', return_value=[])
+        self.patch('get_site_configs')
+        self.patch('_get_functionapp_runtime_info_helper',
+                   return_value={'app_runtime': 'python', 'app_runtime_version': '3.11'})
+        self.create_functionapp = self.patch('create_functionapp')
+        self.migrate_app_settings = self.patch('_migrate_app_settings')
+        for name in ('_migrate_site_configs', '_migrate_site_properties',
+                     '_migrate_basic_publishing_credentials_policies', '_migrate_managed_identities_and_roles',
+                     'get_functionapp'):
+            self.patch(name)
+        accounts = [_storage_account('srcappstore', 'app-rg'), _storage_account('otherstore', 'other-rg')]
+        self.patch('list_storage_accounts', target=_LIST_STORAGE_ACCOUNTS,
+                   side_effect=lambda cmd, rg=None: [a for a in accounts if rg is None or a.id.split('/')[4] == rg])
+
+    def _migrate(self, values, **kwargs):
+        self.patch('get_app_settings', return_value=_app_settings(values))
+        options = dict(skip_managed_identities=True, skip_access_restrictions=True, skip_storage_mount=True,
+                       skip_hostnames=True, skip_cors=True)
+        options.update(kwargs)
+        return migrate_consumption_to_flex(self.cmd, 'app-rg', 'src', resource_group='app-rg', name='src-flex',
+                                           **options)
+
+    def test_conflicting_settings_stop_before_the_app_is_created(self):
+        for case, values in _CONFLICTING_STORAGE_SETTINGS.items():
+            with self.subTest(case), self.assertRaisesRegex(ValidationError, 'reference different storage accounts'):
+                self._migrate(values)
+        self.create_functionapp.assert_not_called()
+        self.spies.assert_nothing_provisioned()
+
+    def test_connection_string_source_is_copied_unchanged(self):
+        self._migrate({'AzureWebJobsStorage': _SOURCE_CONNECTION})
+
+        self.create_functionapp.assert_called_once_with(
+            self.cmd, 'app-rg', 'src-flex', _storage_account_id('srcappstore', 'app-rg'),
+            flexconsumption_location='eastus', runtime='python', runtime_version='3.11', maximum_instance_count=None,
+            host_storage_app_settings={'AzureWebJobsStorage': _SOURCE_CONNECTION},
+            deployment_storage_name=None, deployment_storage_auth_type='StorageAccountConnectionString',
+            deployment_storage_auth_value='AzureWebJobsStorage',
+            deployment_container_connection_string=_SOURCE_CONNECTION,
+            allow_deployment_storage_role_assignment=False)
+        self.migrate_app_settings.assert_called_once_with(
+            self.cmd, 'app-rg', 'src', 'app-rg', 'src-flex', _storage_account_id('srcappstore', 'app-rg'),
+            host_storage_reused=True)
+
+    def test_identity_source_requires_access_held_by_the_source_identity(self):
+        find_access = self.patch('_find_storage_account_with_identity_access',
+                                 return_value=_storage_account('srcappstore', 'app-rg'))
+
+        self._migrate(_IDENTITY_STORAGE_SETTINGS, skip_managed_identities=False)
+
+        find_access.assert_called_once_with(self.cmd, 'srcappstore', 'source-principal')
+        kwargs = self.create_functionapp.call_args.kwargs
+        self.assertEqual((kwargs['deployment_storage_name'], kwargs['deployment_storage_auth_type'],
+                          kwargs['deployment_container_connection_string'],
+                          kwargs['allow_deployment_storage_role_assignment']),
+                         (_storage_account_id('srcappstore', 'app-rg'), 'SystemAssignedIdentity', None, False))
+
+    def test_identity_source_without_role_migration_requires_explicit_deployment_storage(self):
+        with self.assertRaisesRegex(RequiredArgumentMissingError, '--deployment-storage-name'):
+            self._migrate(_IDENTITY_STORAGE_SETTINGS, skip_managed_identities=True)
+        self.create_functionapp.assert_not_called()
+
+    def test_container_name_alone_applies_to_the_reused_storage_access(self):
+        self._migrate({'AzureWebJobsStorage': _SOURCE_CONNECTION}, deployment_storage_container_name='deployments')
+
+        kwargs = self.create_functionapp.call_args.kwargs
+        self.assertEqual((kwargs['deployment_storage_container_name'], kwargs['deployment_container_connection_string'],
+                          kwargs['allow_deployment_storage_role_assignment']),
+                         ('deployments', _SOURCE_CONNECTION, False))
+
+    def test_named_deployment_storage_is_used_with_the_source_host_settings(self):
+        self._migrate({'AzureWebJobsStorage': _SOURCE_CONNECTION}, deployment_storage_name='deploystore',
+                      deployment_storage_auth_type='SystemAssignedIdentity')
+
+        self.create_functionapp.assert_called_once_with(
+            self.cmd, 'app-rg', 'src-flex', _storage_account_id('srcappstore', 'app-rg'),
+            flexconsumption_location='eastus', runtime='python', runtime_version='3.11', maximum_instance_count=None,
+            deployment_storage_name='deploystore', deployment_storage_auth_type='SystemAssignedIdentity',
+            host_storage_app_settings={'AzureWebJobsStorage': _SOURCE_CONNECTION})
+
+    def test_explicit_storage_options_reach_app_creation(self):
+        self._migrate({'AzureWebJobsStorage': _SOURCE_CONNECTION}, storage_account='newstore',
+                      deployment_storage_name='deploystore', deployment_storage_auth_type='SystemAssignedIdentity')
+
+        self.create_functionapp.assert_called_once_with(
+            self.cmd, 'app-rg', 'src-flex', 'newstore', flexconsumption_location='eastus', runtime='python',
+            runtime_version='3.11', maximum_instance_count=None, deployment_storage_name='deploystore',
+            deployment_storage_auth_type='SystemAssignedIdentity')
+
+
+class TestFlexCreateWithReusedHostStorageMocked(_PatchingTestCase):
+
+    def setUp(self):
+        self.cmd = _get_test_cmd()
+        self.web_client_factory = self.patch('web_client_factory')
+        self.patch('list_flexconsumption_locations', return_value=[{'name': 'eastus'}])
+        self.patch('is_storage_account_network_restricted', return_value=False)
+        self.list_keys = self.patch('_validate_and_get_connection_string')
+        self.patch('create_flex_app_service_plan', return_value=mock.Mock(id='plan-id'))
+        self.patch('LongRunningOperation')
+        self.patch('_set_remote_or_local_git')
+        self.patch('get_raw_functionapp')
+        self.patch('_FlexFunctionAppStackRuntimeHelper').return_value.resolve.return_value = \
+            SimpleNamespace(sku=_FLEX_SKU, app_insights=False)
+        self.prepare_storage = self.patch('_prepare_flex_deployment_storage', return_value={
+            'app_settings_to_add': [], 'deployment_storage_auth_value': 'AzureWebJobsStorage',
+            'function_app_config': {'deployment': {'storage': {'type': 'blobContainer', 'value': 'url'}}}})
+        self.prepare_identity = self.patch('_prepare_flex_deployment_storage_identity')
+
+    def _submitted_app_settings(self):
+        site = self.web_client_factory.return_value.web_apps.begin_create_or_update.call_args.args[2].as_dict()
+        return site['properties']['siteConfig']['appSettings']
+
+    def test_create_copies_host_settings_without_reading_keys(self):
+        create_functionapp(
+            self.cmd, 'rg', 'src-flex', _storage_account_id('srcappstore', 'app-rg'), flexconsumption_location='eastus',
+            runtime='python', runtime_version='3.11', disable_app_insights='true',
+            host_storage_app_settings={'AzureWebJobsStorage': _SOURCE_CONNECTION},
+            deployment_storage_auth_type='StorageAccountConnectionString',
+            deployment_storage_auth_value='AzureWebJobsStorage',
+            deployment_container_connection_string=_SOURCE_CONNECTION,
+            allow_deployment_storage_role_assignment=False)
+
+        self.assertEqual(self._submitted_app_settings(), [{'name': 'AzureWebJobsStorage', 'value': _SOURCE_CONNECTION}])
+        self.list_keys.assert_not_called()
+        self.assertEqual(self.prepare_storage.call_args.kwargs['container_connection_string'], _SOURCE_CONNECTION)
+        self.assertFalse(self.prepare_identity.call_args.kwargs['allow_role_assignment'])
+
+    def test_regular_create_is_unchanged(self):
+        self.list_keys.return_value = 'retrieved-connection-string'
+
+        create_functionapp(self.cmd, 'rg', 'app', 'sa', flexconsumption_location='eastus', runtime='python',
+                           runtime_version='3.11', disable_app_insights='true')
+
+        self.assertEqual(self._submitted_app_settings(),
+                         [{'name': 'AzureWebJobsStorage', 'value': 'retrieved-connection-string'}])
+        self.assertIsNone(self.prepare_storage.call_args.kwargs['container_connection_string'])
+        self.assertTrue(self.prepare_identity.call_args.kwargs['allow_role_assignment'])
+
+    def test_internal_arguments_are_not_exposed_on_the_command(self):
+        from azure.cli.core.mock import DummyCli
+        args = ['functionapp', 'create', '-g', 'rg', '-n', 'app', '-s', 'sa', '--flexconsumption-location', 'eastus',
+                '--deployment-image', 'myacr.azurecr.io/app:v1@' + _REGISTRY_DIGEST,
+                '--diat', 'userassignedidentity', '--dii', _REGISTRY_IDENTITY]
+        with mock.patch(_CUSTOM + 'create_functionapp', autospec=True, return_value={}) as handler_mock:
+            self.assertEqual(DummyCli().invoke(args, out_file=io.StringIO()), 0)
+            for flag in ('--host-storage-app-settings', '--deployment-container-connection-string',
+                         '--allow-deployment-storage-role-assignment'):
+                with self.subTest(flag), self.assertRaises(SystemExit) as error:
+                    DummyCli().invoke(args + [flag, 'value'], out_file=io.StringIO())
+                self.assertEqual(error.exception.code, 2)
+        received = handler_mock.call_args.kwargs
+        self.assertEqual((received['host_storage_app_settings'], received['deployment_container_connection_string'],
+                          received['allow_deployment_storage_role_assignment']), (None, None, True))
+
+
+class TestFlexDeploymentStorageAccessMocked(_PatchingTestCase):
+
+    def setUp(self):
+        self.cmd = _get_test_cmd()
+        self.spies = _StorageProvisioningSpies(self)
+        self.validate_storage = self.patch('_validate_and_get_deployment_storage')
+
+    def test_container_is_created_with_the_apps_credential(self):
+        setup = _prepare_flex_deployment_storage(
+            self.cmd, 'rg', 'src', 'srcappstore', None, 'StorageAccountConnectionString', 'AzureWebJobsStorage',
+            'eastus', _FLEX_SKU, None, None, None, container_connection_string=_SOURCE_CONNECTION)
+
+        self.assertEqual(setup['app_settings_to_add'], [])
+        self.assertRegex(setup['function_app_config']['deployment']['storage']['value'],
+                         r'^https://srcappstore\.blob\.core\.windows\.net/app-package-src-\d{7}$')
+        self.spies.blob_service.create_container.assert_called_once()
+        self.validate_storage.assert_not_called()
+        self.spies.list_keys.assert_not_called()
+        self.spies.arm_container.assert_not_called()
+
+    def test_a_credential_that_does_not_work_fails_without_fallback(self):
+        self.spies.blob_service.create_container.side_effect = RuntimeError('AuthenticationFailed')
+
+        with self.assertRaisesRegex(RuntimeError, 'AuthenticationFailed'):
+            _prepare_flex_deployment_storage(
+                self.cmd, 'rg', 'src', 'otherstore', None, 'StorageAccountConnectionString', 'AzureWebJobsStorage',
+                'eastus', _FLEX_SKU, None, None, None,
+                container_connection_string='AccountName=otherstore;AccountKey=veryFakedStorageAccountKey==')
+        self.spies.list_keys.assert_not_called()
+        self.spies.arm_container.assert_not_called()
+
+    def test_in_place_storage_checks_use_the_apps_credential(self):
+        self.spies.blob_service.get_account_information.return_value = {'sku_name': 'Premium_LRS'}
+
+        with self.assertRaisesRegex(ValidationError, 'Premium deployment storage'):
+            _prepare_flex_deployment_storage(
+                self.cmd, 'rg', 'src', 'srcappstore', None, 'StorageAccountConnectionString', 'AzureWebJobsStorage',
+                'eastus', _FLEX_SKU, None, None, None, validate_for_in_place=True,
+                container_connection_string=_SOURCE_CONNECTION)
+        self.spies.blob_service.create_container.assert_not_called()
+
+    def test_role_assignment_can_be_disabled(self):
+        has_role = self.patch('_has_deployment_storage_role_assignment_on_resource', return_value=False)
+        self.patch('assign_identity', return_value=SimpleNamespace(principal_id='principal'))
+        storage_setup = {'deployment_storage': _storage_account('srcappstore', 'rg'),
+                         'deployment_storage_name': 'srcappstore', 'deployment_storage_auth_value': None,
+                         'function_app_config': {'deployment': {'storage': {'authentication': {
+                             'type': 'SystemAssignedIdentity'}}}}}
+
+        changes = _prepare_flex_deployment_storage_identity(self.cmd, 'rg', 'app', storage_setup,
+                                                            allow_role_assignment=False)
+
+        self.assertIsNone(changes['role_assignment_id'])
+        has_role.assert_not_called()
+        self.spies.assign_role.assert_not_called()
+
+    def test_existing_owner_role_counts_as_deployment_access(self):
+        auth_client = self.patch('get_mgmt_service_client').return_value
+        auth_client.role_assignments.list_for_scope.return_value = [_role_assignment(
+            _BLOB_DATA_OWNER, '/subscriptions/{}/resourceGroups/rg'.format(_SUBSCRIPTION), principal='principal')]
+
+        self.assertTrue(custom._has_deployment_storage_role_assignment_on_resource(
+            self.cmd.cli_ctx, _storage_account('srcappstore', 'rg'), 'principal'))
+
+
+class TestFlexMigrationCopiedSettingsMocked(_PatchingTestCase):
+
+    def test_role_assignment_conditions_are_preserved(self):
+        create = self.patch('create_role_assignment',
+                            target='azure.cli.command_modules.role.custom.create_role_assignment')
+        condition = "@Resource[Microsoft.Storage/storageAccounts/blobServices/containers:name] StringEquals 'a'"
+
+        custom._migrate_role_assignments(_get_test_cmd(), [{
+            'roleDefinitionId': '/providers/Microsoft.Authorization/roleDefinitions/' + _BLOB_DATA_CONTRIBUTOR,
+            'roleDefinitionName': 'Storage Blob Data Contributor', 'scope': _storage_account_id('data', 'rg'),
+            'condition': condition, 'conditionVersion': '2.0'}], 'target-principal')
+
+        self.assertEqual((create.call_args.kwargs['condition'], create.call_args.kwargs['condition_version']),
+                         (condition, '2.0'))
+
+    def test_reused_host_storage_settings_are_not_rewritten(self):
+        self.patch('get_app_settings', return_value=_app_settings(dict(_IDENTITY_STORAGE_SETTINGS, OTHER='1')))
+        update = self.patch('update_app_settings')
+        delete = self.patch('delete_app_settings')
+
+        custom._migrate_app_settings(_get_test_cmd(), 'rg', 'src', 'rg', 'src-flex', 'srcappstore',
+                                     host_storage_reused=True)
+
+        update.assert_called_once_with(mock.ANY, 'rg', 'src-flex', ['OTHER=1'])
+        delete.assert_not_called()
