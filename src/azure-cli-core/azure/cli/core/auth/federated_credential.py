@@ -53,7 +53,7 @@ _ADO_DISPLAY_NAME = 'Azure Pipelines'
 _ADO_REQUEST_URL_ENV = 'SYSTEM_OIDCREQUESTURI'
 # Predefined variable System.AccessToken. It's a secret, so YAML pipelines must map it into the step's env.
 _ADO_REQUEST_TOKEN_ENV = 'SYSTEM_ACCESSTOKEN'
-# Set by the AzureCLI@2 task to the ID of the service connection the task runs with.
+# Set by the AzureCLI@2 and AzureCLI@3 tasks to the ID of the service connection the task runs with.
 _ADO_SERVICE_CONNECTION_ENV = 'AZURESUBSCRIPTION_SERVICE_CONNECTION_ID'
 _ADO_DEFAULT_API_VERSION = '7.1'
 
@@ -182,7 +182,7 @@ def _get_id_token_azure_pipelines():
 
     - SYSTEM_OIDCREQUESTURI: predefined variable System.OidcRequestUri
     - SYSTEM_ACCESSTOKEN: predefined variable System.AccessToken, which YAML pipelines must map into the step's env
-    - AZURESUBSCRIPTION_SERVICE_CONNECTION_ID: set by the AzureCLI@2 task
+    - AZURESUBSCRIPTION_SERVICE_CONNECTION_ID: set by the AzureCLI@2 and AzureCLI@3 tasks
 
     https://learn.microsoft.com/azure/devops/pipelines/build/variables
     https://learn.microsoft.com/rest/api/azure/devops/distributedtask/oidctoken/create
@@ -193,8 +193,8 @@ def _get_id_token_azure_pipelines():
     request_url, request_token, service_connection_id = _require_env(
         PROVIDER_AZURE_PIPELINES,
         (_ADO_REQUEST_URL_ENV, _ADO_REQUEST_TOKEN_ENV, _ADO_SERVICE_CONNECTION_ENV),
-        "Map System.AccessToken into the step's env as SYSTEM_ACCESSTOKEN, and run az in an AzureCLI@2 task, "
-        "which sets AZURESUBSCRIPTION_SERVICE_CONNECTION_ID.")
+        "Map System.AccessToken into the step's env as SYSTEM_ACCESSTOKEN, and run az in an AzureCLI@2 or "
+        "AzureCLI@3 task, which sets AZURESUBSCRIPTION_SERVICE_CONNECTION_ID.")
     _require_https(_ADO_REQUEST_URL_ENV, request_url,
                    "Azure Pipelines sets this variable; check that the pipeline doesn't override it.")
 

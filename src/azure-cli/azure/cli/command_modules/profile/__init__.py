@@ -90,8 +90,7 @@ class ProfileCommandsLoader(AzCommandsLoader):
             c.argument('federated_credential_provider',
                        options_list=['--federated-credential-provider', '--fed-cred-provider'],
                        arg_type=get_enum_type(FEDERATED_CREDENTIAL_PROVIDERS),
-                       help='CI/CD provider to get federated tokens from for OIDC token exchange. '
-                            'Tokens are refreshed automatically.')
+                       help='CI/CD provider to request federated tokens from. Tokens are refreshed automatically.')
 
             # Managed identity
             c.argument('identity', options_list=('-i', '--identity'), action='store_true',
