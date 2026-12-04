@@ -9,10 +9,14 @@ import argparse
 import unittest
 from unittest import mock
 
+from knack.prompting import NoTTYException
 from knack.util import CLIError
 
+from azure.core.exceptions import HttpResponseError
+from azure.cli.core.azclierror import InvalidArgumentValueError
 from azure.cli.core.profiles import ResourceType
 
+from azure.cli.command_modules.vm._template_builder import StorageProfile
 from azure.cli.command_modules.vm._validators import (_validate_vm_vmss_create_vnet,
                                                       _validate_vmss_create_subnet,
                                                       _validate_vm_create_storage_account,
@@ -304,6 +308,38 @@ class TestVMDefaultAuthType(unittest.TestCase):
         ns.authentication_type = authentication_type
         return ns
 
+    @mock.patch('azure.cli.command_modules.vm._validators.validate_ssh_key', side_effect=AssertionError)
+    @mock.patch('azure.cli.command_modules.vm._validators._prompt_for_password', side_effect=AssertionError)
+    def test_specialized_gallery_image_without_credentials(self, prompt_password, validate_key):
+        for storage_profile in (StorageProfile.ManagedCustomImage, StorageProfile.SharedGalleryImage,
+                                StorageProfile.CommunityGalleryImage):
+            for os_type in ('Windows', 'Linux'):
+                with self.subTest(storage_profile=storage_profile, os_type=os_type):
+                    ns = self._set_ns()
+                    ns.storage_profile = storage_profile
+                    ns.specialized = True
+                    ns.os_type = os_type
+                    ns.admin_username = None
+                    ns.authentication_type = None
+                    _validate_vm_vmss_create_auth(ns)
+                    self.assertIsNone(ns.admin_username)
+                    self.assertIsNone(ns.authentication_type)
+        prompt_password.assert_not_called()
+        validate_key.assert_not_called()
+
+    @mock.patch('knack.prompting.prompt_pass', side_effect=NoTTYException)
+    def test_generalized_gallery_image_requires_credentials(self, _):
+        for specialized in (None, False):
+            with self.subTest(specialized=specialized):
+                ns = self._set_ns()
+                ns.storage_profile = StorageProfile.ManagedCustomImage
+                ns.specialized = specialized
+                ns.os_type = 'Windows'
+                ns.admin_username = 'user12345'
+                ns.authentication_type = None
+                with self.assertRaisesRegex(CLIError, 'Please specify password in non-interactive mode'):
+                    _validate_vm_vmss_create_auth(ns)
+
     def test_default_windows(self):
         ns = TestVMDefaultAuthType._set_ns()
         ns.os_type = "WindowS"
@@ -395,6 +431,47 @@ class TestVMSSDefaults(unittest.TestCase):
     @classmethod
     def _set_up_ns(cls, ns):
         ns.zones, ns.platform_fault_domain_count = None, None
+
+    @mock.patch('azure.cli.command_modules.vm.aaz.latest.sig.image_version.Show')
+    @mock.patch('azure.cli.command_modules.vm.aaz.latest.sig.image_definition.Show')
+    def test_vmss_create_gallery_image_os_type_validation(self, definition_show, version_show):
+        definition = definition_show.return_value
+        version_show.return_value.return_value = {}
+        namespace = argparse.Namespace(
+            image='/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/'
+                  'providers/Microsoft.Compute/galleries/gallery/images/image/versions/1.0.0',
+            os_disk_name=None,
+            storage_container_name=None,
+            use_unmanaged_disk=False,
+            storage_sku=None,
+            ultra_ssd_enabled=None,
+            vm_sku='Standard_D2s_v3',
+            data_disk_sizes_gb=None,
+            os_caching=None,
+            data_caching=None,
+        )
+        cmd = _get_test_cmd()
+
+        for os_type, mismatched in [('Linux', 'windows'), ('Windows', 'linux')]:
+            with self.subTest(os_type=os_type):
+                definition.return_value = {'osType': os_type}
+                namespace.os_type = os_type.swapcase()
+                _validate_vm_create_storage_profile(cmd, namespace, for_scale_set=True)
+                self.assertEqual(namespace.os_type, os_type)
+
+                namespace.os_type = mismatched
+                with self.assertRaises(InvalidArgumentValueError):
+                    _validate_vm_create_storage_profile(cmd, namespace, for_scale_set=True)
+
+        for status_code in (404, 500):
+            with self.subTest(status_code=status_code):
+                error = HttpResponseError(message='Definition lookup failed')
+                error.status_code = status_code
+                definition.side_effect = error
+                namespace.os_type = 'linux'
+                with self.assertRaises(HttpResponseError) as raised:
+                    _validate_vm_create_storage_profile(cmd, namespace, for_scale_set=True)
+                self.assertIs(raised.exception, error)
 
     def test_vmss_default_std_lb(self):
         cmd = mock.MagicMock()
