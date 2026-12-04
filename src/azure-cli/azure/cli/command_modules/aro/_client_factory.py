@@ -11,6 +11,6 @@ def cf_aro(cli_ctx, *_):
     opt_args = {}
 
     client = get_mgmt_service_client(
-        cli_ctx, AzureRedHatOpenShiftClient, base_url_bound=False, **opt_args)
+        cli_ctx, AzureRedHatOpenShiftClient, **opt_args)
 
     return client
