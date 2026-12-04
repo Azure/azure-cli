@@ -146,6 +146,167 @@ class TestIdentity(unittest.TestCase):
             'client_assertion': 'test_jwt',
         }
 
+    @mock.patch("azure.cli.core.auth.identity.check_federated_credential_provider")
+    @mock.patch("azure.cli.core.auth.identity.ServicePrincipalStore.save_entry")
+    @mock.patch("msal.application.ConfidentialClientApplication.acquire_token_for_client")
+    @mock.patch("msal.application.ConfidentialClientApplication.__init__", return_value=None)
+    def test_login_with_service_principal_federated_credential_provider(self, init_mock, acquire_token_for_client_mock,
+                                                                        save_entry_mock, check_mock):
+        acquire_token_for_client_mock.return_value = {'access_token': "test_token"}
+
+        identity = Identity('https://login.microsoftonline.com', tenant_id='tenant1')
+        identity.login_with_service_principal("sp_id1", {'federated_credential_provider': 'github'}, "openid")
+
+        # The provider's variables are checked at login, since MSAL may not call the provider.
+        check_mock.assert_called_once_with('github')
+        # MSAL gets a callback, not a token, so it can request an assertion when needed.
+        assert callable(init_mock.call_args.kwargs['client_credential']['client_assertion'])
+        # Only the provider is saved; no token is written to disk.
+        assert save_entry_mock.call_args.args[0] == {
+            'client_id': 'sp_id1',
+            'tenant': 'tenant1',
+            'federated_credential_provider': 'github',
+        }
+
+    @mock.patch.dict(os.environ, {}, clear=True)
+    @mock.patch("azure.cli.core.auth.identity.ServicePrincipalStore.save_entry")
+    @mock.patch("msal.application.ConfidentialClientApplication.acquire_token_for_client")
+    def test_login_with_service_principal_federated_credential_provider_missing_env(self, acquire_token_for_client_mock,
+                                                                                    save_entry_mock):
+        # Even if MSAL has a cached token for the service principal,
+        # login fails straight away instead of when that token expires.
+        acquire_token_for_client_mock.return_value = {'access_token': "cached_token"}
+
+        identity = Identity('https://login.microsoftonline.com', tenant_id='tenant1')
+        with self.assertRaisesRegex(CLIError, "requires environment variable\\(s\\): ACTIONS_ID_TOKEN_REQUEST_URL"):
+            identity.login_with_service_principal("sp_id1", {'federated_credential_provider': 'github'},
+                                                  "openid")
+        acquire_token_for_client_mock.assert_not_called()
+        save_entry_mock.assert_not_called()
+
+    @mock.patch.dict(os.environ, {
+        'ACTIONS_ID_TOKEN_REQUEST_URL': 'https://github.example/token',
+        'ACTIONS_ID_TOKEN_REQUEST_TOKEN': 'request_token'
+    }, clear=True)
+    @mock.patch("azure.cli.core.auth.identity.ServicePrincipalCredential")
+    def test_login_with_service_principal_federated_credential_provider_invalid_env(self, credential_mock):
+        identity = Identity('https://login.microsoftonline.com', tenant_id='tenant1')
+        cases = [
+            ('ACTIONS_ID_TOKEN_REQUEST_URL', 'http://github.example/token', "isn't an https:// URL"),
+            ('ACTIONS_ID_TOKEN_REQUEST_TOKEN', 'secret_token\nx', 'contains a line break'),
+        ]
+        for name, value, message in cases:
+            with self.subTest(name=name), mock.patch.dict(os.environ, {name: value}):
+                with self.assertRaisesRegex(CLIError, message):
+                    identity.login_with_service_principal(
+                        "sp_id1", {'federated_credential_provider': 'github'}, "openid")
+        credential_mock.assert_not_called()
+
+    @mock.patch("azure.cli.core.auth.identity.Identity._msal_app_kwargs", new_callable=mock.PropertyMock,
+                return_value={})
+    @mock.patch("azure.cli.core.auth.identity.ServicePrincipalStore.load_entry")
+    @mock.patch("azure.cli.core.auth.identity.ServicePrincipalCredential")
+    @mock.patch("azure.cli.core.auth.identity.get_federated_id_token", side_effect=['first_token', 'refreshed_token'])
+    def test_get_service_principal_credential_rehydrates_provider(
+            self, token_mock, credential_mock, load_entry_mock, kwargs_mock):
+        load_entry_mock.return_value = {
+            'client_id': 'sp_id1', 'tenant': 'tenant1', 'federated_credential_provider': 'github'}
+        identity = Identity('https://login.microsoftonline.com', tenant_id='tenant1')
+
+        identity.get_service_principal_credential('sp_id1')
+
+        load_entry_mock.assert_called_once_with('sp_id1', 'tenant1')
+        token_mock.assert_not_called()
+        callback = credential_mock.call_args.args[1]['client_assertion']
+        assert callback() == 'first_token'
+        assert callback() == 'refreshed_token'
+        assert token_mock.call_args_list == [mock.call('github'), mock.call('github')]
+
+    @mock.patch("azure.cli.core.auth.identity.Identity._msal_app_kwargs", new_callable=mock.PropertyMock)
+    @mock.patch("azure.cli.core.auth.identity.ServicePrincipalStore.load_entry")
+    @mock.patch("azure.cli.core.auth.identity.ServicePrincipalCredential")
+    def test_persisted_provider_rejects_non_public_authority(self, credential_mock, load_entry_mock, kwargs_mock):
+        load_entry_mock.return_value = {
+            'client_id': 'sp_id1', 'tenant': 'tenant1', 'federated_credential_provider': 'github'}
+        identity = Identity('https://login.microsoftonline.us', tenant_id='tenant1')
+
+        with self.assertRaisesRegex(CLIError, 'only supported in public Azure'):
+            identity.get_service_principal_credential('sp_id1')
+
+        credential_mock.assert_not_called()
+        kwargs_mock.assert_not_called()
+
+    @mock.patch("azure.cli.core.auth.identity.Identity._msal_app_kwargs", new_callable=mock.PropertyMock)
+    @mock.patch("azure.cli.core.auth.identity.ServicePrincipalCredential")
+    def test_provider_login_rejects_non_public_authority(self, credential_mock, kwargs_mock):
+        identity = Identity('https://login.microsoftonline.us', tenant_id='tenant1')
+
+        with self.assertRaisesRegex(CLIError, 'only supported in public Azure'):
+            identity.login_with_service_principal('sp_id1', {'federated_credential_provider': 'github'}, ['openid'])
+
+        credential_mock.assert_not_called()
+        kwargs_mock.assert_not_called()
+
+    @mock.patch.dict(os.environ, {
+        'ACTIONS_ID_TOKEN_REQUEST_URL': 'https://github.example/token',
+        'ACTIONS_ID_TOKEN_REQUEST_TOKEN': 'request_token'
+    }, clear=True)
+    @mock.patch("azure.cli.core.auth.identity.Identity._msal_app_kwargs", new_callable=mock.PropertyMock)
+    @mock.patch("azure.cli.core.auth.identity.ServicePrincipalStore.load_entry")
+    @mock.patch("azure.cli.core.auth.identity.ServicePrincipalStore.save_entry")
+    @mock.patch("requests.sessions.Session.send")
+    def test_provider_callback_with_real_msal_and_rehydration(self, send_mock, save_mock, load_mock, kwargs_mock):
+        import json
+        from urllib.parse import parse_qs, urlsplit
+        import msal
+        import requests
+
+        token_cache = msal.TokenCache()
+        kwargs_mock.return_value = {
+            'authority': 'https://login.microsoftonline.com/tenant1',
+            'instance_discovery': False,
+            'token_cache': token_cache}
+        assertions = []
+        audiences = []
+
+        def send(request, **_):
+            if request.url.startswith('https://github.example/token?'):
+                assert request.headers['Authorization'] == 'bearer request_token'
+                audiences.append(parse_qs(urlsplit(request.url).query)['audience'])
+                # The provider may return the same still-valid assertion on successive requests.
+                body = {'value': 'github_id_token'}
+            elif '/.well-known/openid-configuration' in request.url:
+                body = {
+                    'authorization_endpoint': 'https://login.microsoftonline.com/tenant1/oauth2/v2.0/authorize',
+                    'token_endpoint': 'https://login.microsoftonline.com/tenant1/oauth2/v2.0/token'}
+            elif request.url == 'https://login.microsoftonline.com/tenant1/oauth2/v2.0/token':
+                assertions.append(parse_qs(request.body)['client_assertion'])
+                body = {'access_token': 'access_token', 'expires_in': 3600, 'token_type': 'Bearer'}
+            else:
+                self.fail(f'Unexpected HTTP request: {request.method} {request.url}')
+            response = requests.Response()
+            response.status_code = 200
+            response._content = json.dumps(body).encode()
+            response._content_consumed = True
+            return response
+
+        send_mock.side_effect = send
+        identity = Identity('https://login.microsoftonline.com', tenant_id='tenant1')
+        scopes = ['https://management.azure.com/.default']
+        identity.login_with_service_principal('sp_id1', {'federated_credential_provider': 'github'}, scopes)
+        load_mock.return_value = save_mock.call_args.args[0]
+        assert load_mock.return_value == {
+            'client_id': 'sp_id1', 'tenant': 'tenant1', 'federated_credential_provider': 'github'}
+
+        rehydrated = Identity('https://login.microsoftonline.com', tenant_id='tenant1')
+        credential = rehydrated.get_service_principal_credential('sp_id1')
+        credential.acquire_token(scopes)
+        assert len(assertions) == 1  # The cached access token does not invoke the provider.
+        token_cache._cache.clear()  # Simulate the access token no longer being available.
+        credential.acquire_token(scopes)
+        assert assertions == [['github_id_token'], ['github_id_token']]
+        assert audiences == [['api://AzureADTokenExchange'], ['api://AzureADTokenExchange']]
+
     @mock.patch("msal.application.PublicClientApplication.remove_account")
     @mock.patch("msal.application.PublicClientApplication.get_accounts")
     def test_logout_user(self, get_accounts_mock, remove_account_mock):
@@ -263,6 +424,31 @@ class TestServicePrincipalAuth(unittest.TestCase):
         client_credential = sp_auth.get_msal_client_credential()
         assert client_credential == {'client_assertion': 'test_jwt'}
 
+    def test_service_principal_auth_federated_credential_provider(self):
+        sp_auth = ServicePrincipalAuth.build_from_credential('tenant1', 'sp_id1',
+                                                             {'federated_credential_provider': 'github'})
+        assert sp_auth.federated_credential_provider == 'github'
+
+        # The provider is persisted, so later az processes can rebuild the callback.
+        entry = sp_auth.get_entry_to_persist()
+        assert entry == {
+            'client_id': 'sp_id1',
+            'tenant': 'tenant1',
+            'federated_credential_provider': 'github'
+        }
+
+        # MSAL gets a callback instead of a token string, so it can request an assertion when needed.
+        rehydrated = ServicePrincipalAuth(entry)
+        with mock.patch('azure.cli.core.auth.identity.get_federated_id_token',
+                        side_effect=['first_token', 'refreshed_token']) as m:
+            client_credential = rehydrated.get_msal_client_credential()
+            assert callable(client_credential['client_assertion'])
+            m.assert_not_called()
+            assert client_credential['client_assertion']() == 'first_token'
+            assert client_credential['client_assertion']() == 'refreshed_token'
+            assert m.call_args_list == [mock.call('github'), mock.call('github')]
+        assert rehydrated.get_entry_to_persist() == entry
+
     def test_build_credential(self):
         # client_secret
         cred = ServicePrincipalAuth.build_credential(client_secret="test_secret")
@@ -290,6 +476,10 @@ class TestServicePrincipalAuth(unittest.TestCase):
         # client_assertion
         cred = ServicePrincipalAuth.build_credential(client_assertion="test_jwt")
         assert cred == {"client_assertion": "test_jwt"}
+
+        # federated_credential_provider
+        cred = ServicePrincipalAuth.build_credential(federated_credential_provider='github')
+        assert cred == {"federated_credential_provider": "github"}
 
 
 class TestServicePrincipalStore(unittest.TestCase):

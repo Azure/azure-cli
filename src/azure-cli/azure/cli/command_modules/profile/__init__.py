@@ -4,6 +4,7 @@
 # --------------------------------------------------------------------------------------------
 
 from azure.cli.core import AzCommandsLoader
+from azure.cli.core.auth.federated_credential import PROVIDERS as FEDERATED_CREDENTIAL_PROVIDERS
 from azure.cli.core.commands import CliCommandType
 from azure.cli.core.commands.parameters import get_enum_type
 
@@ -13,6 +14,13 @@ import azure.cli.command_modules.profile._help  # pylint: disable=unused-import
 from ._validators import validate_tenant
 
 cloud_resource_types = ["oss-rdbms", "arm", "aad-graph", "ms-graph", "batch", "media", "data-lake"]
+
+
+def _validate_federated_credential_cloud(cmd, namespace):
+    # Command validators run before argument validators, including tenant domain discovery.
+    if namespace.federated_credential_provider:
+        from azure.cli.core.auth.federated_credential import check_federated_credential_cloud
+        check_federated_credential_cloud(cmd.cli_ctx.cloud)
 
 
 class ProfileCommandsLoader(AzCommandsLoader):
@@ -27,7 +35,7 @@ class ProfileCommandsLoader(AzCommandsLoader):
         )
 
         with self.command_group('', profile_custom) as g:
-            g.command('login', 'login')
+            g.command('login', 'login', validator=_validate_federated_credential_cloud)
             g.command('logout', 'logout')
             g.command('self-test', 'check_cli', deprecate_info=g.deprecate(hide=True))
 
@@ -86,6 +94,11 @@ class ProfileCommandsLoader(AzCommandsLoader):
                             'certificate rolls.')
             c.argument('client_assertion', options_list=['--federated-token'],
                        help='Federated token that can be used for OIDC token exchange.')
+            c.argument('federated_credential_provider',
+                       options_list=['--federated-credential-provider', '--fed-cred-provider'],
+                       arg_type=get_enum_type(FEDERATED_CREDENTIAL_PROVIDERS),
+                       help='Request automatically refreshed federated tokens from GitHub Actions. '
+                            'Only public Azure (AzureCloud) is supported.')
 
             # Managed identity
             c.argument('identity', options_list=('-i', '--identity'), action='store_true',
