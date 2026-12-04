@@ -703,8 +703,9 @@ def convert_show_result_to_snake_case(result):
         patch_settings["assessment_mode"] = patch_settings["assessmentMode"]
         patch_settings.pop("assessmentMode")
     if "automaticByPlatformSettings" in patch_settings:
-        patch_settings["automatic_by_platform_settings"] = patch_settings["automaticByPlatformSettings"]
-        patch_settings.pop("automaticByPlatformSettings")
+        automatic_by_platform_settings = patch_settings.pop("automaticByPlatformSettings")
+        if automatic_by_platform_settings is not None or "automatic_by_platform_settings" not in patch_settings:
+            patch_settings["automatic_by_platform_settings"] = automatic_by_platform_settings
     if "enableHotpatching" in patch_settings:
         patch_settings["enable_hotpatching"] = patch_settings["enableHotpatching"]
         patch_settings.pop("enableHotpatching")
