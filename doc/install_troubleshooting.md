@@ -56,7 +56,16 @@ $ sudo rpm -ivh --nodeps azure-cli-$AZ_VERSION.x86_64.rpm
 
 Completion is not working
 -------------------------
-#### MacOS
+#### macOS
+
+The standalone macOS packages remain available for ARM64 and Intel x86_64.
+Cryptography 50 no longer provides upstream support or published wheels for Intel
+macOS; our Intel build temporarily uses pip's source-build fallback. Both
+architectures passed one-off packaged cryptography smoke tests; these additional
+tests are not part of the release pipeline. Intel releases still need the normal
+signing/notarization and supported-OS compatibility checks.
+Source-built Intel cryptography currently requires Homebrew OpenSSL 3 at runtime;
+the tarball does not bundle that dependency.
 
 The Homebrew formula of Azure CLI installs a completion file named `az` in the Homebrew-managed completions directory (default location is `/usr/local/etc/bash_completion.d/`). To enable completion, please follow Homebrew's instructions [here](https://docs.brew.sh/Shell-Completion).
 
