@@ -1271,6 +1271,9 @@ def _validate_vm_vmss_create_auth(namespace, cmd=None):
                                      StorageProfile.SASpecializedOSDisk]:
         return
 
+    if getattr(namespace, 'specialized', False):
+        return
+
     if namespace.admin_username is None:
         namespace.admin_username = get_default_admin_username()
     if namespace.admin_username and namespace.os_type:

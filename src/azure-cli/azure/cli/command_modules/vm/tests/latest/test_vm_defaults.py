@@ -9,12 +9,14 @@ import argparse
 import unittest
 from unittest import mock
 
+from knack.prompting import NoTTYException
 from knack.util import CLIError
 
 from azure.core.exceptions import HttpResponseError
 from azure.cli.core.azclierror import InvalidArgumentValueError
 from azure.cli.core.profiles import ResourceType
 
+from azure.cli.command_modules.vm._template_builder import StorageProfile
 from azure.cli.command_modules.vm._validators import (_validate_vm_vmss_create_vnet,
                                                       _validate_vmss_create_subnet,
                                                       _validate_vm_create_storage_account,
@@ -305,6 +307,38 @@ class TestVMDefaultAuthType(unittest.TestCase):
             ns.ssh_key_value = [TestVMDefaultAuthType._get_test_ssh_key()]
         ns.authentication_type = authentication_type
         return ns
+
+    @mock.patch('azure.cli.command_modules.vm._validators.validate_ssh_key', side_effect=AssertionError)
+    @mock.patch('azure.cli.command_modules.vm._validators._prompt_for_password', side_effect=AssertionError)
+    def test_specialized_gallery_image_without_credentials(self, prompt_password, validate_key):
+        for storage_profile in (StorageProfile.ManagedCustomImage, StorageProfile.SharedGalleryImage,
+                                StorageProfile.CommunityGalleryImage):
+            for os_type in ('Windows', 'Linux'):
+                with self.subTest(storage_profile=storage_profile, os_type=os_type):
+                    ns = self._set_ns()
+                    ns.storage_profile = storage_profile
+                    ns.specialized = True
+                    ns.os_type = os_type
+                    ns.admin_username = None
+                    ns.authentication_type = None
+                    _validate_vm_vmss_create_auth(ns)
+                    self.assertIsNone(ns.admin_username)
+                    self.assertIsNone(ns.authentication_type)
+        prompt_password.assert_not_called()
+        validate_key.assert_not_called()
+
+    @mock.patch('knack.prompting.prompt_pass', side_effect=NoTTYException)
+    def test_generalized_gallery_image_requires_credentials(self, _):
+        for specialized in (None, False):
+            with self.subTest(specialized=specialized):
+                ns = self._set_ns()
+                ns.storage_profile = StorageProfile.ManagedCustomImage
+                ns.specialized = specialized
+                ns.os_type = 'Windows'
+                ns.admin_username = 'user12345'
+                ns.authentication_type = None
+                with self.assertRaisesRegex(CLIError, 'Please specify password in non-interactive mode'):
+                    _validate_vm_vmss_create_auth(ns)
 
     def test_default_windows(self):
         ns = TestVMDefaultAuthType._set_ns()
