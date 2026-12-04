@@ -1344,8 +1344,8 @@ def _validate_admin_username(username, os_type):
         raise CLIError("admin user name can not be empty")
     is_linux = os_type.lower() == 'linux'
     # pylint: disable=line-too-long
-    pattern = (r'[\\\/"\[\]:|<>+=;,?*@#()!A-Z]+' if is_linux else r'[\\\/"\[\]:|<>+=;,?*@]+')
-    linux_err = r'admin user name cannot contain upper case character A-Z, special characters \/"[]:|<>+=;,?*@#()! or start with $ or -'
+    pattern = (r'[\\\/"\[\]:|<>+=;,?*@#()!]+' if is_linux else r'[\\\/"\[\]:|<>+=;,?*@]+')
+    linux_err = r'admin user name cannot contain special characters \/"[]:|<>+=;,?*@#()! or start with $ or -'
     win_err = r'admin user name cannot contain special characters \/"[]:|<>+=;,?*@# or ends with .'
     if re.findall(pattern, username):
         raise CLIError(linux_err if is_linux else win_err)
@@ -1555,8 +1555,10 @@ def trusted_launch_set_default(namespace, generation_version, features):
             break
 
     from ._constants import UPGRADE_SECURITY_HINT, COMPATIBLE_SECURITY_TYPE_VALUE
+    is_confidential_vm = namespace.security_type and namespace.security_type.lower() == 'confidentialvm'
     if generation_version == 'V1':
-        logger.warning(UPGRADE_SECURITY_HINT)
+        if not is_confidential_vm:
+            logger.warning(UPGRADE_SECURITY_HINT)
 
     elif generation_version == 'V2':
         if features_security_type in trusted_launch:
@@ -1569,7 +1571,7 @@ def trusted_launch_set_default(namespace, generation_version, features):
 
                 if namespace.enable_secure_boot is None:
                     namespace.enable_secure_boot = True
-        else:
+        elif not is_confidential_vm:
             logger.warning(UPGRADE_SECURITY_HINT)
 
 
