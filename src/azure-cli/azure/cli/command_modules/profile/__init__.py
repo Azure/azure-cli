@@ -97,8 +97,8 @@ class ProfileCommandsLoader(AzCommandsLoader):
             c.argument('federated_credential_provider',
                        options_list=['--federated-credential-provider', '--fed-cred-provider'],
                        arg_type=get_enum_type(FEDERATED_CREDENTIAL_PROVIDERS),
-                       help='Request automatically refreshed federated tokens from GitHub Actions. '
-                            'Only public Azure (AzureCloud) is supported.')
+                       help='Request GitHub Actions ID tokens on demand. Use with --service-principal. '
+                            'Public Azure (AzureCloud) only.')
 
             # Managed identity
             c.argument('identity', options_list=('-i', '--identity'), action='store_true',

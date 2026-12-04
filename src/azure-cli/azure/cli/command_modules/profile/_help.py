@@ -28,11 +28,9 @@ long-summary: >-
     To log in with a service principal, specify --service-principal.
 
 
-    To log in with a service principal in GitHub Actions, specify --federated-credential-provider github.
-    This is supported only in public Azure (AzureCloud), not sovereign or custom clouds.
-    Azure CLI requests an ID token when needed, with the fixed audience api://AzureADTokenExchange,
-    while the GitHub Actions OIDC endpoint and request token remain available.
-    A token passed with --federated-token can't be refreshed; further token exchanges fail once it expires.
+    In GitHub Actions, use --service-principal with --federated-credential-provider github to request ID tokens
+    automatically when needed. Only public Azure (AzureCloud) is supported.
+    Tokens supplied with --federated-token cannot be renewed.
 
 
     To log in with a managed identity, specify --identity.
@@ -48,7 +46,7 @@ examples:
       text: az login --service-principal --username APP_ID --password CLIENT_SECRET --tenant TENANT_ID
     - name: Log in with a service principal using certificate.
       text: az login --service-principal --username APP_ID --certificate /path/to/cert.pem --tenant TENANT_ID
-    - name: "Log in with a service principal in GitHub Actions in public Azure (AzureCloud). The workflow or job needs the 'id-token: write' permission, and the app's federated identity credential must use the audience api://AzureADTokenExchange."
+    - name: "Log in from GitHub Actions with automatic ID token renewal. Requires public Azure (AzureCloud), workflow or job permission 'id-token: write', and an app federated identity credential with audience api://AzureADTokenExchange."
       text: az login --service-principal --username APP_ID --tenant TENANT_ID --federated-credential-provider github
     - name: Log in with a system-assigned managed identity.
       text: az login --identity
