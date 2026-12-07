@@ -19,8 +19,11 @@ from azure.cli.core.aaz import *
 class Delete(AAZCommand):
     """Delete a project-owned cost control.
 
-    :example: Delete a budget conditionally
-        az cognitiveservices account project costcontrol delete --resource-group foundry-resource-group --account-name foundry-account --project-name production --cost-control-name project-token-budget --if-match "00000000-0000-0000-0000-000000000001"
+    :example: Delete a budget
+        az cognitiveservices account project costcontrol delete --resource-group foundry-resource-group --account-name foundry-account --project-name production --cost-control-name project-token-budget
+
+    :example: Delete a budget if the project entity tag matches the given one. Note the required forward slash before the quotation marks around the entity tag.
+        az cognitiveservices account project costcontrol delete --resource-group foundry-resource-group --account-name foundry-account --project-name production --cost-control-name project-token-budget --if-match \\"bb926e0d-880b-4d60-8d59-9a341fa826a2.additional-info\\"
     """
 
     _aaz_info = {
@@ -51,7 +54,7 @@ class Delete(AAZCommand):
             help="Proceeds only if the current entity tag matches this value.",
         )
         _args_schema.account_name = AAZStrArg(
-            options=["--account-name"],
+            options=["-n", "--name", "--account-name"],
             help="The name of Cognitive Services account.",
             required=True,
             id_part="name",
@@ -62,7 +65,7 @@ class Delete(AAZCommand):
             ),
         )
         _args_schema.cost_control_name = AAZStrArg(
-            options=["-n", "--name", "--cost-control-name"],
+            options=["-c", "--cost-control-name"],
             help="The cost-control name. Names contain 1-63 ASCII letters, numbers, underscores, or hyphens, including a leading underscore or hyphen.",
             required=True,
             id_part="child_name_2",
@@ -73,7 +76,7 @@ class Delete(AAZCommand):
             ),
         )
         _args_schema.project_name = AAZStrArg(
-            options=["--project-name"],
+            options=["-p", "--project-name"],
             help="The name of Cognitive Services account's project.",
             required=True,
             id_part="child_name_1",

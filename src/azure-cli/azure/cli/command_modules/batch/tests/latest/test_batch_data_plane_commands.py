@@ -11,6 +11,7 @@ import time
 from azure.cli.testsdk import ScenarioTest, ResourceGroupPreparer
 from knack.util import CLIError
 from .batch_preparers import BatchAccountPreparer, BatchScenarioMixin
+from .batch_request_matcher import register_batch_body_matcher
 
 from .recording_processors import BatchAccountKeyReplacer, StorageSASReplacer
 
@@ -22,6 +23,7 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
             BatchAccountKeyReplacer(),
             StorageSASReplacer()
         ])
+        register_batch_body_matcher(self.vcr)
 
     def _get_test_data_file(self, filename):
         filepath = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'data', filename)
@@ -61,7 +63,7 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
                                 expect_failure=True)
 
         result = self.batch_cmd('batch pool create --id pool_image1 --vm-size Standard_DS1_v2 '
-                                '--image canonical:ubuntuserver:18.04-lts --node-agent-sku-id "batch.node.ubuntu 18.04" '
+                                '--image canonical:0001-com-ubuntu-server-jammy:22_04-lts --node-agent-sku-id "batch.node.ubuntu 22.04" '
                                 '--disk-encryption-targets "TemporaryDisk"')
 
         self.wait_for_pool_steady("pool_image1")
@@ -144,8 +146,8 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
         })
 
         self.batch_cmd('batch pool create --id {p_id} --vm-size "standard_d2s_v3" '
-                        '--image "canonical:ubuntuserver:18.04-lts" '
-                        '--node-agent-sku-id "batch.node.ubuntu 18.04" '
+                        '--image "canonical:0001-com-ubuntu-server-jammy:22_04-lts-gen2" '
+                        '--node-agent-sku-id "batch.node.ubuntu 22.04" '
                         '--target-dedicated-nodes 2 '
                         '--security-type "TrustedLaunch" '
                         '--encryption-at-host true '
@@ -427,7 +429,7 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
 
         # test create pool using parameters
         self.batch_cmd('batch pool create --id {p_id} --vm-size Standard_DS1_v2 '
-                                '--image canonical:ubuntuserver:18.04-lts --node-agent-sku-id "batch.node.ubuntu 18.04" '
+                                '--image canonical:0001-com-ubuntu-server-jammy:22_04-lts --node-agent-sku-id "batch.node.ubuntu 22.04" '
                                 '--disk-encryption-targets "TemporaryDisk"')
 
         # test create job with missing parameters
@@ -543,8 +545,8 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
 
         # test create pool using parameters
         self.batch_cmd('batch pool create --id {pool_i} --vm-size Standard_DS1_v2 '
-                       '--image Canonical:UbuntuServer:18.04-LTS '
-                       '--node-agent-sku-id "batch.node.ubuntu 18.04"')
+                       '--image canonical:0001-com-ubuntu-server-jammy:22_04-lts '
+                       '--node-agent-sku-id "batch.node.ubuntu 22.04"')
         
         # test that deprecated --target-communication argument causes argparse error
         with self.assertRaises(SystemExit):
@@ -643,9 +645,10 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
         self.batch_cmd('batch pool show --pool-id {pool_i} --select "enableAutoScale"').assert_with_checks([
             self.check('enableAutoScale', False)])
 
-        # Pool list usage metrics command exists but the API is retired
+        # Pool list usage metrics command exists but the API is retired; newer service builds no longer know the URI
         # TODO: Remove this test when the usage metrics CLI command is removed
-        with self.assertRaisesRegex(CLIError, r".*Pool list usage metrics API was retired.*"):
+        with self.assertRaisesRegex(CLIError, r"Pool list usage metrics API was retired|"
+                                              r"The requested URI does not represent any resource"):
             self.batch_cmd('batch pool usage-metrics list')
 
         # TODO: Test update pool from JSON file

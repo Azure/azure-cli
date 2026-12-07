@@ -828,9 +828,33 @@ def show_vmss_identity(cmd, resource_group_name, vm_name):
     return vm.get("identity", {}) if vm else None
 
 
+def _build_identity_assignment_args(existing_identity_type, external_identities, enable_local_identity):
+    if existing_identity_type == IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value:
+        identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
+    elif existing_identity_type == IdentityType.SYSTEM_ASSIGNED.value and external_identities:
+        identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
+    elif existing_identity_type == IdentityType.USER_ASSIGNED.value and enable_local_identity:
+        identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
+    elif external_identities and enable_local_identity:
+        identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
+    elif external_identities:
+        identity_types = IdentityType.USER_ASSIGNED.value
+    else:
+        identity_types = IdentityType.SYSTEM_ASSIGNED.value
+
+    command_args = {
+        'identity_type': identity_types,
+        'mi_user_assigned': list(dict.fromkeys(external_identities)),
+    }
+    if identity_types in (IdentityType.SYSTEM_ASSIGNED.value,
+                          IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value):
+        command_args['mi_system_assigned'] = "True"
+    return command_args
+
+
 def assign_vm_identity(cmd, resource_group_name, vm_name, assign_identity=None, identity_role=None,
                        identity_role_id=None, identity_scope=None):
-    identity, _, external_identities, enable_local_identity = _build_identities_info(assign_identity)
+    _, _, external_identities, enable_local_identity = _build_identities_info(assign_identity)
 
     command_args = {'resource_group': resource_group_name, 'vm_name': vm_name}
 
@@ -838,36 +862,8 @@ def assign_vm_identity(cmd, resource_group_name, vm_name, assign_identity=None, 
         return get_vm_by_aaz(cmd, resource_group_name, vm_name)
 
     def setter(vm, external_identities=external_identities):
-        if vm.get('identity', {}).get('type', None) == IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif vm.get('identity', {}).get('type', None) == IdentityType.SYSTEM_ASSIGNED.value and external_identities:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif vm.get('identity', {}).get('type', None) == IdentityType.USER_ASSIGNED.value and enable_local_identity:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif external_identities and enable_local_identity:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif external_identities:
-            identity_types = IdentityType.USER_ASSIGNED.value
-        else:
-            identity_types = IdentityType.SYSTEM_ASSIGNED.value
-
-        if identity_types == IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value:
-            command_args['mi_system_assigned'] = "True"
-            command_args['mi_user_assigned'] = []
-        elif identity_types == IdentityType.USER_ASSIGNED.value:
-            command_args['mi_user_assigned'] = []
-        else:
-            command_args['mi_system_assigned'] = "True"
-            command_args['mi_user_assigned'] = []
-
-        if vm.get('identity', {}).get('userAssignedIdentities', None):
-            for key in vm.get('identity').get('userAssignedIdentities').keys():
-                command_args['mi_user_assigned'].append(key)
-
-        if identity.get('userAssignedIdentities'):
-            for key in identity.get('userAssignedIdentities', {}).keys():
-                if key not in command_args['mi_user_assigned']:
-                    command_args['mi_user_assigned'].append(key)
+        command_args.update(_build_identity_assignment_args(
+            (vm.get('identity') or {}).get('type'), external_identities, enable_local_identity))
 
         from .operations.vm import VMPatch
         update_vm_identity = VMPatch(cli_ctx=cmd.cli_ctx)(command_args=command_args)
@@ -930,7 +926,7 @@ def create_vm(cmd, vm_name, resource_group_name, image=None, size=None, location
               key_incarnation_id=None, add_proxy_agent_extension=None, disk_iops_read_write=None,
               disk_mbps_read_write=None, zone_movement=None,
               os_disk_storage_fault_domain_alignment=None, data_disk_storage_fault_domain_alignment=None,
-              preferred_size=None):
+              preferred_size=None, imds_use_local_file_rules=None):
 
     from azure.cli.core.util import random_string, hash_string
     from azure.cli.core.commands.arm import ArmTemplateBuilder
@@ -1161,6 +1157,7 @@ def create_vm(cmd, vm_name, resource_group_name, image=None, size=None, location
         align_regional_disks_to_vm_zone=align_regional_disks_to_vm_zone, wire_server_mode=wire_server_mode,
         wire_server_use_local_file_rules=wire_server_use_local_file_rules,
         imds_mode=imds_mode,
+        imds_use_local_file_rules=imds_use_local_file_rules,
         wire_server_access_control_profile_reference_id=wire_server_access_control_profile_reference_id,
         imds_access_control_profile_reference_id=imds_access_control_profile_reference_id,
         key_incarnation_id=key_incarnation_id, add_proxy_agent_extension=add_proxy_agent_extension,
@@ -1772,7 +1769,8 @@ def update_vm(cmd, resource_group_name, vm_name, os_disk=None, disk_caching=None
               enable_all_instance_down=None, align_regional_disks_to_vm_zone=None, wire_server_mode=None,
               wire_server_use_local_file_rules=None, imds_mode=None, add_proxy_agent_extension=None,
               wire_server_access_control_profile_reference_id=None, imds_access_control_profile_reference_id=None,
-              key_incarnation_id=None, zone_movement=None, zone=None, preferred_size=None, **kwargs):
+              key_incarnation_id=None, zone_movement=None, zone=None, preferred_size=None,
+              imds_use_local_file_rules=None, **kwargs):
     from azure.mgmt.core.tools import parse_resource_id, resource_id, is_valid_resource_id
     from ._vm_utils import update_write_accelerator_settings, update_disk_caching_by_aaz
     from .operations.vm import convert_show_result_to_snake_case as vm_convert_show_result_to_snake_case
@@ -1947,7 +1945,8 @@ def update_vm(cmd, resource_group_name, vm_name, os_disk=None, disk_caching=None
                                                    "v_tpm_enabled": enable_vtpm}
 
     proxy_agent_parameters = [
-        enable_proxy_agent, wire_server_mode, wire_server_use_local_file_rules, imds_mode, key_incarnation_id
+        enable_proxy_agent, wire_server_mode, wire_server_use_local_file_rules, imds_mode, key_incarnation_id,
+        imds_use_local_file_rules
     ]
     if any(parameter is not None for parameter in proxy_agent_parameters):
         wire_server = {}
@@ -1974,6 +1973,9 @@ def update_vm(cmd, resource_group_name, vm_name, os_disk=None, disk_caching=None
                 wire_server_use_local_file_rules
         if imds_mode is not None:
             vm["security_profile"]["proxy_agent_settings"]["imds"]["mode"] = imds_mode
+        if imds_use_local_file_rules is not None:
+            vm["security_profile"]["proxy_agent_settings"]["imds"]["use_local_file_rules"] = \
+                imds_use_local_file_rules
 
     if workspace is not None:
         workspace_id = _prepare_workspace(cmd, resource_group_name, workspace)
@@ -2216,6 +2218,9 @@ def create_av_set(cmd, availability_set_name, resource_group_name, platform_faul
 
 # region VirtualMachines BootDiagnostics
 class DisableBootDiagnostics(UpdateVM):
+    def _output(self, *args, **kwargs):
+        return None
+
     def pre_instance_update(self, instance):
         from azure.cli.core.aaz import has_value
         diag_profile = False if not has_value(instance.properties.diagnostics_profile) else (
@@ -2237,6 +2242,9 @@ def disable_boot_diagnostics(cmd, resource_group_name, vm_name):
 
 
 class EnableBootDiagnostics(UpdateVM):
+    def _output(self, *args, **kwargs):
+        return None
+
     @classmethod
     def _build_arguments_schema(cls, *args, **kwargs):
         from azure.cli.core.aaz import AAZStrArg
@@ -3657,7 +3665,7 @@ def reset_linux_ssh(cmd, resource_group_name, vm_name, no_wait=False):
 # region VirtualMachineScaleSets
 def assign_vmss_identity(cmd, resource_group_name, vmss_name, assign_identity=None, identity_role=None,
                          identity_role_id=None, identity_scope=None):
-    identity, _, external_identities, enable_local_identity = _build_identities_info(assign_identity)
+    _, _, external_identities, enable_local_identity = _build_identities_info(assign_identity)
     from ._vm_utils import assign_identity as assign_identity_helper, UpgradeMode
 
     command_args = {'resource_group': resource_group_name, 'vm_scale_set_name': vmss_name}
@@ -3666,36 +3674,8 @@ def assign_vmss_identity(cmd, resource_group_name, vmss_name, assign_identity=No
         return get_vmss_by_aaz(cmd, resource_group_name, vmss_name)
 
     def setter(vmss, external_identities=external_identities):
-        if vmss.get('identity', {}).get('type', None) == IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif vmss.get('identity', {}).get('type', None) == IdentityType.SYSTEM_ASSIGNED.value and external_identities:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif vmss.get('identity', {}).get('type', None) == IdentityType.USER_ASSIGNED.value and enable_local_identity:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif external_identities and enable_local_identity:
-            identity_types = IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value
-        elif external_identities:
-            identity_types = IdentityType.USER_ASSIGNED.value
-        else:
-            identity_types = IdentityType.SYSTEM_ASSIGNED.value
-
-        if identity_types == IdentityType.SYSTEM_ASSIGNED_USER_ASSIGNED.value:
-            command_args['mi_system_assigned'] = "True"
-            command_args['mi_user_assigned'] = []
-        elif identity_types == IdentityType.USER_ASSIGNED.value:
-            command_args['mi_user_assigned'] = []
-        else:
-            command_args['mi_system_assigned'] = "True"
-            command_args['mi_user_assigned'] = []
-
-        if vmss.get('identity', {}).get('userAssignedIdentities', None):
-            for key in vmss.get('identity').get('userAssignedIdentities').keys():
-                command_args['mi_user_assigned'].append(key)
-
-        if identity.get('userAssignedIdentities'):
-            for key in identity.get('userAssignedIdentities', {}).keys():
-                if key not in command_args['mi_user_assigned']:
-                    command_args['mi_user_assigned'].append(key)
+        command_args.update(_build_identity_assignment_args(
+            (vmss.get('identity') or {}).get('type'), external_identities, enable_local_identity))
 
         from .operations.vmss import VMSSPatch
         update_vmss_identity = VMSSPatch(cli_ctx=cmd.cli_ctx)(command_args=command_args)
@@ -3779,7 +3759,7 @@ def create_vmss(cmd, vmss_name, resource_group_name, image=None,
                 enable_automatic_repairs=None, zone_placement_policy=None, include_zones=None,
                 exclude_zones=None, max_zone_count=None, instance_percent_policy=None, max_instance_percent=None,
                 data_disk_storage_fault_domain_alignment=None, os_disk_storage_fault_domain_alignment=None,
-                zonal_platform_fault_domain_align_mode=None):
+                zonal_platform_fault_domain_align_mode=None, imds_use_local_file_rules=None):
     from azure.cli.core.util import random_string, hash_string
     from azure.cli.core.commands.arm import ArmTemplateBuilder
     from azure.cli.command_modules.vm._template_builder import (StorageProfile, build_vmss_resource,
@@ -4102,6 +4082,7 @@ def create_vmss(cmd, vmss_name, resource_group_name, image=None,
             security_posture_reference_is_overridable=security_posture_reference_is_overridable,
             zone_balance=zone_balance, wire_server_mode=wire_server_mode,
             wire_server_use_local_file_rules=wire_server_use_local_file_rules, imds_mode=imds_mode,
+            imds_use_local_file_rules=imds_use_local_file_rules,
             add_proxy_agent_extension=add_proxy_agent_extension,
             wire_server_access_control_profile_reference_id=wire_server_access_control_profile_reference_id,
             imds_access_control_profile_reference_id=imds_access_control_profile_reference_id,
@@ -4650,9 +4631,13 @@ def update_vmss(cmd, resource_group_name, name, license_type=None, no_wait=False
                 imds_access_control_profile_reference_id=None, enable_automatic_zone_balancing=None,
                 automatic_zone_balancing_strategy=None, automatic_zone_balancing_behavior=None, max_zone_count=None,
                 instance_percent_policy=None, max_instance_percent=None,
-                zone_placement_policy=None, include_zones=None, exclude_zones=None, **kwargs):
+                zone_placement_policy=None, include_zones=None, exclude_zones=None,
+                imds_use_local_file_rules=None, **kwargs):
     from .operations.vmss_vms import convert_show_result_to_snake_case as vmss_vms_convert_show_result_to_snake_case
     from .operations.vmss import convert_show_result_to_snake_case as vmss_convert_show_result_to_snake_case
+    if instance_id is not None and imds_use_local_file_rules is not None:
+        raise ArgumentUsageError('--imds-use-local-file-rules cannot be used with --instance-id.')
+
     vmss = kwargs['parameters']
     if instance_id:
         vmss = vmss_vms_convert_show_result_to_snake_case(vmss)
@@ -4892,34 +4877,37 @@ def update_vmss(cmd, resource_group_name, name, license_type=None, no_wait=False
         if vmss.get("virtual_machine_profile", None) is None:
             vmss["virtual_machine_profile"] = {}
 
-        security_profile = vmss["virtual_machine_profile"].get("security_profile", {})
+        if vmss["virtual_machine_profile"].get("security_profile") is None:
+            vmss["virtual_machine_profile"]["security_profile"] = {}
+        security_profile = vmss["virtual_machine_profile"]["security_profile"]
         prev_security_type = security_profile.get("security_type", None)
         # At present, `SecurityType` has options `TrustedLaunch` and `Standard`
         if security_type == 'TrustedLaunch' and prev_security_type != security_type:
-            vmss["virtual_machine_profile"]["security_profile"] = {
+            security_profile.update({
                 'security_type': security_type,
                 'uefi_settings': {
                     'secure_boot_enabled': enable_secure_boot if enable_secure_boot is not None else False,
                     'v_tpm_enabled': enable_vtpm if enable_vtpm is not None else True
                 }
-            }
+            })
         elif security_type == 'Standard':
             if prev_security_type == 'TrustedLaunch':
                 logger.warning('Turning off Trusted launch disables foundational security for your VMs. '
                                'For more information, visit https://aka.ms/TrustedLaunch')
-            vmss["virtual_machine_profile"]["security_profile"] = {
+            security_profile.update({
                 'security_type': security_type,
                 'uefi_settings': None
-            }
+            })
         else:
-            vmss["virtual_machine_profile"]["security_profile"] = {
+            security_profile.update({
                 'uefi_settings': {
                     'secure_boot_enabled': enable_secure_boot,
                     'v_tpm_enabled': enable_vtpm
-                }}
+                }})
 
     if enable_proxy_agent is not None or wire_server_mode is not None or \
-            wire_server_use_local_file_rules is not None or imds_mode is not None:
+            wire_server_use_local_file_rules is not None or imds_mode is not None or \
+            imds_use_local_file_rules is not None:
         if vmss.get("virtual_machine_profile", None) is None:
             vmss["virtual_machine_profile"] = {}
 
@@ -4950,6 +4938,9 @@ def update_vmss(cmd, resource_group_name, name, license_type=None, no_wait=False
                 "use_local_file_rules"] = wire_server_use_local_file_rules
         if imds_mode is not None:
             vmss["virtual_machine_profile"]["security_profile"]["proxy_agent_settings"]["imds"]["mode"] = imds_mode
+        if imds_use_local_file_rules is not None:
+            vmss["virtual_machine_profile"]["security_profile"]["proxy_agent_settings"]["imds"][
+                "use_local_file_rules"] = imds_use_local_file_rules
 
     if regular_priority_count is not None or regular_priority_percentage is not None:
         if vmss.get("orchestration_mode", None) != 'Flexible':
