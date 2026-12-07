@@ -620,16 +620,45 @@ class AppConfigEnhancedFeatureScenarioTest(ScenarioTest):
                          self.check('conditions.requirement_type', updated_requirement_type)])
 
         # Set the entire flag as raw JSON with --flag (full replace of all properties)
-        self.kwargs['flag_json'] = '{"name":"Beta","enabled":true,"description":"Set via --flag JSON","conditions":{"requirement_type":"All","filters":[{"name":"Microsoft.TimeWindow","parameters":{"Start":"Wed, 01 Jan 2025 00:00:00 GMT"}}]}}'
+        audience = {
+            'Users': ['alice'],
+            'Groups': [{'Name': 'Ring0', 'RolloutPercentage': 100}],
+            'DefaultRolloutPercentage': 50
+        }
+        self.kwargs['flag_json'] = json.dumps({
+            'name': entry_feature,
+            'enabled': True,
+            'description': 'Set via --flag JSON',
+            'conditions': {
+                'requirement_type': 'All',
+                'filters': [
+                    {'name': 'Microsoft.TimeWindow',
+                     'parameters': {'Start': 'Wed, 01 Jan 2025 00:00:00 GMT'}},
+                    {'name': 'Microsoft.Targeting', 'parameters': {'Audience': audience}},
+                    {'name': 'Custom', 'parameters': {'Count': 5, 'Enabled': False}}
+                ]
+            }
+        })
+        expected_filters = [
+            {'name': 'Microsoft.TimeWindow',
+             'parameters': {'Start': 'Wed, 01 Jan 2025 00:00:00 GMT'}},
+            {'name': 'Microsoft.Targeting',
+             'parameters': {'Audience': '{"Users":["alice"],"Groups":[{"Name":"Ring0","RolloutPercentage":100}],"DefaultRolloutPercentage":50}'}},
+            {'name': 'Custom', 'parameters': {'Count': '5', 'Enabled': 'false'}}
+        ]
         self.cmd("appconfig enhanced-feature-flag set --endpoint {endpoint} --auth-mode login --label {label} --flag '{flag_json}' -y",
                  checks=[self.check('name', entry_feature),
                          self.check('enabled', True),
                          self.check('description', 'Set via --flag JSON'),
                          self.check('conditions.requirement_type', 'All'),
-                         self.check('conditions.filters[0].name', 'Microsoft.TimeWindow'),
-                         self.check('conditions.filters[0].parameters.Start', 'Wed, 01 Jan 2025 00:00:00 GMT'),
+                         self.check('conditions.filters', expected_filters),
                          self.check('telemetry', None),
                          self.check('tags', {})])
+
+        self.cmd('appconfig enhanced-feature-flag show --endpoint {endpoint} --auth-mode login --feature-name {feature_name} --label {label}',
+                 checks=[self.check('name', entry_feature),
+                         self.check('label', entry_label),
+                         self.check('conditions.filters', expected_filters)])
 
         # Overwrite the same flag with shorthand syntax - full replace drops the previous conditions
         self.kwargs['flag_shorthand'] = "{name:Beta,enabled:true,description:'Set via --flag shorthand'}"
