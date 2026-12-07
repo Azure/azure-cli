@@ -250,8 +250,9 @@ def _set_feature_state(cmd, feature_name, enabled, name, label, yes, connection_
 
 
 def _encode_filter_parameters(conditions):
-    # Filter parameter values are strings in the data-plane API. Encode other JSON values, such as the Audience
-    # object of a targeting filter, as JSON strings. Otherwise the SDK converts them with str(), which is not JSON.
+    # Filter parameter values are strings in the data-plane API.
+    # Encode other JSON values, such as the Audience object of a targeting filter, as JSON strings.
+    # Otherwise the SDK converts them with str(), which is not JSON.
     if not isinstance(conditions, dict) or not isinstance(conditions.get(FeatureFlagConstants.FILTERS), list):
         return conditions
 
