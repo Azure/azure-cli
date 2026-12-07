@@ -307,6 +307,66 @@ class TestIdentity(unittest.TestCase):
         assert assertions == [['github_id_token'], ['github_id_token']]
         assert audiences == [['api://AzureADTokenExchange'], ['api://AzureADTokenExchange']]
 
+    @mock.patch.dict(os.environ, {
+        'ACTIONS_ID_TOKEN_REQUEST_URL': 'https://github.example/token',
+        'ACTIONS_ID_TOKEN_REQUEST_TOKEN': 'request_token'
+    }, clear=True)
+    @mock.patch("azure.cli.core.auth.identity.Identity._msal_app_kwargs", new_callable=mock.PropertyMock)
+    @mock.patch("azure.cli.core.auth.identity.ServicePrincipalStore.load_entry")
+    @mock.patch("time.sleep")
+    @mock.patch("requests.sessions.Session.send")
+    def test_provider_failure_during_early_refresh_uses_cached_token(
+            self, send_mock, _sleep, load_mock, kwargs_mock):
+        # Entra can return refresh_in, and MSAL then tries to refresh before the token expires. If GitHub fails at that
+        # point, MSAL must keep using the still-valid cached token rather than failing the command.
+        import json
+        import time
+        import msal
+        import requests
+
+        token_cache = msal.TokenCache()
+        kwargs_mock.return_value = {
+            'authority': 'https://login.microsoftonline.com/tenant1',
+            'instance_discovery': False,
+            'token_cache': token_cache}
+        load_mock.return_value = {'client_id': 'sp_id1', 'tenant': 'tenant1', 'federated_credential_provider': 'github'}
+        github_available = True
+
+        def send(request, **_):
+            response = requests.Response()
+            response.status_code = 200
+            if request.url.startswith('https://github.example/token?'):
+                if not github_available:
+                    response.status_code = 503
+                body = {'value': 'github_id_token'}
+            elif '/.well-known/openid-configuration' in request.url:
+                body = {
+                    'authorization_endpoint': 'https://login.microsoftonline.com/tenant1/oauth2/v2.0/authorize',
+                    'token_endpoint': 'https://login.microsoftonline.com/tenant1/oauth2/v2.0/token'}
+            else:
+                body = {'access_token': 'cached_access_token', 'expires_in': 86400, 'refresh_in': 43200,
+                        'token_type': 'Bearer'}
+            response._content = json.dumps(body).encode()
+            response._content_consumed = True
+            return response
+
+        send_mock.side_effect = send
+        scopes = ['https://management.azure.com/.default']
+        credential = Identity('https://login.microsoftonline.com', tenant_id='tenant1') \
+            .get_service_principal_credential('sp_id1')
+        credential.acquire_token(scopes)
+
+        github_available = False
+        for entry in token_cache._cache['AccessToken'].values():
+            entry['refresh_on'] = str(int(time.time()) - 60)  # The cached token is now due for early refresh.
+        result = credential.acquire_token(scopes)
+        assert result['access_token'] == 'cached_access_token'
+
+        # Without a cached token to fall back on, the provider's error is reported.
+        token_cache._cache.clear()
+        with self.assertRaisesRegex(CLIError, 'Failed to retrieve an ID token from GitHub Actions: HTTP 503'):
+            credential.acquire_token(scopes)
+
     @mock.patch("msal.application.PublicClientApplication.remove_account")
     @mock.patch("msal.application.PublicClientApplication.get_accounts")
     def test_logout_user(self, get_accounts_mock, remove_account_mock):

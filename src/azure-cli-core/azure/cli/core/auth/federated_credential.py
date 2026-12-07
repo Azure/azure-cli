@@ -13,6 +13,7 @@ import threading
 
 from knack.log import get_logger
 from knack.util import CLIError
+from requests.exceptions import RequestException
 
 logger = get_logger(__name__)
 
@@ -71,10 +72,24 @@ def get_federated_id_token(provider):
     Used as MSAL's client_assertion callback when an access token cannot be served from cache.
     GitHub may return a still-valid ID token. Only the public Azure audience is supported.
     """
-    with _federated_id_token_lock:
-        if provider == PROVIDER_GITHUB:
-            return _get_id_token_github()
-    raise _unknown_provider_error(provider)
+    try:
+        with _federated_id_token_lock:
+            if provider == PROVIDER_GITHUB:
+                return _get_id_token_github()
+        raise _unknown_provider_error(provider)
+    except FederatedCredentialError:
+        raise
+    except CLIError as ex:
+        raise FederatedCredentialError(str(ex)) from None
+
+
+class FederatedCredentialError(CLIError, RequestException):
+    """A provider failure while MSAL refreshes a token.
+
+    MSAL refreshes an access token early when Entra returns refresh_in, and only falls back to the still-valid cached
+    token if the refresh raises a requests.RequestException. Deriving from it lets MSAL use the cached token. With no
+    cached token, it's reported like any other CLIError.
+    """
 
 
 def check_federated_credential_provider(provider):
