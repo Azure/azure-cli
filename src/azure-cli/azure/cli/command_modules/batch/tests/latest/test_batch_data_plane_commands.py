@@ -903,15 +903,15 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
 
         # scale up to test node commands
         self.batch_cmd('batch pool resize --pool-id {pool_i} --target-dedicated-nodes 1')
-        self.wait_for_pool_steady("azure-cli-test-iaas")
+        pool = self.wait_for_pool_steady("azure-cli-test-iaas")
+
+        # test that deprecated currentNodeCommunicationMode property is not present in pool output
+        self.assertNotIn('currentNodeCommunicationMode', pool)
 
         # node list
         node_list = self.batch_cmd("batch node list --pool-id {pool_i}").get_output_in_json()
         self.assertEqual(len(node_list), 1)
         self.kwargs.update({'node1': node_list[0]['id']})
-
-        # test that deprecated currentNodeCommunicationMode property is not present in pool output
-        self.assertNotIn('currentNodeCommunicationMode', node_list, 'currentNodeCommunicationMode should not be present in pool output')
 
         # node show
         self.batch_cmd('batch node show --pool-id {pool_i} --node-id {node1}').assert_with_checks([
@@ -996,7 +996,7 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
         while True:
             pool = self.batch_cmd(f"batch pool show --pool-id {pool_id}").get_output_in_json()
             if pool["allocationState"] == "steady":
-                return
+                return pool
             elapsed_seconds = time.time() - start_time
             if elapsed_seconds > timeout_seconds:
                 raise TimeoutError("Timed out waiting for pool to reach steady state")
