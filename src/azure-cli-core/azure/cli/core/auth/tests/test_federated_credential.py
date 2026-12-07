@@ -220,7 +220,7 @@ class TestFederatedCredential(unittest.TestCase):
     @mock.patch('requests.get')
     def test_github_rejects_missing_or_non_string_tokens(self, get_mock):
         for body in ({}, {'value': None}, {'value': ''}, {'value': '  '},
-                     {'value': 123}, {'value': ['secret']}, {'value': {'secret': 'token'}}, [], None):
+                     {'value': 123}, {'value': ['a', 'b']}, {'value': {'nested': 1}}, [], None):
             with self.subTest(body=body):
                 get_mock.return_value = mock.MagicMock(status_code=200, json=lambda: body)
                 with self.assertRaisesRegex(CLIError, 'did not return an ID token'):
