@@ -140,10 +140,10 @@ def resource_file_format(value):
 
 # COMMAND NAMESPACE VALIDATORS
 
-def validate_required_parameter(namespace, parser):
+def validate_required_parameter(cmd, namespace, parser):
     """Validates required parameters in Batch complex objects"""
     if not parser.done:
-        parser.parse(namespace)
+        parser.parse(namespace, cmd)
 
 
 def storage_account_id(cmd, namespace):

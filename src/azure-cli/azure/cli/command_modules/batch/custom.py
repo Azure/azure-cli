@@ -23,6 +23,7 @@ from azure.mgmt.batch.operations import (ApplicationPackageOperations)
 from azure.batch.models import (AffinityInfo, BatchPoolResizeContent, BatchStartTask, BatchTaskConstraints, BatchTask,
                                 BatchTaskGroup, BatchPoolReplaceContent, BatchTaskCreateContent)
 
+from azure.cli.core.azclierror import RequiredArgumentMissingError
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
 from azure.cli.core.profiles import get_sdk, ResourceType
 from azure.cli.core._profile import Profile
@@ -102,8 +103,8 @@ def create_account(client,
 
     if (encryption_key_source and
             encryption_key_source.lower() == "microsoft.keyvault" and not encryption_key_identifier):
-        raise ValueError("The --encryption-key-identifier property is required when "
-                         "--encryption-key-source is set to Microsoft.KeyVault")
+        raise RequiredArgumentMissingError("The --encryption-key-identifier property is required when "
+                                           "--encryption-key-source is set to Microsoft.KeyVault")
     encryption_key_identifier = KeyVaultProperties(key_identifier=encryption_key_identifier) \
         if encryption_key_identifier else None
     encryption = EncryptionProperties(
@@ -134,8 +135,8 @@ def update_account(client, resource_group_name, account_name,
     if (encryption_key_source and
             encryption_key_source.lower() == "microsoft.keyvault" and not
             encryption_key_identifier):
-        raise ValueError("The --encryption-key-identifier property is required when "
-                         "--encryption-key-source is set to Microsoft.KeyVault")
+        raise RequiredArgumentMissingError("The --encryption-key-identifier property is required when "
+                                           "--encryption-key-source is set to Microsoft.KeyVault")
     encryption_key_identifier = KeyVaultProperties(key_identifier=encryption_key_identifier) \
         if encryption_key_identifier else None
     encryption = EncryptionProperties(
@@ -263,10 +264,16 @@ def get_network_profile(cmd, client, resource_group_name=None, account_name=None
     return batch_account.network_profile
 
 
+def _require_profile(profile):
+    if not profile:
+        raise RequiredArgumentMissingError('The following arguments are required: --profile')
+
+
 def update_network_profile(cmd, client, resource_group_name=None, account_name=None,
                            profile=None, default_action=None):
 
     batch_account: BatchAccount = get_account(cmd, client, resource_group_name, account_name)
+    _require_profile(profile)
 
     # we want to use the existing network_profile if it exists
     networkprofile = batch_account.network_profile
@@ -302,6 +309,7 @@ def list_network_rules(cmd, client, resource_group_name=None, account_name=None)
 
 def add_network_rule(cmd, client, resource_group_name=None, account_name=None, profile=None, ip_address=None):
     batch_account: BatchAccount = get_account(cmd, client, resource_group_name, account_name)
+    _require_profile(profile)
 
     # we want to use the existing network_profile if it exists, else build one up
     networkprofile = batch_account.network_profile
@@ -337,6 +345,7 @@ def add_network_rule(cmd, client, resource_group_name=None, account_name=None, p
 
 def delete_network_rule(cmd, client, resource_group_name=None, account_name=None, profile=None, ip_address=None):
     batch_account: BatchAccount = get_account(cmd, client, resource_group_name, account_name)
+    _require_profile(profile)
 
     # we want to use the existing network_profile if it exists, else build one up
     networkprofile = batch_account.network_profile
