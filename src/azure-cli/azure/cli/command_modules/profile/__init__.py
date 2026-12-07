@@ -16,13 +16,6 @@ from ._validators import validate_tenant
 cloud_resource_types = ["oss-rdbms", "arm", "aad-graph", "ms-graph", "batch", "media", "data-lake"]
 
 
-def _validate_federated_credential_cloud(cmd, namespace):
-    # Command validators run before argument validators, including tenant domain discovery.
-    if namespace.federated_credential_provider:
-        from azure.cli.core.auth.federated_credential import check_federated_credential_cloud
-        check_federated_credential_cloud(cmd.cli_ctx.cloud)
-
-
 class ProfileCommandsLoader(AzCommandsLoader):
 
     def __init__(self, cli_ctx=None):
@@ -35,7 +28,7 @@ class ProfileCommandsLoader(AzCommandsLoader):
         )
 
         with self.command_group('', profile_custom) as g:
-            g.command('login', 'login', validator=_validate_federated_credential_cloud)
+            g.command('login', 'login')
             g.command('logout', 'logout')
             g.command('self-test', 'check_cli', deprecate_info=g.deprecate(hide=True))
 

@@ -479,20 +479,25 @@ class TestLoginFederatedCredentialProvider(unittest.TestCase):
 
         assert profile_mock.return_value.login.call_count == 4
 
-    @mock.patch('requests.sessions.Session.request')
-    def test_cloud_guard_is_registered_before_tenant_validation(self, request_mock):
-        from azure.cli.command_modules.profile import ProfileCommandsLoader
-        from azure.cli.core.cloud import AZURE_US_GOV_CLOUD
-        cli_ctx = DummyCli()
-        cli_ctx.cloud = AZURE_US_GOV_CLOUD
-        loader = ProfileCommandsLoader(cli_ctx=cli_ctx)
-        command = loader.load_command_table([])['login']
-        namespace = mock.Mock(federated_credential_provider='github', tenant='example.onmicrosoft.com')
+    @mock.patch('azure.cli.command_modules.profile.custom.Profile', autospec=True)
+    @mock.patch('requests.get')
+    def test_tenant_domain_is_resolved_when_parsing_login(self, get_mock, profile_mock):
+        # Goes through the real parser, so argument validators such as validate_tenant run as they do for users.
+        # A command-level validator on 'login' would stop them running for every login.
+        tenant_id = '00000000-0000-0000-0000-000000000001'
+        get_mock.return_value = mock.Mock(
+            status_code=200, json=lambda: {'issuer': f'https://login.microsoftonline.com/{tenant_id}/v2.0'})
+        profile_mock.return_value.login.return_value = []
 
-        with self.assertRaisesRegex(CLIError, 'only supported in public Azure'):
-            command.validator(mock.Mock(cli_ctx=cli_ctx), namespace)
+        base_args = ['login', '--service-principal', '--username', 'app-id',
+                     '--tenant', 'contoso.onmicrosoft.com', '-o', 'none']
+        for credential_args in (['--password', 'secret'], ['--federated-credential-provider', 'github']):
+            with self.subTest(args=credential_args):
+                profile_mock.reset_mock()
+                exit_code = DummyCli().invoke(base_args + credential_args)
 
-        request_mock.assert_not_called()
+                assert exit_code == 0
+                assert profile_mock.return_value.login.call_args.args[4] == tenant_id
 
     @mock.patch('azure.cli.command_modules.profile.custom.Profile', autospec=True)
     def test_static_federated_token_still_supports_sovereign_cloud(self, profile_mock):
