@@ -204,6 +204,42 @@ class AppConfigEnhancedFeatureSetTests(ScenarioTest):
                     self.assertEqual(submitted_flag.label, expected_label)
                     self.assertEqual(submitted_flag.tags, expected_tags)
 
+    def test_enhanced_feature_set_flag_encodes_filter_parameters(self):
+        self.kwargs['flag'] = json.dumps({
+            'name': 'Beta',
+            'enabled': True,
+            'conditions': {
+                'filters': [
+                    {'name': 'Microsoft.Targeting',
+                     'parameters': {'Audience': {'Users': ['alice'],
+                                                 'Groups': [{'Name': 'Ring0', 'RolloutPercentage': 100}],
+                                                 'DefaultRolloutPercentage': 50}}},
+                    {'name': 'Microsoft.TimeWindow',
+                     'parameters': {'Start': 'Wed, 01 Jan 2025 00:00:00 GMT'}},
+                    {'name': 'Custom',
+                     'parameters': {'Count': 5, 'Enabled': True, 'Empty': None}}
+                ]
+            }
+        })
+        expected_parameters = [
+            {'Audience': '{"Users":["alice"],"Groups":[{"Name":"Ring0","RolloutPercentage":100}],"DefaultRolloutPercentage":50}'},
+            {'Start': 'Wed, 01 Jan 2025 00:00:00 GMT'},
+            {'Count': '5', 'Enabled': 'true', 'Empty': None}
+        ]
+
+        with patch('azure.cli.command_modules.appconfig.enhanced_feature.get_appconfig_feature_flag_client') as get_client:
+            client = get_client.return_value
+            client.set_feature_flag.side_effect = lambda flag, **kwargs: flag
+
+            output = self.cmd("appconfig enhanced-feature-flag set --endpoint https://example.azconfig.io "
+                              "--auth-mode login --flag '{flag}' -y").get_output_in_json()
+
+            submitted_flag = client.set_feature_flag.call_args.args[0]
+            self.assertEqual([feature_filter.parameters for feature_filter in submitted_flag.conditions.filters],
+                             expected_parameters)
+            self.assertEqual([feature_filter['parameters'] for feature_filter in output['conditions']['filters']],
+                             expected_parameters)
+
     def test_enhanced_feature_set_flag_non_object(self):
         for flag in ([], [1], True, 42, 'Beta'):
             with self.subTest(flag=flag):

@@ -46,6 +46,8 @@ def set_feature(cmd,
                         if k not in (FeatureFlagConstants.LAST_MODIFIED, "etag")}
         if feature_name is not None:
             flag_to_load[FeatureFlagConstants.NAME] = feature_name
+        if FeatureFlagConstants.CONDITIONS in flag_to_load:
+            flag_to_load[FeatureFlagConstants.CONDITIONS] = _encode_filter_parameters(flag_to_load[FeatureFlagConstants.CONDITIONS])
         feature_flag = FeatureFlag.from_dict(flag_to_load)
         if label is not None:
             feature_flag.label = label
@@ -245,6 +247,31 @@ def _set_feature_state(cmd, feature_name, enabled, name, label, yes, connection_
         raise CLIErrors.AzureResponseError(str(exception))
 
     return _serialize_feature_flag(updated_feature_flag)
+
+
+def _encode_filter_parameters(conditions):
+    # Filter parameter values are strings in the data-plane API. Encode other JSON values, such as the Audience
+    # object of a targeting filter, as JSON strings. Otherwise the SDK converts them with str(), which is not JSON.
+    if not isinstance(conditions, dict) or not isinstance(conditions.get(FeatureFlagConstants.FILTERS), list):
+        return conditions
+
+    filters = []
+    for feature_filter in conditions[FeatureFlagConstants.FILTERS]:
+        parameters = feature_filter.get(FeatureFlagConstants.FILTER_PARAMETERS) if isinstance(feature_filter, dict) else None
+        if isinstance(parameters, dict):
+            feature_filter = {
+                **feature_filter,
+                FeatureFlagConstants.FILTER_PARAMETERS: {key: _encode_filter_parameter(value) for key, value in parameters.items()}
+            }
+        filters.append(feature_filter)
+
+    return {**conditions, FeatureFlagConstants.FILTERS: filters}
+
+
+def _encode_filter_parameter(value):
+    if value is None or isinstance(value, str):
+        return value
+    return json.dumps(value, separators=(',', ':'), ensure_ascii=False)
 
 
 def _serialize_feature_flag(feature_flag, fields=None):
