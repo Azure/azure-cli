@@ -16,6 +16,7 @@ from azure.core.exceptions import HttpResponseError
 from azure.cli.core.azclierror import InvalidArgumentValueError
 from azure.cli.core.profiles import ResourceType
 
+from azure.cli.command_modules.vm.custom import create_vmss
 from azure.cli.command_modules.vm._template_builder import StorageProfile
 from azure.cli.command_modules.vm._validators import (_validate_vm_vmss_create_vnet,
                                                       _validate_vmss_create_subnet,
@@ -431,6 +432,52 @@ class TestVMSSDefaults(unittest.TestCase):
     @classmethod
     def _set_up_ns(cls, ns):
         ns.zones, ns.platform_fault_domain_count = None, None
+
+    @mock.patch('azure.cli.command_modules.vm.custom.get_subscription_id',
+                return_value='00000000-0000-0000-0000-000000000000')
+    @mock.patch('azure.cli.command_modules.vm.custom.get_mgmt_service_client')
+    @mock.patch('azure.cli.command_modules.vm._validators._prompt_for_password', side_effect=AssertionError)
+    @mock.patch('azure.cli.command_modules.vm._validators.validate_ssh_key', side_effect=AssertionError)
+    def test_vmss_specialized_linux_patch_mode_template(self, validate_key, prompt_password, client, _):
+        cmd = _get_test_cmd()
+        cmd.supported_api_version = mock.Mock(return_value=False)
+        cmd.get_models = mock.Mock(return_value=argparse.Namespace)
+        deployments = client.return_value.deployments
+        deployments.validate.side_effect = lambda rg, name, deployment: deployment.properties.template
+        key = TestVMDefaultAuthType._get_test_ssh_key()
+
+        for patch_mode in ('ImageDefault', 'AutomaticByPlatform'):
+            for ssh_key_value in ([key], None):
+                with self.subTest(patch_mode=patch_mode, explicit_key=ssh_key_value is not None):
+                    ns = TestVMDefaultAuthType._set_ns()
+                    ns.storage_profile = StorageProfile.ManagedCustomImage
+                    ns.specialized = True
+                    ns.os_type = 'Linux'
+                    ns.admin_username = None
+                    ns.authentication_type = None
+                    ns.ssh_key_value = ssh_key_value
+                    # Model an existing default public key without reading the user's SSH files.
+                    with mock.patch('azure.cli.command_modules.vm._validators.os.path.exists', return_value=True), \
+                            mock.patch('builtins.open', mock.mock_open(read_data=key)):
+                        _validate_vm_vmss_create_auth(ns, cmd)
+                    self.assertIsNone(ns.admin_username)
+                    self.assertIsNone(ns.authentication_type)
+                    self.assertIsNone(ns.ssh_dest_key_path)
+
+                    template = create_vmss(
+                        cmd, 'vmss', 'rg', location='eastus2', vm_sku='Standard_D2s_v3',
+                        image='/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/'
+                              'providers/Microsoft.Compute/galleries/gallery/images/image/versions/1.0.0',
+                        orchestration_mode='Uniform', specialized=ns.specialized,
+                        storage_profile=ns.storage_profile, disk_info={'os': {'storageAccountType': 'Standard_LRS'}},
+                        os_type=ns.os_type, admin_username=ns.admin_username, admin_password=ns.admin_password,
+                        authentication_type=ns.authentication_type, ssh_key_value=ns.ssh_key_value,
+                        ssh_dest_key_path=ns.ssh_dest_key_path, patch_mode=patch_mode, validate=True)
+                    vmss = next(resource for resource in template['resources']
+                                if resource['type'] == 'Microsoft.Compute/virtualMachineScaleSets')
+                    self.assertNotIn('osProfile', vmss['properties']['virtualMachineProfile'])
+        prompt_password.assert_not_called()
+        validate_key.assert_not_called()
 
     @mock.patch('azure.cli.command_modules.vm.aaz.latest.sig.image_version.Show')
     @mock.patch('azure.cli.command_modules.vm.aaz.latest.sig.image_definition.Show')
