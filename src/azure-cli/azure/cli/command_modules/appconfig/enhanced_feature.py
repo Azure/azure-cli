@@ -6,9 +6,12 @@
 # pylint: disable=line-too-long
 
 import json
+from datetime import timedelta, timezone
+from email.utils import format_datetime, parsedate_to_datetime
 
 from knack.log import get_logger
-from azure.appconfiguration import (FeatureFlag,
+from azure.appconfiguration import (FeatureFilter,
+                                    FeatureFlag,
                                     FeatureFlagConditions,
                                     FeatureFlagTelemetryConfiguration)
 from azure.core import MatchConditions
@@ -16,7 +19,7 @@ from azure.core.exceptions import HttpResponseError, ResourceNotFoundError, Reso
 from azure.cli.core.util import user_confirmation
 import azure.cli.core.azclierror as CLIErrors
 
-from ._constants import FeatureFlagConstants, SearchFilterOptions
+from ._constants import FeatureFlagConstants, SearchFilterOptions, TargetingFilterConstants, TimeWindowFilterConstants
 from ._utils import get_appconfig_feature_flag_client
 
 logger = get_logger(__name__)
@@ -221,6 +224,86 @@ def disable_feature(cmd,
                               connection_string=connection_string, auth_mode=auth_mode, endpoint=endpoint)
 
 
+def set_audience(cmd,
+                 feature_name,
+                 name=None,
+                 label=None,
+                 default_percentage=None,
+                 users=None,
+                 groups=None,
+                 excluded_users=None,
+                 excluded_groups=None,
+                 yes=False,
+                 connection_string=None,
+                 auth_mode="key",
+                 endpoint=None):
+    feature_flag_client = get_appconfig_feature_flag_client(cmd, name, connection_string, auth_mode, endpoint)
+    feature_flag = _get_feature_flag(feature_flag_client, feature_name, label)
+    targeting_filter = _get_or_add_filter(feature_flag, TargetingFilterConstants.NAME)
+    audience = _load_audience(feature_flag, targeting_filter)
+
+    if default_percentage is not None:
+        audience[TargetingFilterConstants.DEFAULT_ROLLOUT_PERCENTAGE] = default_percentage
+
+    if users is not None:
+        audience[TargetingFilterConstants.USERS] = users
+
+    if groups is not None:
+        audience[TargetingFilterConstants.GROUPS] = groups
+
+    if excluded_users is not None or excluded_groups is not None:
+        exclusion = audience.get(TargetingFilterConstants.EXCLUSION)
+        if not isinstance(exclusion, dict):
+            exclusion = {TargetingFilterConstants.USERS: [], TargetingFilterConstants.GROUPS: []}
+
+        if excluded_users is not None:
+            exclusion[TargetingFilterConstants.USERS] = excluded_users
+
+        if excluded_groups is not None:
+            exclusion[TargetingFilterConstants.GROUPS] = excluded_groups
+
+        audience[TargetingFilterConstants.EXCLUSION] = exclusion
+
+    targeting_filter.parameters = dict(targeting_filter.parameters or {})
+    targeting_filter.parameters[TargetingFilterConstants.AUDIENCE] = json.dumps(audience, separators=(',', ':'), ensure_ascii=False)
+
+    return _update_feature_flag(feature_flag_client, feature_flag, yes)
+
+
+def set_schedule(cmd,
+                 feature_name,
+                 name=None,
+                 label=None,
+                 start=None,
+                 end=None,
+                 yes=False,
+                 connection_string=None,
+                 auth_mode="key",
+                 endpoint=None):
+    feature_flag_client = get_appconfig_feature_flag_client(cmd, name, connection_string, auth_mode, endpoint)
+    feature_flag = _get_feature_flag(feature_flag_client, feature_name, label)
+    time_window_filter = _get_or_add_filter(feature_flag, TimeWindowFilterConstants.NAME)
+
+    parameters = dict(time_window_filter.parameters or {})
+    for key, value in ((TimeWindowFilterConstants.START, start), (TimeWindowFilterConstants.END, end)):
+        if value == "":
+            parameters.pop(key, None)
+        elif value is not None:
+            parameters[key] = _format_time(value)
+
+    if not parameters.get(TimeWindowFilterConstants.START) and not parameters.get(TimeWindowFilterConstants.END):
+        raise CLIErrors.RequiredArgumentMissingError("The schedule needs a start or an end time.")
+
+    start_time = _parse_time(parameters.get(TimeWindowFilterConstants.START))
+    end_time = _parse_time(parameters.get(TimeWindowFilterConstants.END))
+    if start_time is not None and end_time is not None and end_time <= start_time:
+        raise CLIErrors.InvalidArgumentValueError("The end time must be later than the start time.")
+
+    time_window_filter.parameters = parameters
+
+    return _update_feature_flag(feature_flag_client, feature_flag, yes)
+
+
 def _set_feature_state(cmd, feature_name, enabled, name, label, yes, connection_string, auth_mode, endpoint):
     feature_flag_client = get_appconfig_feature_flag_client(cmd, name, connection_string, auth_mode, endpoint)
 
@@ -245,6 +328,92 @@ def _set_feature_state(cmd, feature_name, enabled, name, label, yes, connection_
         raise CLIErrors.AzureResponseError(str(exception))
 
     return _serialize_feature_flag(updated_feature_flag)
+
+
+def _get_feature_flag(feature_flag_client, feature_name, label):
+    try:
+        feature_flag = feature_flag_client.get_feature_flag(name=feature_name, label=label)
+    except ResourceNotFoundError:
+        feature_flag = None
+    except HttpResponseError as exception:
+        raise CLIErrors.AzureResponseError("Failed to retrieve enhanced feature flag from config store. " + str(exception))
+
+    if feature_flag is None:
+        raise CLIErrors.ResourceNotFoundError("Enhanced feature flag '{}' with label '{}' not found.".format(feature_name, label))
+
+    return feature_flag
+
+
+def _get_or_add_filter(feature_flag, filter_name):
+    # Match the filter name without case, with or without the "Microsoft." prefix.
+    accepted_names = (filter_name.lower(), filter_name.split('.')[-1].lower())
+
+    if feature_flag.conditions is None:
+        feature_flag.conditions = FeatureFlagConditions()
+
+    filters = feature_flag.conditions.filters or []
+    matches = [feature_filter for feature_filter in filters
+               if feature_filter.name and feature_filter.name.lower() in accepted_names]
+
+    if len(matches) > 1:
+        raise CLIErrors.ValidationError(
+            "Enhanced feature flag '{}' has more than one {} filter. Use 'az appconfig enhanced-feature-flag set --flag' to update it.".format(feature_flag.name, filter_name))
+
+    if matches:
+        return matches[0]
+
+    feature_filter = FeatureFilter(name=filter_name, parameters={})
+    feature_flag.conditions.filters = filters + [feature_filter]
+    return feature_filter
+
+
+def _load_audience(feature_flag, targeting_filter):
+    value = (targeting_filter.parameters or {}).get(TargetingFilterConstants.AUDIENCE)
+    if value is None:
+        return {TargetingFilterConstants.USERS: [],
+                TargetingFilterConstants.GROUPS: [],
+                TargetingFilterConstants.DEFAULT_ROLLOUT_PERCENTAGE: 0}
+
+    try:
+        audience = json.loads(value)
+    except (TypeError, ValueError):
+        audience = None
+
+    if not isinstance(audience, dict):
+        raise CLIErrors.ValidationError(
+            "The Audience of the targeting filter in enhanced feature flag '{}' is not a JSON object. Use 'az appconfig enhanced-feature-flag set --flag' to fix it.".format(feature_flag.name))
+
+    return audience
+
+
+def _update_feature_flag(feature_flag_client, feature_flag, yes):
+    entry = json.dumps(_serialize_feature_flag(feature_flag), indent=2, sort_keys=True, ensure_ascii=False, default=str)
+    user_confirmation("Are you sure you want to set the enhanced feature flag: \n" + entry + "\n", yes)
+
+    try:
+        updated_feature_flag = feature_flag_client.set_feature_flag(feature_flag, match_condition=MatchConditions.IfNotModified)
+    except ResourceModifiedError:
+        raise CLIErrors.AzureResponseError("Enhanced feature flag '{}' was changed by another operation. Run the command again.".format(feature_flag.name))
+    except HttpResponseError as exception:
+        raise CLIErrors.AzureResponseError(str(exception))
+
+    return _serialize_feature_flag(updated_feature_flag)
+
+
+def _format_time(value):
+    # The time window filter uses the RFC 1123 format.
+    # Keep the given offset, and write UTC as GMT.
+    if value.utcoffset() == timedelta(0):
+        return format_datetime(value.astimezone(timezone.utc), usegmt=True)
+    return format_datetime(value)
+
+
+def _parse_time(value):
+    try:
+        parsed = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
 def _serialize_feature_flag(feature_flag, fields=None):

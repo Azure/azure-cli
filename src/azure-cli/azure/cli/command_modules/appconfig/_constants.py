@@ -19,6 +19,7 @@ class FeatureFlagConstants:
     ENABLED = "enabled"
     CONDITIONS = "conditions"
     CLIENT_FILTERS = "client_filters"
+    FILTERS = "filters"
     REQUIREMENT_TYPE = "requirement_type"
     DISPLAY_NAME = "display_name"
     NAME = "name"
@@ -60,6 +61,23 @@ class FeatureFlagConstants:
 
     # feature flags key
     FEATURE_FLAGS_KEY = "feature_flags"
+
+
+class TargetingFilterConstants:
+    NAME = "Microsoft.Targeting"
+    AUDIENCE = "Audience"
+    USERS = "Users"
+    GROUPS = "Groups"
+    GROUP_NAME = "Name"
+    GROUP_ROLLOUT_PERCENTAGE = "RolloutPercentage"
+    DEFAULT_ROLLOUT_PERCENTAGE = "DefaultRolloutPercentage"
+    EXCLUSION = "Exclusion"
+
+
+class TimeWindowFilterConstants:
+    NAME = "Microsoft.TimeWindow"
+    START = "Start"
+    END = "End"
 
 
 class KeyVaultConstants:

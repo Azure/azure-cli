@@ -742,6 +742,55 @@ helps['appconfig enhanced-feature-flag disable'] = """
             az appconfig enhanced-feature-flag disable --connection-string "Endpoint=https://contoso.azconfig.io;Id=xxx;Secret=xxx" --feature-name color --label test --yes
     """
 
+helps['appconfig enhanced-feature-flag audience'] = """
+    type: group
+    short-summary: Manage the audience (targeting filter) of an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag audience set'] = """
+    type: command
+    short-summary: Set the audience of an enhanced feature flag.
+    long-summary: |
+        Update the Microsoft.Targeting filter of the feature flag, or add it if the flag has none. Only the specified values change, and each list replaces the existing list.
+        Fail if the flag doesn't exist, has more than one targeting filter, or is changed by another operation before the update completes.
+    examples:
+        - name: Set the default rollout percentage to 50.
+          text:
+            az appconfig enhanced-feature-flag audience set -n MyAppConfiguration --feature-name Beta --default-percentage 50
+        - name: Set the users and groups who get the feature.
+          text:
+            az appconfig enhanced-feature-flag audience set -n MyAppConfiguration --feature-name Beta --users alice@contoso.com bob@contoso.com --groups Ring0=100 Ring1=20
+        - name: Exclude users and groups.
+          text:
+            az appconfig enhanced-feature-flag audience set -n MyAppConfiguration --feature-name Beta --excluded-users carol@contoso.com --excluded-groups Contractors
+        - name: Clear the users.
+          text:
+            az appconfig enhanced-feature-flag audience set -n MyAppConfiguration --feature-name Beta --users ""
+    """
+
+helps['appconfig enhanced-feature-flag schedule'] = """
+    type: group
+    short-summary: Manage the schedule (time window filter) of an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag schedule set'] = """
+    type: command
+    short-summary: Set the schedule of an enhanced feature flag.
+    long-summary: |
+        Update the Microsoft.TimeWindow filter of the feature flag, or add it if the flag has none. Only the specified values change. The schedule takes effect only when the flag is enabled.
+        Fail if the flag doesn't exist, has more than one time window filter, or is changed by another operation before the update completes.
+    examples:
+        - name: Turn on the feature from 2027-01-01 00:00 PST. Set the schedule before you enable the flag.
+          text:
+            az appconfig enhanced-feature-flag schedule set -n MyAppConfiguration --feature-name Beta --start 2027-01-01T00:00:00-08:00
+        - name: Turn on the feature only within a time window.
+          text:
+            az appconfig enhanced-feature-flag schedule set -n MyAppConfiguration --feature-name Beta --start 2027-01-01T00:00:00Z --end 2027-02-01T00:00:00Z
+        - name: Remove the end time.
+          text:
+            az appconfig enhanced-feature-flag schedule set -n MyAppConfiguration --feature-name Beta --end ""
+    """
+
 helps['appconfig feature filter'] = """
     type: group
     short-summary: Manage filters associated with feature flags stored in an App Configuration store.

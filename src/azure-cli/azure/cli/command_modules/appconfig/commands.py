@@ -157,6 +157,14 @@ def load_command_table(self, _):
         g.custom_command('enable', 'enable_feature')
         g.custom_command('disable', 'disable_feature')
 
+    with self.command_group('appconfig enhanced-feature-flag audience',
+                            custom_command_type=configstore_enhanced_featureflag_util, is_preview=True) as g:
+        g.custom_command('set', 'set_audience')
+
+    with self.command_group('appconfig enhanced-feature-flag schedule',
+                            custom_command_type=configstore_enhanced_featureflag_util, is_preview=True) as g:
+        g.custom_command('set', 'set_schedule')
+
     # Snapshot Commands
     with self.command_group('appconfig snapshot', configstore_snapshot_util) as g:
         g.command('create', 'create_snapshot')

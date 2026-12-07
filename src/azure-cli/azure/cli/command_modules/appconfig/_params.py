@@ -32,7 +32,8 @@ from ._validators import (validate_appservice_name_or_id, validate_aks_cluster_n
                           validate_snapshot_export, validate_snapshot_import, validate_tag_filters,
                           validate_import_tag_filters, validate_dry_run, validate_kv_revision_retention_period,
                           validate_public_network_args,
-                          validate_enhanced_feature_flag, validate_enhanced_feature_flag_input)
+                          validate_enhanced_feature_flag, validate_enhanced_feature_flag_input,
+                          validate_enhanced_feature_flag_audience, validate_enhanced_feature_flag_schedule)
 
 
 def load_arguments(self, _):
@@ -508,6 +509,19 @@ def load_arguments(self, _):
         c.argument('fields', arg_type=enhanced_feature_fields_arg_type)
         c.argument('all_', help="List all enhanced feature flags.")
         c.argument('tags', arg_type=tags_arg_type, help="If no tags are specified, list all enhanced feature flags with any tags. Support space-separated tags: key[=value] [key[=value] ...].")
+
+    with self.argument_context('appconfig enhanced-feature-flag audience set') as c:
+        c.argument('default_percentage', validator=validate_enhanced_feature_flag_audience,
+                   help='Percentage of all users who get the feature. Use a number from 0 to 100.')
+        c.argument('users', nargs='*', help='Space-separated users who get the feature. Replaces the existing list. Use "" to clear it.')
+        c.argument('groups', nargs='*', help='Space-separated groups in "Name=Percentage" format, where the percentage is the share of the group\'s users who get the feature. Replaces the existing list. Use "" to clear it.')
+        c.argument('excluded_users', nargs='*', help='Space-separated users who never get the feature. Replaces the existing list. Use "" to clear it.')
+        c.argument('excluded_groups', nargs='*', help='Space-separated groups whose users never get the feature. Replaces the existing list. Use "" to clear it.')
+
+    with self.argument_context('appconfig enhanced-feature-flag schedule set') as c:
+        c.argument('start', validator=validate_enhanced_feature_flag_schedule,
+                   help='Time when the feature turns on. Format: "YYYY-MM-DDThh:mm:ss["Z"/±hh:mm]". If no time zone or offset is specified, UTC is used. Use "" to remove it.')
+        c.argument('end', help='Time when the feature turns off. Format: "YYYY-MM-DDThh:mm:ss["Z"/±hh:mm]". If no time zone or offset is specified, UTC is used. Use "" to remove it.')
 
     with self.argument_context('appconfig replica') as c:
         c.argument('store_name', arg_type=store_name_arg_type)

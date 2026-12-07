@@ -16,7 +16,7 @@ from azure.core import MatchConditions
 from azure.core.exceptions import HttpResponseError, ResourceExistsError, ResourceModifiedError, ResourceNotFoundError as SDKResourceNotFoundError
 from azure.core.paging import ItemPaged
 from azure.cli.testsdk import ScenarioTest
-from azure.cli.core.azclierror import ResourceNotFoundError, MutuallyExclusiveArgumentError, RequiredArgumentMissingError, InvalidArgumentValueError, AzureResponseError
+from azure.cli.core.azclierror import ResourceNotFoundError, MutuallyExclusiveArgumentError, RequiredArgumentMissingError, InvalidArgumentValueError, AzureResponseError, ValidationError
 from azure.cli.command_modules.appconfig._constants import FeatureFlagConstants
 from azure.cli.testsdk.scenario_tests import AllowLargeResponse
 from azure.cli.command_modules.appconfig.tests.latest._test_utils import AppConfigResourceGroupPreparer, create_config_store, CredentialResponseSanitizer, register_appconfig_query_matcher, register_appconfig_recording_processors
@@ -489,6 +489,220 @@ class AppConfigEnhancedFeatureProjectionTests(ScenarioTest):
                         for item, flag in zip(items, expected_flags):
                             self.assertEqual(set(item), set(fields))
                             self.assertEqual(item, {field: flag[field] for field in fields})
+
+
+class AppConfigEnhancedFeatureAudienceTests(ScenarioTest):
+
+    def _set_audience(self, existing_flag, arguments):
+        self.kwargs['arguments'] = arguments
+        with patch('azure.cli.command_modules.appconfig.enhanced_feature.get_appconfig_feature_flag_client') as get_client:
+            client = get_client.return_value
+            client.get_feature_flag.return_value = FeatureFlag.from_dict(existing_flag)
+            client.set_feature_flag.side_effect = lambda flag, **kwargs: flag
+
+            self.cmd('appconfig enhanced-feature-flag audience set --endpoint https://example.azconfig.io '
+                     '--auth-mode login --feature-name Beta -y {arguments}')
+
+            self.assertEqual(client.set_feature_flag.call_args.kwargs, {'match_condition': MatchConditions.IfNotModified})
+            return client.set_feature_flag.call_args.args[0]
+
+    def test_enhanced_feature_audience_set_adds_targeting_filter(self):
+        existing_flag = {
+            'name': 'Beta', 'enabled': True, 'description': 'Beta flag',
+            'conditions': {'filters': [{'name': 'Microsoft.TimeWindow', 'parameters': {'Start': 'Fri, 01 Jan 2027 08:00:00 GMT'}}]},
+            'telemetry': {'enabled': True}, 'tags': {'team': 'checkout'}
+        }
+        expected_audience = {
+            'Users': ['alice', 'bob'],
+            'Groups': [{'Name': 'Ring0', 'RolloutPercentage': 100}, {'Name': 'dept=eng', 'RolloutPercentage': 50}],
+            'DefaultRolloutPercentage': 12.5,
+            'Exclusion': {'Users': ['carol'], 'Groups': ['Contractors']}
+        }
+
+        submitted_flag = self._set_audience(
+            existing_flag,
+            '--default-percentage 12.5 --users alice bob --groups Ring0=100 dept=eng=50 '
+            '--excluded-users carol --excluded-groups Contractors')
+
+        self.assertEqual([(feature_filter.name, feature_filter.parameters) for feature_filter in submitted_flag.conditions.filters], [
+            ('Microsoft.TimeWindow', {'Start': 'Fri, 01 Jan 2027 08:00:00 GMT'}),
+            ('Microsoft.Targeting', {'Audience': json.dumps(expected_audience, separators=(',', ':'))})
+        ])
+        self.assertEqual(submitted_flag.description, 'Beta flag')
+        self.assertTrue(submitted_flag.telemetry.enabled)
+        self.assertEqual(submitted_flag.tags, {'team': 'checkout'})
+
+    def test_enhanced_feature_audience_set_updates_existing_audience(self):
+        audience = {
+            'Users': ['alice'],
+            'Groups': [{'Name': 'Ring0', 'RolloutPercentage': 100}],
+            'DefaultRolloutPercentage': 10,
+            'Exclusion': {'Users': ['carol'], 'Groups': []}
+        }
+        existing_flag = {
+            'name': 'Beta', 'enabled': True,
+            'conditions': {'requirement_type': 'All',
+                           'filters': [{'name': 'targeting', 'parameters': {'Audience': json.dumps(audience)}}]}
+        }
+
+        for arguments, changes in (
+                ('--default-percentage 50', {'DefaultRolloutPercentage': 50}),
+                ('--users ""', {'Users': []}),
+                ('--groups Ring1=20', {'Groups': [{'Name': 'Ring1', 'RolloutPercentage': 20}]}),
+                ('--excluded-groups Contractors', {'Exclusion': {'Users': ['carol'], 'Groups': ['Contractors']}})):
+            with self.subTest(arguments=arguments):
+                submitted_flag = self._set_audience(existing_flag, arguments)
+
+                [targeting_filter] = submitted_flag.conditions.filters
+                self.assertEqual(targeting_filter.name, 'targeting')
+                self.assertEqual(json.loads(targeting_filter.parameters['Audience']), dict(audience, **changes))
+                self.assertEqual(submitted_flag.conditions.requirement_type, 'All')
+
+    def test_enhanced_feature_audience_set_invalid_arguments(self):
+        for arguments, error_type, message in (
+                ('', RequiredArgumentMissingError, 'Provide at least one of'),
+                ('--default-percentage 101', InvalidArgumentValueError, 'Use a number from 0 to 100'),
+                ('--default-percentage abc', InvalidArgumentValueError, 'Use a number from 0 to 100'),
+                ('--groups Ring0', InvalidArgumentValueError, "Use 'Name=Percentage'"),
+                ('--groups =50', InvalidArgumentValueError, "Use 'Name=Percentage'"),
+                ('--groups Ring0=-1', InvalidArgumentValueError, 'Use a number from 0 to 100'),
+                ('--groups Ring0=10 Ring0=20', InvalidArgumentValueError, 'specified more than once')):
+            with self.subTest(arguments=arguments):
+                self.kwargs['arguments'] = arguments
+                with patch('azure.cli.command_modules.appconfig.enhanced_feature.get_appconfig_feature_flag_client') as get_client:
+                    with self.assertRaisesRegex(error_type, message):
+                        self.cmd('appconfig enhanced-feature-flag audience set --endpoint https://example.azconfig.io '
+                                 '--auth-mode login --feature-name Beta -y {arguments}')
+
+                    get_client.assert_not_called()
+
+    def test_enhanced_feature_audience_set_existing_flag_errors(self):
+        audience = json.dumps({'Users': [], 'Groups': [], 'DefaultRolloutPercentage': 10})
+        for existing_flag, error_type, message in (
+                (None, ResourceNotFoundError, "Enhanced feature flag 'Beta' with label 'None' not found"),
+                ({'name': 'Beta', 'conditions': {'filters': [
+                    {'name': 'Microsoft.Targeting', 'parameters': {'Audience': audience}},
+                    {'name': 'Targeting', 'parameters': {'Audience': audience}}]}},
+                 ValidationError, 'more than one Microsoft.Targeting filter'),
+                ({'name': 'Beta', 'conditions': {'filters': [
+                    {'name': 'Microsoft.Targeting', 'parameters': {'Audience': "OrderedDict({'Users': []})"}}]}},
+                 ValidationError, 'is not a JSON object')):
+            with self.subTest(existing_flag=existing_flag):
+                with patch('azure.cli.command_modules.appconfig.enhanced_feature.get_appconfig_feature_flag_client') as get_client:
+                    client = get_client.return_value
+                    if existing_flag is None:
+                        client.get_feature_flag.side_effect = SDKResourceNotFoundError('Not found')
+                    else:
+                        client.get_feature_flag.return_value = FeatureFlag.from_dict(existing_flag)
+
+                    with self.assertRaisesRegex(error_type, message):
+                        self.cmd('appconfig enhanced-feature-flag audience set --endpoint https://example.azconfig.io '
+                                 '--auth-mode login --feature-name Beta -y --default-percentage 50')
+
+                    client.set_feature_flag.assert_not_called()
+
+    def test_enhanced_feature_audience_set_conflict(self):
+        with patch('azure.cli.command_modules.appconfig.enhanced_feature.get_appconfig_feature_flag_client') as get_client:
+            client = get_client.return_value
+            client.get_feature_flag.return_value = FeatureFlag.from_dict({'name': 'Beta', 'enabled': True})
+            client.set_feature_flag.side_effect = ResourceModifiedError('Precondition failed')
+
+            with self.assertRaisesRegex(AzureResponseError, "Enhanced feature flag 'Beta' was changed by another operation"):
+                self.cmd('appconfig enhanced-feature-flag audience set --endpoint https://example.azconfig.io '
+                         '--auth-mode login --feature-name Beta -y --default-percentage 50')
+
+
+class AppConfigEnhancedFeatureScheduleTests(ScenarioTest):
+
+    def _set_schedule(self, existing_flag, arguments):
+        self.kwargs['arguments'] = arguments
+        with patch('azure.cli.command_modules.appconfig.enhanced_feature.get_appconfig_feature_flag_client') as get_client:
+            client = get_client.return_value
+            client.get_feature_flag.return_value = FeatureFlag.from_dict(existing_flag)
+            client.set_feature_flag.side_effect = lambda flag, **kwargs: flag
+
+            self.cmd('appconfig enhanced-feature-flag schedule set --endpoint https://example.azconfig.io '
+                     '--auth-mode login --feature-name Beta -y {arguments}')
+
+            self.assertEqual(client.set_feature_flag.call_args.kwargs, {'match_condition': MatchConditions.IfNotModified})
+            return client.set_feature_flag.call_args.args[0]
+
+    def test_enhanced_feature_schedule_set_adds_time_window_filter(self):
+        targeting_parameters = {'Audience': '{"Users":[],"Groups":[],"DefaultRolloutPercentage":50}'}
+        existing_flag = {
+            'name': 'Beta', 'enabled': False,
+            'conditions': {'filters': [{'name': 'Microsoft.Targeting', 'parameters': targeting_parameters}]}
+        }
+
+        for arguments, expected_parameters in (
+                ('--start 2027-01-01T00:00:00-08:00', {'Start': 'Fri, 01 Jan 2027 00:00:00 -0800'}),
+                ('--start 2027-01-01T08:00:00Z --end 2027-02-01T08:00:00Z',
+                 {'Start': 'Fri, 01 Jan 2027 08:00:00 GMT', 'End': 'Mon, 01 Feb 2027 08:00:00 GMT'}),
+                ('--end 2027-02-01T08:00:00', {'End': 'Mon, 01 Feb 2027 08:00:00 GMT'})):
+            with self.subTest(arguments=arguments):
+                submitted_flag = self._set_schedule(existing_flag, arguments)
+
+                self.assertFalse(submitted_flag.enabled)
+                self.assertEqual([(feature_filter.name, feature_filter.parameters) for feature_filter in submitted_flag.conditions.filters], [
+                    ('Microsoft.Targeting', targeting_parameters),
+                    ('Microsoft.TimeWindow', expected_parameters)
+                ])
+
+    def test_enhanced_feature_schedule_set_updates_existing_time_window(self):
+        existing_flag = {
+            'name': 'Beta', 'enabled': True,
+            'conditions': {'filters': [{'name': 'TimeWindow', 'parameters': {
+                'Start': 'Fri, 01 Jan 2027 08:00:00 GMT', 'End': 'Mon, 01 Feb 2027 08:00:00 GMT'}}]}
+        }
+
+        for arguments, expected_parameters in (
+                ('--end 2027-03-01T08:00:00Z', {'Start': 'Fri, 01 Jan 2027 08:00:00 GMT', 'End': 'Mon, 01 Mar 2027 08:00:00 GMT'}),
+                ('--end ""', {'Start': 'Fri, 01 Jan 2027 08:00:00 GMT'}),
+                ('--start ""', {'End': 'Mon, 01 Feb 2027 08:00:00 GMT'})):
+            with self.subTest(arguments=arguments):
+                submitted_flag = self._set_schedule(existing_flag, arguments)
+
+                [time_window_filter] = submitted_flag.conditions.filters
+                self.assertEqual(time_window_filter.name, 'TimeWindow')
+                self.assertEqual(time_window_filter.parameters, expected_parameters)
+                self.assertTrue(submitted_flag.enabled)
+
+    def test_enhanced_feature_schedule_set_invalid_arguments(self):
+        for arguments, error_type, message in (
+                ('', RequiredArgumentMissingError, 'Provide --start, --end or both'),
+                ('--start 2027/01/01', InvalidArgumentValueError, 'Invalid --start value'),
+                ('--start 2027-02-01T00:00:00Z --end 2027-01-01T00:00:00Z', InvalidArgumentValueError, '--end must be later than --start')):
+            with self.subTest(arguments=arguments):
+                self.kwargs['arguments'] = arguments
+                with patch('azure.cli.command_modules.appconfig.enhanced_feature.get_appconfig_feature_flag_client') as get_client:
+                    with self.assertRaisesRegex(error_type, message):
+                        self.cmd('appconfig enhanced-feature-flag schedule set --endpoint https://example.azconfig.io '
+                                 '--auth-mode login --feature-name Beta -y {arguments}')
+
+                    get_client.assert_not_called()
+
+    def test_enhanced_feature_schedule_set_existing_flag_errors(self):
+        start_only = {'name': 'Beta', 'conditions': {'filters': [
+            {'name': 'Microsoft.TimeWindow', 'parameters': {'Start': 'Mon, 01 Feb 2027 08:00:00 GMT'}}]}}
+        two_time_windows = {'name': 'Beta', 'conditions': {'filters': [
+            {'name': 'Microsoft.TimeWindow', 'parameters': {'Start': 'Mon, 01 Feb 2027 08:00:00 GMT'}},
+            {'name': 'Microsoft.TimeWindow', 'parameters': {'End': 'Mon, 01 Mar 2027 08:00:00 GMT'}}]}}
+
+        for existing_flag, arguments, error_type, message in (
+                (two_time_windows, '--start 2027-01-01T00:00:00Z', ValidationError, 'more than one Microsoft.TimeWindow filter'),
+                (start_only, '--end 2027-01-01T00:00:00Z', InvalidArgumentValueError, 'end time must be later than the start time'),
+                (start_only, '--start ""', RequiredArgumentMissingError, 'needs a start or an end time')):
+            with self.subTest(arguments=arguments):
+                self.kwargs['arguments'] = arguments
+                with patch('azure.cli.command_modules.appconfig.enhanced_feature.get_appconfig_feature_flag_client') as get_client:
+                    client = get_client.return_value
+                    client.get_feature_flag.return_value = FeatureFlag.from_dict(existing_flag)
+
+                    with self.assertRaisesRegex(error_type, message):
+                        self.cmd('appconfig enhanced-feature-flag schedule set --endpoint https://example.azconfig.io '
+                                 '--auth-mode login --feature-name Beta -y {arguments}')
+
+                    client.set_feature_flag.assert_not_called()
 
 
 class AppConfigEnhancedFeatureScenarioTest(ScenarioTest):
