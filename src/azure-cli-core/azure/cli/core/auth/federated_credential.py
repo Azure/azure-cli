@@ -57,15 +57,6 @@ def check_federated_credential_authority(authority):
                        "Sovereign and custom authorities are not supported.")
 
 
-def check_federated_credential_cloud(cloud):
-    """Only the public Azure cloud and its public authority aliases are supported."""
-    from azure.cli.core.cloud import CloudNameEnum
-    if cloud.name.lower() != CloudNameEnum.AzureCloud.lower():
-        raise CLIError("'--federated-credential-provider' is only supported in public Azure (AzureCloud). "
-                       "Sovereign and custom clouds are not supported.")
-    check_federated_credential_authority(cloud.endpoints.active_directory)
-
-
 def get_federated_id_token(provider):
     """Request an OIDC ID token from GitHub Actions.
 

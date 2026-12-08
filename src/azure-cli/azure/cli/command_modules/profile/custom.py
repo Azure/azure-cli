@@ -168,8 +168,8 @@ def login(cmd, username=None, password=None, tenant=None, scopes=None, allow_no_
     if federated_credential_provider and not service_principal:
         raise CLIError("usage error: '--federated-credential-provider' is only applicable with a service principal")
     if federated_credential_provider:
-        from azure.cli.core.auth.federated_credential import check_federated_credential_cloud
-        check_federated_credential_cloud(cmd.cli_ctx.cloud)
+        from azure.cli.core.auth.federated_credential import check_federated_credential_authority
+        check_federated_credential_authority(cmd.cli_ctx.cloud.endpoints.active_directory)
     if skip_subscription_discovery and not tenant:
         raise CLIError("usage error: '--skip-subscription-discovery' requires '--tenant'")
     if skip_subscription_discovery and subscription:

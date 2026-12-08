@@ -446,7 +446,6 @@ class TestLoginFederatedCredentialProvider(unittest.TestCase):
 
         clouds = [
             AZURE_US_GOV_CLOUD, AZURE_CHINA_CLOUD, AZURE_BLEU_CLOUD, AZURE_DELOS_CLOUD,
-            Cloud('CustomCloud', endpoints=CloudEndpoints(active_directory='https://login.microsoftonline.com')),
             Cloud('CustomGovAlias', endpoints=CloudEndpoints(active_directory='https://login.usgovcloudapi.net')),
             Cloud('CustomChinaAlias', endpoints=CloudEndpoints(active_directory='https://login.partner.microsoftonline.cn')),
             Cloud('AzureCloud', endpoints=CloudEndpoints(active_directory='https://login.microsoftonline.us')),
@@ -467,17 +466,19 @@ class TestLoginFederatedCredentialProvider(unittest.TestCase):
 
     @mock.patch('azure.cli.command_modules.profile.custom.Profile', autospec=True)
     def test_public_cloud_authority_aliases_are_allowed(self, profile_mock):
+        # Only the authority decides support; the cloud name is not trusted.
         from azure.cli.core.cloud import Cloud, CloudEndpoints
         profile_mock.return_value.login.return_value = []
-        for host in ('login.microsoftonline.com', 'login.windows.net', 'login.microsoft.com', 'sts.windows.net'):
-            with self.subTest(host=host):
-                cmd = mock.MagicMock()
-                cmd.cli_ctx = DummyCli()
-                cmd.cli_ctx.cloud = Cloud('azurecloud', endpoints=CloudEndpoints(active_directory=f'https://{host}/'))
-                login(cmd, service_principal=True, username='app-id', tenant='tenant-id',
-                      federated_credential_provider='github')
+        for name in ('AzureCloud', 'CustomCloud'):
+            for host in ('login.microsoftonline.com', 'login.windows.net', 'login.microsoft.com', 'sts.windows.net'):
+                with self.subTest(cloud=name, host=host):
+                    cmd = mock.MagicMock()
+                    cmd.cli_ctx = DummyCli()
+                    cmd.cli_ctx.cloud = Cloud(name, endpoints=CloudEndpoints(active_directory=f'https://{host}/'))
+                    login(cmd, service_principal=True, username='app-id', tenant='tenant-id',
+                          federated_credential_provider='github')
 
-        assert profile_mock.return_value.login.call_count == 4
+        assert profile_mock.return_value.login.call_count == 8
 
     @mock.patch('azure.cli.command_modules.profile.custom.Profile', autospec=True)
     @mock.patch('requests.get')
