@@ -160,7 +160,28 @@ class VMCreate(_VMCreate):
 
 
 class VMPatch(_VMPatch):
+    _arguments_schema = None
+    _args_schema = None
+
+    @classmethod
+    def _build_arguments_schema(cls, *args, **kwargs):
+        from azure.cli.core.aaz import AAZStrArg
+
+        args_schema = super()._build_arguments_schema(*args, **kwargs)
+        args_schema.identity_type = AAZStrArg(registered=False)
+        return args_schema
+
     class VirtualMachinesUpdate(_VMPatch.VirtualMachinesUpdate):
+        @property
+        def content(self):
+            from azure.cli.core.aaz import has_value
+
+            content = super().content
+            if has_value(self.ctx.args.identity_type):
+                # Preserve the combined type without resending unchanged user identities.
+                content.setdefault('identity', {})['type'] = self.ctx.args.identity_type.to_serialized_data()
+            return content
+
         # Override to solve key conflict of _schema_on_200.resources.Element.properties.type when deserializing
         @classmethod
         def _build_schema_on_200(cls):
@@ -803,6 +824,8 @@ def convert_show_result_to_snake_case(result):
     if "inVMAccessControlProfileReferenceId" in imds:
         imds["in_vm_access_control_profile_reference_id"] = imds["inVMAccessControlProfileReferenceId"]
         imds.pop("inVMAccessControlProfileReferenceId")
+    if "useLocalFileRules" in imds:
+        imds["use_local_file_rules"] = imds.pop("useLocalFileRules")
 
     wire_server = proxy_agent_settings.get("wire_server", {}) or {}
     if "inVMAccessControlProfileReferenceId" in wire_server:

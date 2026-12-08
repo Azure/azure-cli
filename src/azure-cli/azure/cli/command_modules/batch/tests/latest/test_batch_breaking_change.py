@@ -12,10 +12,27 @@ import unittest
 from unittest import mock
 
 from azure.batch._operations._patch import BatchClientOperationsMixin
+from azure.cli.command_modules.batch import _client_factory
 from azure.cli.command_modules.batch._validators import validate_retained_data_option
-from azure.cli.core.breaking_change import AzCLIOutputChange, ExactVersion, upcoming_breaking_changes
+from azure.cli.core.breaking_change import AzCLILogicChange, AzCLIOutputChange, ExactVersion, upcoming_breaking_changes
 from azure.cli.core.mock import DummyCli
 from azure.cli.core.util import rmtree_with_retry
+from azure.mgmt.batch.models import Application
+
+# Printed when '--allow-updates' or '--mi-system-assigned' gets a value other than 'true'
+TRUE_FALSE_MESSAGES = {
+    'batch application set':
+        "'--allow-updates false' will stop package versions from being overwritten in 2.100.0. From then on, only "
+        "'true' or 'false' (any letter case) will be accepted, and '--allow-updates' alone will mean 'true'. Today "
+        "any value except an empty one lets package versions be overwritten, even 'false'. To keep allowing "
+        "overwrites, use 'true' before 2.100.0 (June 2027).",
+    'batch account create':
+        "'--mi-system-assigned false' will create the account without a system-assigned identity in 2.100.0. From "
+        "then on, only 'true' or 'false' (any letter case) will be accepted, and '--mi-system-assigned' alone will "
+        "mean 'true'. Today any value except an empty one gives the account a system-assigned identity, even "
+        "'false', unless a user-assigned identity is also given. To keep getting a system-assigned identity, use "
+        "'true' before 2.100.0 (June 2027).",
+}
 
 
 class TestBatchBreakingChange(unittest.TestCase):
@@ -25,6 +42,8 @@ class TestBatchBreakingChange(unittest.TestCase):
             module = runpy.run_module('azure.cli.command_modules.batch._breaking_change')
             self.assertEqual(module['TARGET_VERSION'], '2.100.0')
             self.assertEqual(sorted(upcoming_breaking_changes), [
+                'batch account create.truefalse',
+                'batch application set.truefalse',
                 'batch node delete.retaineddata',
                 'batch node reboot.retaineddata',
                 'batch pool reset',
@@ -35,7 +54,7 @@ class TestBatchBreakingChange(unittest.TestCase):
                 # A fixed version number: the default report skips date targets, and the next window can move
                 self.assertIsInstance(changes[0].target_version, ExactVersion)
                 self.assertEqual(changes[0].target_version.version(), '2.100.0')
-                if name != 'batch pool reset':
+                if name != 'batch pool reset' and not name.endswith('.truefalse'):
                     self.assertIn('will be removed in 2.100.0 (June 2027)', changes[0].message)
             output_change = upcoming_breaking_changes['batch pool reset'][0]
             self.assertIsInstance(output_change, AzCLIOutputChange)
@@ -43,6 +62,10 @@ class TestBatchBreakingChange(unittest.TestCase):
                              "The output will be changed in 2.100.0. 'az batch pool reset' will print the pool in the "
                              "same format as 'az batch pool show'. Update scripts that read this output before "
                              "2.100.0 (June 2027); 'az batch pool show' already prints that format.")
+            for command, message in TRUE_FALSE_MESSAGES.items():
+                logic_change = upcoming_breaking_changes[f'{command}.truefalse'][0]
+                self.assertIsInstance(logic_change, AzCLILogicChange)
+                self.assertEqual(logic_change.message, message)
 
 
 class TestBatchRetainedDataWarning(unittest.TestCase):
@@ -163,3 +186,96 @@ class TestBatchRetainedDataWarning(unittest.TestCase):
         with self.assertLogs(self.LOGGER, 'WARNING') as logs:
             validate_retained_data_option(namespace)
         self.assertEqual(len(logs.records), 1)
+
+
+class TestBatchTrueFalseWarning(unittest.TestCase):
+    """Run `batch application set --allow-updates` and `batch account create --mi-system-assigned` with their
+    management clients mocked, so nothing is sent to the service. A value other than 'true' prints the
+    pre-announcement, and the request stays as it is today: any value except an empty one means true."""
+
+    LOGGER = 'cli.azure.cli.command_modules.batch._validators'
+    # (value that prints the pre-announcement, whether today's request treats it as true)
+    WARNED_VALUES = [('false', True), ('False', True), ('FALSE', True), ('no', True), ('0', True), ('yes', True),
+                     ('1', True), ('', False)]
+
+    def setUp(self):
+        self.cli = DummyCli(random_config_dir=True)
+        self.addCleanup(self.cli.env_patch.stop)
+        self.addCleanup(rmtree_with_retry, self.cli.config.config_dir)
+        self.client = mock.Mock()
+        self.client.update.return_value = Application()
+        for factory in ['mgmt_application_client_factory', 'mgmt_batch_account_client_factory']:
+            factory_patch = mock.patch.object(_client_factory, factory, return_value=self.client)
+            factory_patch.start()
+            self.addCleanup(factory_patch.stop)
+        # The application commands' validator reads the account to check that it has auto-storage
+        validator_client = mock.Mock()
+        validator_client.batch_account.get.return_value = mock.Mock(auto_storage=mock.Mock(storage_account_id='sa'))
+        validator_patch = mock.patch('azure.cli.core.commands.client_factory.get_mgmt_service_client',
+                                     return_value=validator_client)
+        validator_patch.start()
+        self.addCleanup(validator_patch.stop)
+
+    def _sent(self, args, operation):
+        """Run the command and return the body it sends with the given client operation."""
+        getattr(self.client, operation).reset_mock()
+        self.assertEqual(self.cli.invoke(args, out_file=io.StringIO()), 0)
+        getattr(self.client, operation).assert_called_once()
+        return getattr(self.client, operation).call_args.kwargs['parameters'].as_dict()
+
+    def _application_set(self, extra_args):
+        return self._sent(['batch', 'application', 'set', '-g', 'rg', '-n', 'acc', '--application-name', 'app']
+                          + extra_args, 'update')
+
+    def _account_create(self, extra_args):
+        return self._sent(['batch', 'account', 'create', '-g', 'rg', '-n', 'acc', '-l', 'eastus', '--no-wait']
+                          + extra_args, 'begin_create')
+
+    def test_batch_application_set_allow_updates_warning(self):
+        for value, today in self.WARNED_VALUES:
+            with self.subTest(value=value):
+                with self.assertLogs(self.LOGGER, 'WARNING') as logs:
+                    body = self._application_set([f'--allow-updates={value}'])
+                self.assertEqual([record.getMessage() for record in logs.records],
+                                 [TRUE_FALSE_MESSAGES['batch application set']])
+                self.assertEqual(body, {'properties': {'allowUpdates': today}})
+
+    def test_batch_account_create_mi_system_assigned_warning(self):
+        for value, today in self.WARNED_VALUES:
+            with self.subTest(value=value):
+                with self.assertLogs(self.LOGGER, 'WARNING') as logs:
+                    body = self._account_create([f'--mi-system-assigned={value}'])
+                self.assertEqual([record.getMessage() for record in logs.records],
+                                 [TRUE_FALSE_MESSAGES['batch account create']])
+                self.assertEqual(body, dict({'location': 'eastus'},
+                                            **({'identity': {'type': 'SystemAssigned'}} if today else {})))
+
+    def test_batch_true_or_no_value_no_warning(self):
+        for value in ['true', 'True', 'TRUE']:
+            with self.subTest(value=value), self.assertNoLogs(self.LOGGER, 'WARNING'):
+                self.assertEqual(self._application_set(['--allow-updates', value]),
+                                 {'properties': {'allowUpdates': True}})
+                self.assertEqual(self._account_create(['--mi-system-assigned', value]),
+                                 {'location': 'eastus', 'identity': {'type': 'SystemAssigned'}})
+        with self.subTest(value=None), self.assertNoLogs(self.LOGGER, 'WARNING'):
+            self.assertEqual(self._application_set(['--display-name', 'app1']),
+                             {'properties': {'displayName': 'app1'}})
+            self.assertEqual(self._account_create([]), {'location': 'eastus'})
+
+    def test_batch_bare_option_still_needs_a_value(self):
+        """The option alone is announced to mean 'true' only from 2.100.0: today it still needs a value."""
+        for option, operation, args in [
+                ('--allow-updates', 'update', ['batch', 'application', 'set', '-g', 'rg', '-n', 'acc',
+                                               '--application-name', 'app']),
+                ('--mi-system-assigned', 'begin_create', ['batch', 'account', 'create', '-g', 'rg', '-n', 'acc',
+                                                          '-l', 'eastus', '--no-wait'])]:
+            with self.subTest(option=option):
+                getattr(self.client, operation).reset_mock()
+                with self.assertNoLogs(self.LOGGER, 'WARNING'), \
+                        self.assertLogs('cli.azure.cli.core.azclierror', 'ERROR') as logs, \
+                        self.assertRaises(SystemExit) as ex:
+                    self.cli.invoke(args + [option], out_file=io.StringIO())
+                self.assertEqual(ex.exception.code, 2)
+                self.assertIn(f'argument {option}: expected one argument',
+                              [record.getMessage() for record in logs.records])
+                getattr(self.client, operation).assert_not_called()

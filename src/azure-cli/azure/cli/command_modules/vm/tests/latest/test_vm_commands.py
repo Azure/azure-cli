@@ -6569,7 +6569,7 @@ class VMSSLoadBalancerWithSku(ScenarioTest):
 class MSIScenarioTest(ScenarioTest):
 
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(name_prefix='cli_test_vm_msi')
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_msi', location='westcentralus')
     def test_vm_msi(self, resource_group):
         subscription_id = self.get_subscription_id()
 
@@ -6585,17 +6585,17 @@ class MSIScenarioTest(ScenarioTest):
         })
 
         with self.assertRaisesRegex(ArgumentUsageError, "please specify both --role and --scope"):
-            self.cmd('vm create -g {rg} -n {vm1} --image Debian:debian-10:10:latest --assign-identity --admin-username admin123 '
+            self.cmd('vm create -g {rg} -n {vm1} --image Ubuntu2204 --assign-identity --admin-username admin123 '
                      '--admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --scope {scope}')
 
         with self.assertRaisesRegex(ArgumentUsageError, "please specify both --role and --scope"):
-            self.cmd('vm create -g {rg} -n {vm1} --image Debian:debian-10:10:latest --assign-identity --admin-username admin123 '
+            self.cmd('vm create -g {rg} -n {vm1} --image Ubuntu2204 --assign-identity --admin-username admin123 '
                      '--admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --role Contributor')
 
         with mock.patch('azure.cli.core.commands.arm._gen_guid', side_effect=self.create_guid):
             # create a linux vm with default configuration
-            self.cmd('vm create -g {rg} -n {vm1} --image Debian:debian-10:10:latest --assign-identity --admin-username admin123 '
-                     '--admin-password PasswordPassword1! --scope {scope} --role Contributor --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE', checks=[
+            self.cmd('vm create -g {rg} -n {vm1} --image Ubuntu2204 --assign-identity --admin-username admin123 '
+                     '--admin-password PasswordPassword1! --scope {scope} --role Contributor --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_D2s_v4', checks=[
                 self.check('identity.role', 'Contributor'),
                 self.check('identity.scope', '/subscriptions/{sub}/resourceGroups/{rg}'),
             ])
@@ -6606,15 +6606,15 @@ class MSIScenarioTest(ScenarioTest):
 
             # create a windows vm with reader role on the linux vm
             result = self.cmd('vm create -g {rg} -n {vm2} --image Win2022Datacenter --assign-identity --scope {vm1_id} --role reader '
-                              '--admin-username admin123 --admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE', checks=[
+                              '--admin-username admin123 --admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_D2s_v4', checks=[
                 self.check('identity.role', 'reader'),
                 self.check('identity.scope', '{vm1_id}'),
             ])
             uuid.UUID(result.get_output_in_json()['identity']['systemAssignedIdentity'])
 
             # create a linux vm w/o identity and later enable it
-            vm3_result = self.cmd('vm create -g {rg} -n {vm3} --image Debian:debian-10:10:latest --admin-username admin123 '
-                                  '--admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE').get_output_in_json()
+            vm3_result = self.cmd('vm create -g {rg} -n {vm3} --image Ubuntu2204 --admin-username admin123 '
+                                  '--admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_D2s_v4').get_output_in_json()
             self.assertIsNone(vm3_result.get('identity'))
 
             with self.assertRaisesRegex(ArgumentUsageError, "please specify both --role and --scope when assigning a role to the managed identity"):
@@ -6630,7 +6630,7 @@ class MSIScenarioTest(ScenarioTest):
             self.cmd('vm identity remove -g {rg} -n {vm3}')
             self.cmd('vm identity show -g {rg} -n {vm3}', checks=self.is_empty())
 
-    @ResourceGroupPreparer(name_prefix='cli_test_vmss_msi')
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_msi', location='westcentralus')
     def test_vmss_msi(self, resource_group):
         subscription_id = self.get_subscription_id()
 
@@ -6644,21 +6644,21 @@ class MSIScenarioTest(ScenarioTest):
         })
 
         with self.assertRaisesRegex(ArgumentUsageError, "please specify both --role and --scope"):
-            self.cmd('vmss create -g {rg} -n {vmss1} --image Debian:debian-10:10:latest --instance-count 1 '
+            self.cmd('vmss create -g {rg} -n {vmss1} --image Ubuntu2204 --instance-count 1 '
                      '--assign-identity --admin-username admin123 --admin-password PasswordPassword1! --scope {scope} '
-                     '--orchestration-mode Uniform --vm-sku Standard_D2s_v3')
+                     '--orchestration-mode Uniform --vm-sku Standard_D2s_v4')
 
         with self.assertRaisesRegex(ArgumentUsageError, "please specify both --role and --scope"):
-            self.cmd('vmss create -g {rg} -n {vmss1} --image Debian:debian-10:10:latest --instance-count 1 '
+            self.cmd('vmss create -g {rg} -n {vmss1} --image Ubuntu2204 --instance-count 1 '
                      '--assign-identity --admin-username admin123 --admin-password PasswordPassword1! '
-                     '--role Contributor --orchestration-mode Uniform --vm-sku Standard_D2s_v3')
+                     '--role Contributor --orchestration-mode Uniform --vm-sku Standard_D2s_v4')
 
         with mock.patch('azure.cli.core.commands.arm._gen_guid', side_effect=self.create_guid):
             # create linux vm with default configuration
-            self.cmd('vmss create -g {rg} -n {vmss1} --image Debian:debian-10:10:latest --instance-count 1 '
+            self.cmd('vmss create -g {rg} -n {vmss1} --image Ubuntu2204 --instance-count 1 '
                      '--assign-identity --admin-username admin123 --admin-password PasswordPassword1! --scope {scope} '
                      '--role Contributor --orchestration-mode Uniform --lb-sku Standard '
-                     '--vm-sku Standard_D2s_v3', checks=[
+                     '--vm-sku Standard_D2s_v4', checks=[
                 self.check('vmss.identity.role', 'Contributor'),
                 self.check('vmss.identity.scope', '/subscriptions/{sub}/resourceGroups/{rg}'),
             ])
@@ -6667,17 +6667,17 @@ class MSIScenarioTest(ScenarioTest):
             result = self.cmd('vmss create -g {rg} -n {vmss2} --image Win2022Datacenter --instance-count 1 '
                               '--assign-identity --scope {vmss1_id} --role reader --admin-username admin123 '
                               '--admin-password PasswordPassword1! --orchestration-mode Uniform --lb-sku Standard '
-                              '--vm-sku Standard_D2s_v3', checks=[
+                              '--vm-sku Standard_D2s_v4', checks=[
                 self.check('vmss.identity.role', 'reader'),
                 self.check('vmss.identity.scope', '{vmss1_id}'),
             ]).get_output_in_json()
             uuid.UUID(result['vmss']['identity']['systemAssignedIdentity'])
 
             # create a linux vm w/o identity and later enable it
-            result = self.cmd('vmss create -g {rg} -n {vmss3} --image Debian:debian-10:10:latest --instance-count 1 '
+            result = self.cmd('vmss create -g {rg} -n {vmss3} --image Ubuntu2204 --instance-count 1 '
                               '--admin-username admin123 --admin-password PasswordPassword1! '
                               '--orchestration-mode Uniform --lb-sku Standard '
-                              '--vm-sku Standard_D2s_v3').get_output_in_json()['vmss']
+                              '--vm-sku Standard_D2s_v4').get_output_in_json()['vmss']
             self.assertIsNone(result.get('identity'))
 
             with self.assertRaisesRegex(ArgumentUsageError, "please specify both --role and --scope when assigning a role to the managed identity"):
@@ -6697,7 +6697,7 @@ class MSIScenarioTest(ScenarioTest):
             self.cmd('vmss identity remove -g {rg} -n {vmss3}', checks=self.is_empty())
 
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(name_prefix='cli_test_msi_no_scope')
+    @ResourceGroupPreparer(name_prefix='cli_test_msi_no_scope', location='westcentralus')
     def test_vm_msi_no_scope(self, resource_group):
 
         self.kwargs.update({
@@ -6710,8 +6710,8 @@ class MSIScenarioTest(ScenarioTest):
         })
 
         # create a linux vm with identity but w/o a role assignment (--scope "")
-        self.cmd('vm create -g {rg} -n {vm1} --image Debian:debian-10:10:latest --assign-identity --admin-username admin123 '
-                 '--admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_B2ms', checks=[
+        self.cmd('vm create -g {rg} -n {vm1} --image Ubuntu2204 --assign-identity --admin-username admin123 '
+                 '--admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_D2s_v4', checks=[
             self.check('identity.scope', None),
             self.check('identity.role', None),
         ])
@@ -6721,24 +6721,24 @@ class MSIScenarioTest(ScenarioTest):
             'network vnet subnet update -g {rg} --vnet-name {vnet} -n {subnet} --default-outbound-access false')
 
         # create a vmss with identity but w/o a role assignment (--scope "")
-        self.cmd('vmss create -g {rg} -n {vmss1} --image Debian:debian-10:10:latest --assign-identity --admin-username admin123 --admin-password PasswordPassword1! --orchestration-mode Uniform --lb-sku Standard --vm-sku Standard_B1ls', checks=[
+        self.cmd('vmss create -g {rg} -n {vmss1} --image Ubuntu2204 --assign-identity --admin-username admin123 --admin-password PasswordPassword1! --orchestration-mode Uniform --lb-sku Standard --vm-sku Standard_D2s_v4 --instance-count 1', checks=[
             self.check('vmss.identity.scope', None),
         ])
 
         # create a vm w/o identity
-        self.cmd('vm create -g {rg} -n {vm2} --image Debian:debian-10:10:latest --admin-username admin123 --admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE  --size Standard_B2ms')
+        self.cmd('vm create -g {rg} -n {vm2} --image Ubuntu2204 --admin-username admin123 --admin-password PasswordPassword1! --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE  --size Standard_D2s_v4')
         # assign identity but w/o a role assignment
         self.cmd('vm identity assign -g {rg} -n {vm2}', checks=[
             self.check('scope', None),
         ])
 
-        self.cmd('vmss create -g {rg} -n {vmss2} --image Debian:debian-10:10:latest --admin-username admin123 --admin-password PasswordPassword1! --orchestration-mode Uniform --lb-sku Standard --vm-sku Standard_B1ls')
+        self.cmd('vmss create -g {rg} -n {vmss2} --image Ubuntu2204 --admin-username admin123 --admin-password PasswordPassword1! --orchestration-mode Uniform --lb-sku Standard --vm-sku Standard_D2s_v4 --instance-count 1')
         self.cmd('vmss identity assign -g {rg} -n {vmss2}', checks=[
             self.check('scope', None),
         ])
 
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(random_name_length=20)
+    @ResourceGroupPreparer(random_name_length=20, location='westcentralus')
     def test_vm_explicit_msi(self, resource_group):
 
         self.kwargs.update({
@@ -6760,8 +6760,8 @@ class MSIScenarioTest(ScenarioTest):
 
         # create a vm with only user assigned identity
         result = self.cmd(
-            'vm create -g {rg} -n vm2 --image Debian11 --assign-identity {emsi} '
-            '--generate-ssh-keys --admin-username {user} --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_B2ms', checks=[
+            'vm create -g {rg} -n vm2 --image Ubuntu2204 --assign-identity {emsi} '
+            '--generate-ssh-keys --admin-username {user} --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_D2s_v4', checks=[
             self.check('identity.role', None),
             self.check('identity.scope', None),
         ]).get_output_in_json()
@@ -6775,7 +6775,7 @@ class MSIScenarioTest(ScenarioTest):
         self.assertFalse(result['identity']['systemAssignedIdentity'])
 
         # create a vm with system + user assigned identities
-        result = self.cmd('vm create -g {rg} -n {vm} --image Debian11 --assign-identity {emsi} [system] --role reader --scope {scope} --generate-ssh-keys --admin-username {user} --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_B2ms').get_output_in_json()
+        result = self.cmd('vm create -g {rg} -n {vm} --image Ubuntu2204 --assign-identity {emsi} [system] --role reader --scope {scope} --generate-ssh-keys --admin-username {user} --subnet {subnet} --vnet-name {vnet} --nsg-rule NONE --size Standard_D2s_v4').get_output_in_json()
         emsis = [x.lower() for x in result['identity']['userAssignedIdentities'].keys()]
         self.assertEqual(emsis, [emsi_result['id'].lower()])
         result = self.cmd('vm identity show -g {rg} -n {vm}', checks=[
@@ -6825,10 +6825,10 @@ class MSIScenarioTest(ScenarioTest):
         emsi2_result = self.cmd('identity create -g {rg} -n {emsi2}').get_output_in_json()
 
         # create a vmss with system + user assigned identities
-        result = self.cmd('vmss create -g {rg} -n {vmss} --image Canonical:UbuntuServer:16.04-LTS:latest '
+        result = self.cmd('vmss create -g {rg} -n {vmss} --image Ubuntu2204 '
                           '--assign-identity {emsi} [system] --role reader --scope {scope} --instance-count 1 '
                           '--generate-ssh-keys --admin-username ubuntuadmin --orchestration-mode Uniform '
-                          '--lb-sku Standard --vm-sku Standard_D2s_v3').get_output_in_json()
+                          '--lb-sku Standard --vm-sku Standard_D2s_v4').get_output_in_json()
         emsis = [x.lower() for x in result['vmss']['identity']['userAssignedIdentities'].keys()]
         self.assertEqual(emsis, [emsi_result['id'].lower()])
 
@@ -6958,6 +6958,176 @@ class MSIScenarioTest(ScenarioTest):
             self.check('type', 'SystemAssigned'),
             self.check('userAssignedIdentities', None),
         ])
+
+
+class VMIdentityAssignmentRestrictedCallerScenarioTest(ScenarioTest):
+
+    @ResourceGroupPreparer(name_prefix='cli_test_identity_assign_rbac_', location='westcentralus')
+    @ResourceGroupPreparer(name_prefix='cli_test_identity_assign_rbac_ids_', location='westcentralus',
+                           parameter_name='identity_resource_group',
+                           parameter_name_for_location='identity_resource_group_location', key='identity_rg')
+    def test_vm_vmss_identity_assign_restricted_caller(
+            self, resource_group, resource_group_location, identity_resource_group):
+        from azure.cli.core._profile import Profile
+        from azure.cli.core.auth.credential_adaptor import CredentialAdaptor
+        from azure.cli.core.auth.msal_credentials import ServicePrincipalCredential
+
+        self.kwargs.update({
+            'loc': resource_group_location,
+            'caller': self.create_random_name('cli-identity-rbac-', 32),
+            'scope': '/subscriptions/{}/resourceGroups/{}'.format(self.get_subscription_id(), resource_group),
+            'ssh_key': TEST_SSH_KEY_PUB.strip(),
+        })
+        identities = [
+            self.cmd('identity create -g {identity_rg} -l {loc} -n identity-' + suffix).get_output_in_json()['id']
+            for suffix in ('a', 'b')
+        ]
+        self.kwargs['identity_a'], self.kwargs['identity_b'] = identities
+        principal = self.cmd('ad sp create-for-rbac --name {caller}').get_output_in_json()
+        self.addCleanup(self.cmd, 'ad app delete --id ' + principal['appId'])
+        self.kwargs['principal_id'] = self.cmd('ad sp show --id ' + principal['appId']).get_output_in_json()['id']
+
+        # Keep A outside the caller's Contributor scope; grant assignment permission only on B.
+        with mock.patch('azure.cli.command_modules.role.custom._gen_guid', side_effect=self.create_guid):
+            self.cmd('role assignment create --assignee-object-id {principal_id} '
+                     '--assignee-principal-type ServicePrincipal --role Contributor --scope {scope}')
+            self.cmd('role assignment create --assignee-object-id {principal_id} '
+                     '--assignee-principal-type ServicePrincipal --role "Managed Identity Operator" '
+                     '--scope {identity_b}')
+
+        self.cmd('vm create -g {rg} -l {loc} -n vm1 --image Ubuntu2204 '
+                 '--admin-username azureuser --ssh-key-value "{ssh_key}" '
+                 '--public-ip-address "" --assign-identity {identity_a} '
+                 '--size Standard_D2s_v4 --nsg-rule NONE')
+        self.cmd('vmss create -g {rg} -l {loc} -n vmss1 --image Ubuntu2204 '
+                 '--admin-username azureuser --ssh-key-value "{ssh_key}" '
+                 '--public-ip-address "" --assign-identity {identity_a} '
+                 '--vm-sku Standard_D2s_v4 --instance-count 0 --orchestration-mode Uniform '
+                 '--upgrade-policy-mode Manual --load-balancer ""')
+
+        credential, subscription_id, tenant_id = Profile(cli_ctx=self.cli_ctx).get_login_credentials()
+        if self.in_recording:
+            credential = CredentialAdaptor(ServicePrincipalCredential(
+                principal['appId'], principal['password'],
+                authority=self.cli_ctx.cloud.endpoints.active_directory.rstrip('/') + '/' + principal['tenant']))
+
+        # Override only this test's credentials, without changing the signed-in CLI account.
+        with mock.patch.object(Profile, 'get_login_credentials',
+                               return_value=(credential, subscription_id, tenant_id)):
+            for resource_type, name in (('vm', 'vm1'), ('vmss', 'vmss1')):
+                with self.subTest(resource_type=resource_type):
+                    command = resource_type + ' identity assign -g {rg} -n ' + name
+                    show_command = resource_type + ' identity show -g {rg} -n ' + name
+                    previous = self.cmd(show_command).get_output_in_json()
+                    self.assertEqual(previous['type'], 'UserAssigned')
+                    self.assertEqual({key.lower() for key in previous['userAssignedIdentities']},
+                                     {identities[0].lower()})
+                    with self.assertRaisesRegex(HttpResponseError, 'LinkedAuthorizationFailed') as error:
+                        self.cmd(command + ' --identities {identity_a}')
+                    self.assertIn(identities[0].lower(), str(error.exception).lower())
+
+                    result = self.cmd(command + ' --identities {identity_b}').get_output_in_json()
+                    current = self.cmd(show_command).get_output_in_json()
+                    users = {key.lower(): value for key, value in current['userAssignedIdentities'].items()}
+                    self.assertEqual(set(users), {identity.lower() for identity in identities})
+                    self.assertEqual(current['type'], 'UserAssigned')
+                    self.assertEqual(result['userAssignedIdentities'], current['userAssignedIdentities'])
+                    for identity, value in previous['userAssignedIdentities'].items():
+                        self.assertEqual(users[identity.lower()], value)
+
+
+class VMIdentityAssignmentLiveScenarioTest(LiveScenarioTest):
+
+    # These scenarios check preservation, not permissions under a restricted caller.
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_identity_patch_', location='westcentralus')
+    def test_vm_identity_assign_preserves_existing_identities(self, resource_group):
+        identity_ids = [
+            self.cmd('identity create -g {rg} -n identity-' + suffix).get_output_in_json()['id']
+            for suffix in ('a', 'b', 'c')
+        ]
+        self.kwargs.update({
+            'resource': 'vm1',
+            'identity_a': identity_ids[0],
+            'ssh_key': TEST_SSH_KEY_PUB.strip(),
+        })
+        self.cmd('vm create -g {rg} -n {resource} --image Ubuntu2204 '
+                 '--admin-username azureuser --ssh-key-value "{ssh_key}" '
+                 '--public-ip-address "" --assign-identity {identity_a} '
+                 '--size Standard_D2s_v4 --nsg-rule NONE')
+        self._test_identity_assign_preserves_existing_identities('vm', identity_ids)
+
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_identity_patch_', location='eastus2')
+    def test_vmss_identity_assign_preserves_existing_identities(self, resource_group):
+        identity_ids = [
+            self.cmd('identity create -g {rg} -n identity-' + suffix).get_output_in_json()['id']
+            for suffix in ('a', 'b', 'c')
+        ]
+        self.kwargs.update({
+            'resource': 'vmss1',
+            'identity_a': identity_ids[0],
+            'ssh_key': TEST_SSH_KEY_PUB.strip(),
+        })
+        self.cmd('vmss create -g {rg} -n {resource} --image Ubuntu2204 '
+                 '--admin-username azureuser --ssh-key-value "{ssh_key}" '
+                 '--public-ip-address "" --assign-identity {identity_a} '
+                 '--vm-sku Standard_D2s_v5 --instance-count 0 --orchestration-mode Uniform '
+                 '--upgrade-policy-mode Manual --load-balancer ""')
+        self._test_identity_assign_preserves_existing_identities('vmss', identity_ids)
+
+    def _test_identity_assign_preserves_existing_identities(self, resource_type, identity_ids):
+        initial = self.cmd(resource_type + ' identity show -g {rg} -n {resource}').get_output_in_json()
+        self.assertEqual({key.lower() for key in initial['userAssignedIdentities']}, {identity_ids[0].lower()})
+        self.assertEqual(initial['type'], 'UserAssigned')
+
+        # Add B without resending A or enabling a system identity.
+        with_user_identity = self._assign_identity_and_check(
+            resource_type, identity_ids[1], 'UserAssigned', initial)
+        # Enable the system identity without dropping or resending A and B.
+        with_system_identity = self._assign_identity_and_check(
+            resource_type, None, 'SystemAssigned,UserAssigned', with_user_identity)
+        # Add C while preserving the system identity and previously attached user identities.
+        self._assign_identity_and_check(
+            resource_type, identity_ids[2], 'SystemAssigned,UserAssigned', with_system_identity)
+
+    def _assign_identity_and_check(self, resource_type, requested, identity_type, previous):
+        from azure.cli.core.aaz._client import AAZBaseClient
+
+        assign_command = resource_type + ' identity assign -g {rg} -n {resource}'
+        if requested:
+            assign_command += ' --identities ' + requested
+        # Inspect the real outgoing request while still allowing the live Azure call.
+        with mock.patch.object(AAZBaseClient, 'send_request', autospec=True,
+                               side_effect=AAZBaseClient.send_request) as send_request:
+            result = self.cmd(assign_command).get_output_in_json()
+
+        patches = [call.kwargs['request'] for call in send_request.call_args_list
+                   if call.kwargs['request'].method == 'PATCH']
+        self.assertEqual(len(patches), 1)
+        sent_identity = json.loads(patches[0].data)['identity']
+        self.assertEqual(sent_identity['type'].replace(' ', ''), identity_type)
+        expected_ids = {key.lower() for key in previous['userAssignedIdentities']}
+        if requested:
+            self.assertEqual(
+                {key.lower(): value for key, value in sent_identity['userAssignedIdentities'].items()},
+                {requested.lower(): {}})
+            expected_ids.add(requested.lower())
+        else:
+            self.assertNotIn('userAssignedIdentities', sent_identity)
+
+        # Verify the service kept existing identities, not just the assignment response.
+        current = self.cmd(resource_type + ' identity show -g {rg} -n {resource}').get_output_in_json()
+        current_users = {key.lower(): value for key, value in current['userAssignedIdentities'].items()}
+        self.assertEqual(set(current_users), expected_ids)
+        self.assertEqual(result['userAssignedIdentities'], current['userAssignedIdentities'])
+        self.assertEqual(current['type'].replace(' ', ''), identity_type)
+        for identity, value in previous['userAssignedIdentities'].items():
+            self.assertEqual(current_users[identity.lower()], value)
+        if 'SystemAssigned' in identity_type:
+            self.assertTrue(current['principalId'])
+            self.assertEqual(result['systemAssignedIdentity'], current['principalId'])
+        if previous.get('principalId'):
+            self.assertEqual(current['principalId'], previous['principalId'])
+        return current
 
 
 class VMLiveScenarioTest(LiveScenarioTest):
@@ -12827,12 +12997,43 @@ class VMSSReimageScenarioTest(ScenarioTest):
 
 
 class VMSSHKeyScenarioTest(ScenarioTest):
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_ssh_key_clear_tags_', location='westus')
+    def test_vm_ssh_key_clear_tags(self, resource_group, resource_group_location):
+        self.kwargs.update({
+            'loc': resource_group_location,
+            'key': 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE+N4unGvv6pXPYebWiQ6Ak618DjYm5g6d2ECnq/1F0x generated-by-azure',
+            'empty_tag': "{owner:''}",
+        })
+        self.cmd('sshkey create -g {rg} -n key --location {loc} --public-key "{key}" '
+                 '--tags "{empty_tag}"')
+        self.cmd('sshkey show -g {rg} -n key', checks=[
+            self.check('tags', {'owner': ''}),
+            self.check('publicKey', '{key}'),
+        ])
+
+        self.cmd('sshkey update -g {rg} -n key --tags owner=cli purpose=regression')
+        self.cmd('sshkey show -g {rg} -n key', checks=[
+            self.check('tags', {'owner': 'cli', 'purpose': 'regression'}),
+        ])
+        self.cmd('sshkey update -g {rg} -n key --tags "{{}}"')
+        cleared = self.cmd('sshkey show -g {rg} -n key', checks=[
+            self.check('publicKey', '{key}'),
+        ]).get_output_in_json()
+        self.assertEqual(cleared.get('tags') or {}, {})
+
+        self.cmd('sshkey update -g {rg} -n key --tags "{empty_tag}"')
+        self.cmd('sshkey show -g {rg} -n key', checks=[
+            self.check('tags', {'owner': ''}),
+            self.check('publicKey', '{key}'),
+        ])
+
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(name_prefix='cli_test_vm_ssh_key_')
-    def test_vm_ssh_key(self, resource_group):
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_ssh_key_', location='westus')
+    def test_vm_ssh_key(self, resource_group, resource_group_location):
         self.kwargs.update({
             'key': 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC+MQ7LmEsaB7e/H63lCxJzrWdaLVhuUsnwXD5Eo7QpNhG6g9Oj9fKmZTSdHRpnUdVGtyRUJbmEHoeqFBBAt8bHu2bneEJeh8qfRmj0lCJA2QTZsdGlCsVlfSQzMjv/2WiOZ07pPGFVKvwsNS3dYQ1LtsNDAT4KE7ITlCcNjc+BjfWFTYOplAO++nruv+mD8zF1wwgTln/tHs7Ieja9Noon4PqnvyTYExPx7pclDjIPC+FzBrd9JBk+IUZyYPETO5F/LWh0M/+R656SCvHnXZ+xgan+V6nFJ0mGMErUrXUYMyYp8n/k5G5uxAiHjbS6b/+7HGbGLC0OUCBXLB0UyfIBo5ZtOgH9JKbRd2u7hjPBza7SY52JUsHbt7gZU46W35WjbDnW+clB+qLArHrsGr3YvkrEFn0IaD8y/7O9DW0PJFHM8iFZdZqmT+zM/BFse+p9El08MjPydTfKrZW4fzSBogI4oxY42CRDzxTl/WbpuGkjfcGfKwSoDbSy9jqjD/0=',
             'updated-key': 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC+4oSAGj8KYVXKmikS/sCD9zCTq1AqpK/jzKGhe6ujvl8B1JelAij9qkS7Maf6HdPjZmgChTbDcZmbfrOcT6opL/SCiFiGKgKi7cpL4Vo4K6DecHOtQ5cg4lUJrCDtSjuwwnuTsJvPym/AnBSW+OCGDkLC8CUdaMtdwLo6yYTSZ2fiRVTKz8/Kqv2HmXk4+M4T4U4V9enDepaCyZrFPdqaCZxzcQNQxNJhGpTGahDsCoFwsL8KNNPV3fXe12K0xJ1QEhd2MeCofDE1xkD0wr1BO5hMh7x5ui2JwOK/7BYyPNZ5Cr2UxzA/ty/L/I/qHTVoDCmaZT0gjXNp6zMz1bApJ91iGtQAr+WNsOhvXRYcTmwBzzBtMaFEYxNgv+O1qi8h++E+GH3d62NIp8rIya7JgBzjhmArefO4xSDqlQrl9vHliTBW8+58Mm0zWGMqODD3B13FG5B0f4KaZWiniDWiKNLosKsV08yK+eMulIuY2s8XvjqDifx8YPOQv+bYGL0=',
+            'loc': resource_group_location,
             'subnet': 'subnet1',
             'vnet': 'vnet1'
         })
@@ -12854,20 +13055,25 @@ class VMSSHKeyScenarioTest(ScenarioTest):
         ])
 
         # Use existing key
-        self.cmd('vm create -g {rg} -n vm1 --image OpenLogic:CentOS:7.5:latest --nsg-rule None --ssh-key-name k1 --admin-username vmtest --subnet {subnet} --vnet-name {vnet}')
+        self.cmd('vm create -g {rg} -n vm1 --location {loc} --image Ubuntu2204 --size Standard_D2s_v3 '
+                 '--public-ip-address "" --nsg-rule NONE --ssh-key-name k1 --admin-username vmtest '
+                 '--subnet {subnet} --vnet-name {vnet}')
 
         # Disable default outbound access
         self.cmd('network vnet subnet update -g {rg} --vnet-name {vnet} -n {subnet} --default-outbound-access false')
 
         # Create new one
-        self.cmd('vm create -g {rg} -n vm3 --image OpenLogic:CentOS:7.5:latest --nsg-rule None --ssh-key-name k3 --generate-ssh-keys --admin-username vmtest --subnet {subnet} --vnet-name {vnet}')
+        self.cmd('vm create -g {rg} -n vm3 --location {loc} --image Ubuntu2204 --size Standard_D2s_v3 '
+                 '--public-ip-address "" --nsg-rule NONE --ssh-key-name k3 --generate-ssh-keys '
+                 '--admin-username vmtest --subnet {subnet} --vnet-name {vnet}')
         self.cmd('sshkey show -g {rg} -n k3')
 
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(name_prefix='cli_test_vm_ssh_key_ed25519', location='eastus')
-    def test_vm_ssh_key_ed25519(self, resource_group):
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_ssh_key_ed25519', location='westus')
+    def test_vm_ssh_key_ed25519(self, resource_group, resource_group_location):
         self.kwargs.update({
             'key_name': 'key',
+            'loc': resource_group_location,
             "ssh_key": 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE+N4unGvv6pXPYebWiQ6Ak618DjYm5g6d2ECnq/1F0x generated-by-azure',
             'vm1': 'vm1',
             'vm2': 'vm2',
@@ -12878,14 +13084,20 @@ class VMSSHKeyScenarioTest(ScenarioTest):
         self.cmd('sshkey create -g {rg} -n {key_name} --encryption-type ed25519')
 
         # Create VM using ed25519 key
-        self.cmd('vm create -g {rg} -n {vm1} --image OpenLogic:CentOS:7.5:latest --nsg-rule None --ssh-key-name {key_name} --admin-username vmtest --subnet {subnet} --vnet-name {vnet} --size Standard_B2ms')
+        self.cmd('vm create -g {rg} -n {vm1} --location {loc} --image Ubuntu2204 --size Standard_D2s_v3 '
+                 '--public-ip-address "" --nsg-rule NONE --ssh-key-name {key_name} --admin-username vmtest '
+                 '--subnet {subnet} --vnet-name {vnet}')
 
         # Disable default outbound access
         self.cmd('network vnet subnet update -g {rg} --vnet-name {vnet} -n {subnet} --default-outbound-access false')
 
-        self.cmd('vm create -g {rg} -n {vm2} --image OpenLogic:CentOS:7.5:latest --nsg-rule None --ssh-key-value \'{ssh_key}\' --admin-username vmtest2 --subnet {subnet} --vnet-name {vnet} --size Standard_B2ms')
+        self.cmd('vm create -g {rg} -n {vm2} --location {loc} --image Ubuntu2204 --size Standard_D2s_v3 '
+                 '--public-ip-address "" --nsg-rule NONE --ssh-key-value \'{ssh_key}\' --admin-username vmtest2 '
+                 '--subnet {subnet} --vnet-name {vnet}')
 
-        self.cmd('vm create -g {rg} -n {vm3} --image OpenLogic:CentOS:7.5:latest --nsg-rule None --generate-ssh-keys --ssh-key-type ed25519 --admin-username vmtest3 --subnet {subnet} --vnet-name {vnet} --size Standard_B2ms')
+        self.cmd('vm create -g {rg} -n {vm3} --location {loc} --image Ubuntu2204 --size Standard_D2s_v3 '
+                 '--public-ip-address "" --nsg-rule NONE --generate-ssh-keys --ssh-key-type ed25519 '
+                 '--admin-username vmtest3 --subnet {subnet} --vnet-name {vnet}')
 
 
 class VMInstallPatchesScenarioTest(ScenarioTest):
@@ -13428,6 +13640,43 @@ class VMTrustedLaunchScenarioTest(ScenarioTest):
             self.check('virtualMachineProfile.securityProfile.proxyAgentSettings.imds.mode', 'Enforce'),
             self.check('virtualMachineProfile.securityProfile.proxyAgentSettings.addProxyAgentExtension', False),
         ])
+
+    @ResourceGroupPreparer(name_prefix='cli_vm_vmss_imds_local_rules_', location='eastus2')
+    def test_vm_vmss_imds_use_local_file_rules(self, resource_group, resource_group_location):
+        self.kwargs.update({
+            'loc': resource_group_location,
+            'vm': self.create_random_name('vm', 10),
+            'vmss': self.create_random_name('vmss', 10),
+            'ssh_key': TEST_SSH_KEY_PUB.strip()
+        })
+        self.cmd('vm create -g {rg} -n {vm} --location {loc} '
+                 '--image Canonical:0001-com-ubuntu-server-jammy:22_04-lts-gen2:latest '
+                 '--size Standard_D2s_v6 --admin-username azureuser --ssh-key-values "{ssh_key}" '
+                 '--public-ip-address "" --nsg-rule NONE --enable-proxy-agent --add-proxy-agent-extension '
+                 '--imds-mode Audit --imds-use-local-file-rules --wire-server-mode Audit '
+                 '--wire-server-use-local-file-rules')
+        self.cmd('vmss create -g {rg} -n {vmss} --location {loc} '
+                 '--image Canonical:0001-com-ubuntu-server-jammy:22_04-lts-gen2:latest '
+                 '--vm-sku Standard_D2s_v6 --orchestration-mode Flexible --instance-count 1 '
+                 '--admin-username azureuser --ssh-key-values "{ssh_key}" '
+                 '--public-ip-address "" --load-balancer "" --nsg "" '
+                 '--enable-proxy-agent --add-proxy-agent-extension --imds-mode Audit '
+                 '--imds-use-local-file-rules --wire-server-mode Audit --wire-server-use-local-file-rules')
+
+        for command, path in (('vm', 'securityProfile.proxyAgentSettings'),
+                              ('vmss', 'virtualMachineProfile.securityProfile.proxyAgentSettings')):
+            self.kwargs.update(command=command, name=self.kwargs[command])
+            self.cmd('{command} show -g {rg} -n {name}', checks=[
+                self.check(path + '.imds.useLocalFileRules', True)
+            ])
+            for value in (False, True):
+                self.kwargs['value'] = str(value).lower()
+                self.cmd('{command} update -g {rg} -n {name} --imds-use-local-file-rules {value}')
+                self.cmd('{command} show -g {rg} -n {name}', checks=[
+                    self.check(path + '.imds.useLocalFileRules', value),
+                    self.check(path + '.imds.mode', 'Audit'),
+                    self.check(path + '.wireServer.useLocalFileRules', True)
+                ])
 
     @ResourceGroupPreparer(name_prefix='cli_vm_vmss_wire_server_local_rules_', location='eastus2')
     def test_vm_vmss_wire_server_use_local_file_rules(self, resource_group):
