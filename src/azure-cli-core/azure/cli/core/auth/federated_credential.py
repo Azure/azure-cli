@@ -12,6 +12,7 @@ import os
 import threading
 
 from knack.log import get_logger
+from requests.auth import AuthBase
 from requests.exceptions import RequestException
 
 from azure.cli.core.azclierror import (
@@ -144,7 +145,7 @@ def _clean_request_token(name, token):
     return token
 
 
-def _send_with_retries(display_name, method, url, headers):
+def _send_with_retries(display_name, method, url, headers, auth):
     """Send the ID token request, retrying timeouts, connection errors, 429 and 5xx responses.
 
     Returns the last response, or raises an AzureConnectionError or ClientRequestError if the provider can't be reached.
@@ -155,7 +156,7 @@ def _send_with_retries(display_name, method, url, headers):
     while True:
         try:
             # Redirects aren't followed, so the bearer token is only ever sent to the validated HTTPS URL.
-            response = method(url, headers=headers, timeout=_OIDC_HTTP_TIMEOUT, allow_redirects=False)
+            response = method(url, headers=headers, auth=auth, timeout=_OIDC_HTTP_TIMEOUT, allow_redirects=False)
         except requests.exceptions.Timeout:
             if not delays:
                 raise AzureConnectionError(
@@ -177,9 +178,9 @@ def _send_with_retries(display_name, method, url, headers):
         time.sleep(delay)
 
 
-def _request_id_token(display_name, method, url, headers, token_field):
+def _request_id_token(display_name, method, url, headers, auth, token_field):
     """Send an ID token request to the provider and return the token from the JSON response field."""
-    response = _send_with_retries(display_name, method, url, headers)
+    response = _send_with_retries(display_name, method, url, headers, auth)
     try:
         # Do not include server-controlled reason phrases, bodies or request details in errors.
         if not 200 <= response.status_code < 300:
@@ -229,8 +230,22 @@ def _get_id_token_github():
     query.append(('audience', _GITHUB_AUDIENCE))
     url = urlunsplit(endpoint._replace(query=urlencode(query)))
     headers = {
-        'Authorization': f'bearer {request_token}',
         'Accept': 'application/json; api-version=2.0',
         'Content-Type': 'application/json'
     }
-    return _request_id_token(_GITHUB_DISPLAY_NAME, requests.get, url, headers, 'value')
+    return _request_id_token(_GITHUB_DISPLAY_NAME, requests.get, url, headers, _BearerAuth(request_token), 'value')
+
+
+class _BearerAuth(AuthBase):  # pylint: disable=too-few-public-methods
+    """Send the CI system's request token as a bearer token.
+
+    Requests applies a matching or default .netrc entry when no auth handler is given, and that replaces an
+    Authorization header set through headers=. An explicit handler keeps the bearer token.
+    """
+
+    def __init__(self, token):
+        self._token = token
+
+    def __call__(self, request):
+        request.headers['Authorization'] = f'bearer {self._token}'
+        return request

@@ -38,9 +38,35 @@ class TestFederatedCredential(unittest.TestCase):
         # The fixed public audience is appended to the request URL, and the request token is used as bearer.
         called_url = get_mock.call_args.args[0]
         assert called_url == 'https://github.example/token?foo=bar&audience=api%3A%2F%2FAzureADTokenExchange'
-        assert get_mock.call_args.kwargs['headers']['Authorization'] == 'bearer request_token'
+        assert self._bearer_header(get_mock) == 'bearer request_token'
+        assert 'Authorization' not in get_mock.call_args.kwargs['headers']
         assert get_mock.call_args.kwargs['timeout'] == (10, 30)
         assert get_mock.call_args.kwargs['allow_redirects'] is False
+
+    @staticmethod
+    def _bearer_header(get_mock):
+        import requests
+        prepared = requests.Request('GET', get_mock.call_args.args[0]).prepare()
+        return get_mock.call_args.kwargs['auth'](prepared).headers['Authorization']
+
+    @mock.patch('requests.sessions.Session.send')
+    def test_github_bearer_token_is_not_replaced_by_netrc(self, send_mock):
+        # Without an auth handler, Requests replaces the Authorization header with Basic auth from a matching or
+        # default .netrc entry. Goes through the real Requests preparation, like a runner with a .netrc file.
+        import tempfile
+        import requests
+        response = requests.Response()
+        response.status_code = 200
+        response._content = b'{"value": "fresh_id_token"}'
+        send_mock.return_value = response
+        with tempfile.TemporaryDirectory() as home:
+            netrc_path = os.path.join(home, '.netrc')
+            with open(netrc_path, 'w') as f:
+                f.write('default login netrc_user password netrc_password\n')
+            with mock.patch.dict(os.environ, {**GITHUB_ENV, 'NETRC': netrc_path}, clear=True):
+                assert get_federated_id_token('github') == 'fresh_id_token'
+
+        assert send_mock.call_args.args[0].headers['Authorization'] == 'bearer request_token'
 
     @mock.patch.dict(os.environ, GITHUB_ENV, clear=True)
     @mock.patch('requests.get')
@@ -73,7 +99,7 @@ class TestFederatedCredential(unittest.TestCase):
 
         get_federated_id_token('github')
 
-        assert get_mock.call_args.kwargs['headers']['Authorization'] == 'bearer request_token'
+        assert self._bearer_header(get_mock) == 'bearer request_token'
 
     @mock.patch.dict(os.environ, {}, clear=True)
     def test_get_federated_id_token_github_missing_id_token_permission(self):
