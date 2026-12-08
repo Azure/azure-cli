@@ -144,6 +144,32 @@ class TestBatchUsageErrors(unittest.TestCase):
                                 '--encryption-key-source is set to Microsoft.KeyVault', batch_account_args=False)
                 self.assertEqual(self.account_client.method_calls, [])
 
+    def test_batch_account_without_name(self):
+        # Without -g and -n, these commands use the account saved by 'az batch account login'
+        message = ("Missing required arguments. Either specify --resource-group and --name, or log in to a Batch "
+                   "account with 'az batch account login'.")
+        for command in ['batch account show', 'batch account network-profile show -g rg1']:
+            with self.subTest(command=command):
+                self._assert_usage_error(command, 1, message, batch_account_args=False)
+                self.assertEqual(self.account_client.method_calls, [])
+
+        # A [batch] section without an endpoint
+        self.cli.config.set_value('batch', 'account', 'account1')
+        self._assert_usage_error('batch account show', 1, message, batch_account_args=False)
+        self.assertEqual(self.account_client.method_calls, [])
+
+        # A saved endpoint that no account in the subscription has: the accounts are still listed first
+        self.cli.config.set_value('batch', 'endpoint', 'https://account1.westus.batch.azure.com/')
+        self.account_client.list.return_value = []
+        self._assert_usage_error('batch account show', 1, message, batch_account_args=False)
+        self.account_client.list.assert_called_once_with()
+
+    def test_batch_task_create_without_task(self):
+        for command in ['batch task create --job-id job1', 'batch task create --job-id job1 --task-id task1']:
+            with self.subTest(command=command):
+                self._assert_usage_error(command, 1, 'Missing required arguments. Either --json-file, or both '
+                                                     '--task-id and --command-line must be specified.')
+
 
 if __name__ == '__main__':
     unittest.main()
