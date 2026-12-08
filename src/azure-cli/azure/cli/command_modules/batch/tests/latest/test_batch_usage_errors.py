@@ -52,16 +52,19 @@ class TestBatchUsageErrors(unittest.TestCase):
         response.json.return_value = {}
         return mock.Mock(http_response=response)
 
-    def _invoke(self, command, batch_account_args=True):
+    def _invoke(self, command, batch_account_args=True, validation_error=False):
         """Run the command (a string, or a list of arguments); return its exit code and the Batch service requests it
-        sends, by method and path."""
+        sends, by method and path. With validation_error, the command must end in SystemExit, as an argument
+        validation error does."""
         args = (shlex.split(command) if isinstance(command, str) else list(command)) + \
             (self.ACCOUNT_ARGS if batch_account_args else [])
         with mock.patch('azure.core.pipeline.Pipeline.run', side_effect=self._response) as run:
-            try:
+            if validation_error:
+                with self.assertRaises(SystemExit) as ex:
+                    self.cli.invoke(args, out_file=io.StringIO())
+                exit_code = ex.exception.code
+            else:
                 exit_code = self.cli.invoke(args, out_file=io.StringIO())
-            except SystemExit as ex:  # argument validation errors exit with code 2
-                exit_code = ex.code
         requests = [f"{call.args[0].method} {call.args[0].url.split('?')[0][len(self.ENDPOINT):]}"
                     for call in run.call_args_list]
         return exit_code, requests
@@ -69,7 +72,8 @@ class TestBatchUsageErrors(unittest.TestCase):
     def _assert_usage_error(self, command, exit_code, message, batch_account_args=True):
         """The command fails with this exit code and message, no traceback, and sends no Batch request."""
         with self.assertLogs('cli.azure.cli.core.azclierror', 'ERROR') as logs:
-            code, requests = self._invoke(command, batch_account_args)
+            # Argument validation errors end in SystemExit(2); the others return their exit code
+            code, requests = self._invoke(command, batch_account_args, validation_error=exit_code == 2)
         errors = [record.getMessage() for record in logs.records]
         self.assertEqual(code, exit_code)
         self.assertIn(message, errors)
