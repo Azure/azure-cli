@@ -18,7 +18,6 @@ from azure.cli.core.decorators import retry
 from azure.cli.core.util import sdk_no_wait
 
 import azure.core.rest
-from azure.core.exceptions import ResourceNotFoundError as CoreResourceNotFoundError
 
 from azure.mgmt.cognitiveservices.models import Account as CognitiveServicesAccount, Sku, \
     VirtualNetworkRule, IpRule, NetworkRuleSet, NetworkRuleAction, \
@@ -114,6 +113,11 @@ def recover(cmd, client, location, resource_group_name, account_name):
     """
     Recover a deleted Azure Cognitive Services account.
     """
+    from azure.core.exceptions import (
+        HttpResponseError,
+        ResourceNotFoundError as CoreResourceNotFoundError,
+    )
+
     deleted_account = None
     try:
         deleted_account = cf_deleted_accounts(cmd.cli_ctx).get(
@@ -121,6 +125,13 @@ def recover(cmd, client, location, resource_group_name, account_name):
         )
     except CoreResourceNotFoundError:
         pass
+    except HttpResponseError as ex:
+        if ex.status_code != 403:
+            raise
+        logger.info(
+            "Skipping deleted-account metadata check for '%s' due to insufficient permissions.",
+            account_name,
+        )
 
     properties = CognitiveServicesAccountProperties()
     properties.restore = True

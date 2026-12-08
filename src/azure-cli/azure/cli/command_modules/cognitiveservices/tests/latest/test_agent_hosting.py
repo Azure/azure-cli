@@ -7,7 +7,7 @@ import unittest
 from itertools import combinations
 from unittest import mock
 
-from azure.core.exceptions import ResourceNotFoundError as CoreResourceNotFoundError
+from azure.core.exceptions import HttpResponseError, ResourceNotFoundError as CoreResourceNotFoundError
 from azure.mgmt.cognitiveservices.models import Account as CognitiveServicesAccount
 from azure.cli.core.azclierror import (
     AzureResponseError,
@@ -243,6 +243,8 @@ class CognitiveServicesAgentHostingUnitTests(unittest.TestCase):
                 })
 
     def test_agent_hosting_recover_preserves_minimal_payload_for_other_cases(self):
+        forbidden = HttpResponseError('Forbidden')
+        forbidden.status_code = 403
         cases = [
             ({'deleted_account': CognitiveServicesAccount({
                 'location': 'westus',
@@ -255,12 +257,18 @@ class CognitiveServicesAgentHostingUnitTests(unittest.TestCase):
                 'properties': {'agentHostingConfigurations': [{'name': 'default', 'hostingType': 'FutureType'}]},
             })}),
             ({'side_effect': CoreResourceNotFoundError('Not found')}),
+            ({'side_effect': forbidden}),
         ]
         for index, kwargs in enumerate(cases):
             with self.subTest(case=index):
                 client, _, _ = self._call_recover(location='westus', **kwargs)
                 self.assertEqual(client.begin_create.call_args.args[2].as_dict(),
                                  {'location': 'westus', 'properties': {'restore': True}})
+
+        unavailable = HttpResponseError('Service unavailable')
+        unavailable.status_code = 503
+        with self.assertRaisesRegex(HttpResponseError, 'Service unavailable'):
+            self._call_recover(location='westus', side_effect=unavailable)
 
     def test_agent_hosting_recover_rejects_byo_aks_missing_identity_metadata(self):
         for identity in (None, {'type': 'UserAssigned', 'userAssignedIdentities': {}}):
