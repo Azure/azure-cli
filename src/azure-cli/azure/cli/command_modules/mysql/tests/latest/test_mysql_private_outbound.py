@@ -17,7 +17,7 @@ from azure.core.pipeline.transport import RequestsTransport
 from azure.mgmt.mysqlflexibleservers import MySQLManagementClient, models
 from azure.cli.core.azclierror import InvalidArgumentValueError
 from azure.cli.core.mock import DummyCli
-from azure.cli.command_modules.mysql import _client_factory, custom
+from azure.cli.command_modules.mysql import _client_factory, _validators, custom
 from .test_mysql_custom import _FakeArgumentContext
 from ..._params import load_arguments
 
@@ -144,27 +144,54 @@ class MysqlPrivateOutboundTest(unittest.TestCase):
         for value in ('', 'outbound', self.subnet.rsplit('/subnets/', 1)[0],
                       self.server_id, self.subnet + '/providers/Microsoft.Other/items/item'):
             with self.subTest(value=value), self.assertRaises(InvalidArgumentValueError):
-                custom._validate_private_outbound_subnet(value)
-        custom._validate_private_outbound_subnet(self.subnet)
-        custom._validate_private_outbound_subnet(self.subnet.upper())
+                _validators.validate_private_outbound_subnet(SimpleNamespace(private_outbound_subnet=value))
+        _validators.validate_private_outbound_subnet(SimpleNamespace(private_outbound_subnet=self.subnet))
+        _validators.validate_private_outbound_subnet(SimpleNamespace(private_outbound_subnet=self.subnet.upper()))
 
-    def test_mysql_private_outbound_create_rejects_inbound_arguments_before_side_effects(self):
-        for argument in ('subnet', 'vnet', 'private_dns_zone_arguments',
-                         'subnet_address_prefix', 'vnet_address_prefix'):
-            with self.subTest(argument=argument), \
-                    patch.object(custom, 'generate_missing_parameters') as generate, \
-                    self.assertRaises(InvalidArgumentValueError):
-                custom.flexible_server_create(
-                    self.cmd, self.client.servers, private_outbound_subnet=self.subnet,
-                    **{argument: 'value'})
-            generate.assert_not_called()
+    def test_mysql_private_outbound_cli_rejects_invalid_ids_before_side_effects(self):
+        for command in ('create', 'update'):
+            for value in ('invalid', self.server_id):
+                with self.subTest(command=command, value=value):
+                    self._assert_cli_validation_error(command, ['--private-outbound-subnet', value],
+                                                      '--private-outbound-subnet must')
 
-    def test_mysql_private_outbound_update_rejects_vnet_and_maintenance_conflicts(self):
+    def test_mysql_private_outbound_cli_create_rejects_inbound_arguments_before_side_effects(self):
+        for argument in ('--subnet', '--vnet', '--private-dns-zone',
+                         '--subnet-prefixes', '--address-prefixes'):
+            with self.subTest(argument=argument):
+                self._assert_cli_validation_error(
+                    'create', ['--private-outbound-subnet', self.subnet, argument, 'value'],
+                    'cannot be combined with private-access networking arguments')
+
+    def test_mysql_private_outbound_cli_update_rejects_maintenance_before_get(self):
+        self._assert_cli_validation_error(
+            'update', ['--outbound-subnet', self.subnet, '--maintenance-window', 'Fri:13:00'],
+            'separately from --maintenance-window')
+
+    def _assert_cli_validation_error(self, command, arguments, message):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.object(_client_factory, 'get_mgmt_service_client', return_value=self.client), \
+                patch.object(custom, 'generate_missing_parameters') as generate, \
+                patch.object(self.client.servers, 'get') as getter, \
+                self.assertLogs('cli.azure.cli.core.azclierror', level='ERROR') as errors, \
+                redirect_stdout(stdout), redirect_stderr(stderr):
+            try:
+                exit_code = DummyCli().invoke(
+                    ['mysql', 'flexible-server', command, '-g', 'testGroup', '-n', 'missing-server'] + arguments,
+                    out_file=stdout)
+            except SystemExit as ex:
+                exit_code = ex.code
+        self.assertNotEqual(0, exit_code)
+        diagnostics = stderr.getvalue() + '\n'.join(errors.output)
+        self.assertIn(message, diagnostics)
+        generate.assert_not_called()
+        getter.assert_not_called()
+        self.session.request.assert_not_called()
+
+    def test_mysql_private_outbound_update_rejects_existing_vnet(self):
         with self.assertRaises(InvalidArgumentValueError):
             self._update(instance=self._instance(delegated_subnet=self.subnet),
                          private_outbound_subnet=self.subnet)
-        with self.assertRaises(InvalidArgumentValueError):
-            self._update(private_outbound_subnet=self.subnet, maintenance_window='Fri:13:00')
 
     def test_mysql_private_outbound_arguments_registered_only_for_create_and_update(self):
         registrations = []
