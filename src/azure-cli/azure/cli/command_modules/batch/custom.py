@@ -63,23 +63,20 @@ def list_accounts(client, resource_group_name=None):
 def get_account(cmd, client, resource_group_name=None, account_name=None):
     if resource_group_name and account_name:
         return client.get(resource_group_name, account_name)
+    message = ("Missing required arguments. Either specify --resource-group and --name, or log in to a Batch "
+               "account with 'az batch account login'.")
     try:
         account_endpoint = cmd.cli_ctx.config.get('batch', 'endpoint')
         if not account_endpoint:
-            raise ValueError(
-                "Missing required arguments. Either specify --resource-group-name and "
-                "--account-name or must be logged into a batch account")
+            raise RequiredArgumentMissingError(message)
         account_list = list_accounts(client)
         for account in account_list:
             if account.account_endpoint in account_endpoint:
                 return account
-    except configparser.NoSectionError:
-        raise ValueError(
-            "Missing required arguments. Either specify --resource-group-name and "
-            "--account-name or must be logged into a batch account")
+    except (configparser.NoSectionError, configparser.NoOptionError):
+        raise RequiredArgumentMissingError(message)
 
-    raise ValueError("Missing required arguments. Either specify --resource-group-name and "
-                     "--account-name or must be logged into a batch account")
+    raise RequiredArgumentMissingError(message)
 
 
 @transfer_doc(AutoStorageBaseProperties)
@@ -565,8 +562,8 @@ def create_task(client,
                     raise ValueError(f"JSON file '{json_file}' is not formatted correctly.")
     else:
         if command_line is None or task_id is None:
-            raise ValueError("Missing required arguments.\nEither --json-file, "
-                             "or both --task-id and --command-line must be specified.")
+            raise RequiredArgumentMissingError("Missing required arguments. Either --json-file, "
+                                               "or both --task-id and --command-line must be specified.")
         task = BatchTaskCreateContent(
             id=task_id,
             command_line=command_line,
