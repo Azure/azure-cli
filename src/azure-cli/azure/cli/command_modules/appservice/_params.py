@@ -453,12 +453,12 @@ subscription than the app service environment, please use the resource ID for --
         c.argument('source_name', help='The name of the source function app to migrate from.')
         c.argument('resource_group', help='The resource group of the target function app to migrate to. Not applicable with --in-place.')
         c.argument('name', help='The name of the target function app to migrate to. Not applicable with --in-place.')
-        c.argument('storage_account', help='The storage account to use for the target function app. If no storage account is provided, the storage account of the source function app will be used.')
+        c.argument('storage_account', help="The storage account to use for the target function app. If no storage account is provided, the source function app's storage settings are reused, and deployment storage uses the access that the source app already has.")
         c.argument('maximum_instance_count', type=int, help="The maximum number of instances.")
         c.argument('in_place', options_list=['--in-place', '-i'], arg_type=get_three_state_flag(), help="Upgrade the source app to Flex Consumption in place (same app, same name, same hostname). Cannot be used with --name or --resource-group.", is_preview=True)
         c.argument('instance_memory', type=int, help="The instance memory size in MB. See https://aka.ms/flex-instance-sizes for more information on the supported values.")
         c.argument('always_ready_instances', nargs='+', help="space-separated configuration for the number of pre-allocated instances in the format `<name>=<value>`")
-        c.argument('deployment_storage_name', options_list=['--deployment-storage-name', '--dsn'], help="The deployment storage account name.")
+        c.argument('deployment_storage_name', options_list=['--deployment-storage-name', '--dsn'], help="The deployment storage account name. Required with --deployment-storage-auth-type or --deployment-storage-auth-value when --storage-account isn't provided.")
         c.argument('deployment_storage_container_name', options_list=['--deployment-storage-container-name', '--dscn'], help="The deployment storage account container name.")
         c.argument('deployment_storage_auth_type', options_list=['--deployment-storage-auth-type', '--dsat'], arg_type=get_enum_type(DEPLOYMENT_STORAGE_AUTH_TYPES), help="The deployment storage account authentication type.")
         c.argument('deployment_storage_auth_value', options_list=['--deployment-storage-auth-value', '--dsav'], help="The deployment storage account authentication value. For the user-assigned managed identity authentication type, "
@@ -1207,6 +1207,8 @@ subscription than the app service environment, please use the resource ID for --
         c.argument('slot', help="The name of the slot. Default to the productions slot if not specified.")
 
     with self.argument_context('functionapp create') as c:
+        c.ignore('host_storage_app_settings', 'deployment_container_connection_string',
+                 'allow_deployment_storage_role_assignment')
         c.argument('vnet', options_list=['--vnet'], help="Name or resource ID of the regional virtual network. If there are multiple vnets of the same name across different resource groups, use vnet resource id to specify which vnet to use. If vnet name is used, by default, the vnet in the same resource group as the webapp will be used. Must be used with --subnet argument.")
         c.argument('subnet', options_list=['--subnet'], help="Name or resource ID of the pre-existing subnet to have the webapp join. The --vnet is argument also needed if specifying subnet by name.")
         c.argument('environment', help="Name of the container app environment.", is_preview=True)
