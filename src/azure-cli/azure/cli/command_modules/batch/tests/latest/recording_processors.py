@@ -35,6 +35,22 @@ class StorageSASReplacer(RecordingProcessor):
         return value
 
 
+class BatchNodeLogsContainerUrlReplacer(RecordingProcessor):
+    """Replace the container URL that `az batch node service-logs upload` sends with a fixed fake one. The real URL
+    holds a SAS token made at run time, and playback compares the bodies of Batch requests, so in playback the test
+    sends this fake URL."""
+
+    FAKE_URL = 'https://fakestorageaccount.blob.core.windows.net/batch-node-logs?sv=2025-05-05&sr=c&sp=w&sig=fakeSig'
+
+    def process_request(self, request):
+        if request.body and re.search(r'/nodes/[^/]+/uploadbatchservicelogs$', request.path, re.I):
+            body = json.loads(_byte_to_str(request.body))
+            if 'containerUrl' in body:
+                body['containerUrl'] = self.FAKE_URL
+                request.body = json.dumps(body)
+        return request
+
+
 class BatchAccountKeyReplacer(RecordingProcessor):
     """Replace account keys with fake values"""
 
