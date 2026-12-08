@@ -11,6 +11,7 @@ from knack.prompting import prompt_pass, NoTTYException
 from knack.util import CLIError
 
 from azure.cli.core._profile import Profile
+from azure.cli.core.azclierror import ArgumentUsageError, MutuallyExclusiveArgumentError
 from azure.cli.core.util import in_cloud_console
 
 logger = get_logger(__name__)
@@ -160,13 +161,14 @@ def login(cmd, username=None, password=None, tenant=None, scopes=None, allow_no_
         raise CLIError('usage error: --service-principal --username NAME --tenant TENANT with one credential '
                        '(--password, --certificate, --federated-token or --federated-credential-provider)')
     if client_assertion and federated_credential_provider:
-        raise CLIError("usage error: '--federated-token' and '--federated-credential-provider' "
-                       "cannot be used together")
+        raise MutuallyExclusiveArgumentError("usage error: '--federated-token' and '--federated-credential-provider' "
+                                             "cannot be used together")
     if federated_credential_provider and (password or certificate):
-        raise CLIError("usage error: '--federated-credential-provider' "
-                       "cannot be used with '--password' or '--certificate'")
+        raise MutuallyExclusiveArgumentError("usage error: '--federated-credential-provider' "
+                                             "cannot be used with '--password' or '--certificate'")
     if federated_credential_provider and not service_principal:
-        raise CLIError("usage error: '--federated-credential-provider' is only applicable with a service principal")
+        raise ArgumentUsageError("usage error: '--federated-credential-provider' is only applicable with a "
+                                 "service principal")
     if federated_credential_provider:
         from azure.cli.core.auth.federated_credential import check_federated_credential_authority
         check_federated_credential_authority(cmd.cli_ctx.cloud.endpoints.active_directory)

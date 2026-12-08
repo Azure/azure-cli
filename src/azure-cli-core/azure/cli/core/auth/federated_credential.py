@@ -12,8 +12,11 @@ import os
 import threading
 
 from knack.log import get_logger
-from knack.util import CLIError
 from requests.exceptions import RequestException
+
+from azure.cli.core.azclierror import (
+    ArgumentUsageError, AzCLIError, AzureConnectionError, AzureResponseError, ClientRequestError,
+    InvalidArgumentValueError, ValidationError)
 
 logger = get_logger(__name__)
 
@@ -53,8 +56,8 @@ def check_federated_credential_authority(authority):
     except ValueError:
         supported = False
     if not supported:
-        raise CLIError("'--federated-credential-provider' is only supported in public Azure (AzureCloud). "
-                       "Sovereign and custom authorities are not supported.")
+        raise ArgumentUsageError("'--federated-credential-provider' is only supported in public Azure (AzureCloud). "
+                                 "Sovereign and custom authorities are not supported.")
 
 
 def get_federated_id_token(provider):
@@ -68,23 +71,21 @@ def get_federated_id_token(provider):
             if provider == PROVIDER_GITHUB:
                 return _get_id_token_github()
         raise _unknown_provider_error(provider)
-    except FederatedCredentialError:
-        raise
-    except CLIError as ex:
-        raise FederatedCredentialError(str(ex)) from None
+    except AzCLIError as ex:
+        raise FederatedCredentialError(ex.error_msg) from None
 
 
-class FederatedCredentialError(CLIError, RequestException):
-    """A provider failure while MSAL refreshes a token.
+class FederatedCredentialError(ClientRequestError, RequestException):  # pylint: disable=too-many-ancestors
+    """The ID token request failed while getting a new access token.
 
     MSAL refreshes an access token early when Entra returns refresh_in, and only falls back to the still-valid cached
     token if the refresh raises a requests.RequestException. Deriving from it lets MSAL use the cached token. With no
-    cached token, it's reported like any other CLIError.
+    cached token, the error is reported as a ClientRequestError.
     """
 
 
 def check_federated_credential_provider(provider):
-    """Raise a CLIError if the provider's environment variables are missing or can't be used. Sends no request.
+    """Raise a ValidationError if the provider's environment variables are missing or can't be used. Sends no request.
 
     Called at login. MSAL can answer the login from an access token it already has for the service principal
     without calling the provider. Without this check, a missing variable would only show up when that cached
@@ -97,16 +98,20 @@ def check_federated_credential_provider(provider):
 
 
 def _unknown_provider_error(provider):
-    return CLIError(f"Unknown federated credential provider '{provider}'. Supported values: {', '.join(PROVIDERS)}.")
+    return InvalidArgumentValueError(
+        f"Unknown federated credential provider '{provider}'. Supported values: {', '.join(PROVIDERS)}.")
 
 
 def _require_env(provider, names, hint):
-    """Return the values of the environment variables in names, or raise a CLIError listing any that are missing."""
+    """Return the values of the environment variables in names.
+
+    Raise a ValidationError listing any that are missing.
+    """
     values = [os.environ.get(name) for name in names]
     missing = [name for name, value in zip(names, values) if not value]
     if missing:
-        raise CLIError("'--federated-credential-provider {}' requires environment variable(s): {}. {}"
-                       .format(provider, ', '.join(missing), hint))
+        raise ValidationError("'--federated-credential-provider {}' requires environment variable(s): {}. {}"
+                              .format(provider, ', '.join(missing), hint))
     return values
 
 
@@ -121,28 +126,28 @@ def _require_https(name, url, hint):
     except ValueError:
         valid = False
     if not valid:
-        raise CLIError(f"{name} isn't an https:// URL, so Azure CLI won't send the request token to it. {hint}")
+        raise ValidationError(f"{name} isn't an https:// URL, so Azure CLI won't send the request token to it. {hint}")
 
 
 def _clean_request_token(name, token):
     """Return the CI system's bearer token without surrounding whitespace.
 
-    Raise a CLIError if it can't be sent in a header. The error never includes the token, because HTTP libraries
+    Raise a ValidationError if it can't be sent in a header. The error never includes the token, because HTTP libraries
     quote the whole header value in their own errors.
     """
     token = token.strip()
     if not token or '\r' in token or '\n' in token:
-        raise CLIError(f"{name} is empty or contains a line break, so Azure CLI can't send it. "
-                       "Check how the variable is set.")
+        raise ValidationError(f"{name} is empty or contains a line break, so Azure CLI can't send it. "
+                              "Check how the variable is set.")
     if any(not 33 <= ord(char) <= 126 for char in token):
-        raise CLIError(f"{name} contains invalid bearer token characters. Check how the variable is set.")
+        raise ValidationError(f"{name} contains invalid bearer token characters. Check how the variable is set.")
     return token
 
 
 def _send_with_retries(display_name, method, url, headers):
     """Send the ID token request, retrying timeouts, connection errors, 429 and 5xx responses.
 
-    Returns the last response, or raises a CLIError if the provider can't be reached.
+    Returns the last response, or raises an AzureConnectionError or ClientRequestError if the provider can't be reached.
     """
     import time
     import requests
@@ -153,14 +158,15 @@ def _send_with_retries(display_name, method, url, headers):
             response = method(url, headers=headers, timeout=_OIDC_HTTP_TIMEOUT, allow_redirects=False)
         except requests.exceptions.Timeout:
             if not delays:
-                raise CLIError(f'Timed out requesting an ID token from {display_name}. Please retry.') from None
+                raise AzureConnectionError(
+                    f'Timed out requesting an ID token from {display_name}. Please retry.') from None
             problem = 'timed out'
         except requests.exceptions.ConnectionError:
             if not delays:
-                raise CLIError(f'Failed to reach the {display_name} OIDC endpoint. Please retry.') from None
+                raise AzureConnectionError(f'Failed to reach the {display_name} OIDC endpoint. Please retry.') from None
             problem = 'connection failed'
         except requests.exceptions.RequestException:
-            raise CLIError(f'Failed to reach the {display_name} OIDC endpoint. Please retry.') from None
+            raise ClientRequestError(f'Failed to reach the {display_name} OIDC endpoint. Please retry.') from None
         else:
             if not delays or response.status_code not in _OIDC_RETRY_STATUS_CODES:
                 return response
@@ -177,7 +183,7 @@ def _request_id_token(display_name, method, url, headers, token_field):
     try:
         # Do not include server-controlled reason phrases, bodies or request details in errors.
         if not 200 <= response.status_code < 300:
-            raise CLIError(f'Failed to retrieve an ID token from {display_name}: HTTP {response.status_code}')
+            raise AzureResponseError(f'Failed to retrieve an ID token from {display_name}: HTTP {response.status_code}')
         try:
             body = response.json()
         except ValueError:
@@ -186,14 +192,16 @@ def _request_id_token(display_name, method, url, headers, token_field):
         response.close()
     id_token = body.get(token_field) if isinstance(body, dict) else None
     if not isinstance(id_token, str) or not id_token.strip():
-        raise CLIError(f'{display_name} OIDC endpoint did not return an ID token.')
+        raise AzureResponseError(f'{display_name} OIDC endpoint did not return an ID token.')
     # Never log the token value itself.
     logger.debug('Retrieved an ID token from %s.', display_name)
     return id_token
 
 
 def _read_github_env():
-    """Return the GitHub Actions ID token request URL and request token, or raise a CLIError if they can't be used.
+    """Return the GitHub Actions ID token request URL and request token.
+
+    Raise a ValidationError if they can't be used.
 
     GitHub only sets them when the workflow or job has the 'id-token: write' permission.
     """

@@ -12,6 +12,7 @@ from azure.cli.command_modules.profile.custom import (
 from azure.cli.core._profile import _TENANT_LEVEL_ACCOUNT_NAME
 from azure.cli.core.mock import DummyCli
 from knack.util import CLIError
+from azure.cli.core.azclierror import ArgumentUsageError, MutuallyExclusiveArgumentError
 
 
 class ProfileCommandTest(unittest.TestCase):
@@ -386,8 +387,9 @@ class TestLoginFederatedCredentialProvider(unittest.TestCase):
         cmd = mock.MagicMock()
         cmd.cli_ctx = DummyCli()
 
-        with self.assertRaisesRegex(CLIError, "'--federated-token' and '--federated-credential-provider' "
-                                              "cannot be used together"):
+        with self.assertRaisesRegex(MutuallyExclusiveArgumentError,
+                                    "'--federated-token' and '--federated-credential-provider' "
+                                    "cannot be used together"):
             login(cmd, service_principal=True, username='app-id', tenant='tenant-id',
                   client_assertion='token', federated_credential_provider='github')
 
@@ -395,7 +397,7 @@ class TestLoginFederatedCredentialProvider(unittest.TestCase):
         cmd = mock.MagicMock()
         cmd.cli_ctx = DummyCli()
 
-        with self.assertRaisesRegex(CLIError, "'--federated-credential-provider' cannot be used with '--password'"):
+        with self.assertRaisesRegex(MutuallyExclusiveArgumentError, "'--federated-credential-provider' cannot be used with '--password'"):
             login(cmd, service_principal=True, username='app-id', tenant='tenant-id',
                   password='secret', federated_credential_provider='github')
 
@@ -403,8 +405,9 @@ class TestLoginFederatedCredentialProvider(unittest.TestCase):
         cmd = mock.MagicMock()
         cmd.cli_ctx = DummyCli()
 
-        with self.assertRaisesRegex(CLIError, "'--federated-credential-provider' is only applicable with a "
-                                              "service principal"):
+        with self.assertRaisesRegex(ArgumentUsageError,
+                                    "'--federated-credential-provider' is only applicable with a "
+                                    "service principal"):
             login(cmd, federated_credential_provider='github')
 
     @mock.patch('azure.cli.core.auth.identity.ServicePrincipalAuth.build_credential', autospec=True)
@@ -457,7 +460,7 @@ class TestLoginFederatedCredentialProvider(unittest.TestCase):
                 cmd.cli_ctx = DummyCli()
                 cmd.cli_ctx.cloud = cloud
 
-                with self.assertRaisesRegex(CLIError, "only supported in public Azure \\(AzureCloud\\)"):
+                with self.assertRaisesRegex(ArgumentUsageError, "only supported in public Azure \\(AzureCloud\\)"):
                     login(cmd, service_principal=True, username='app-id', tenant='tenant-id',
                           federated_credential_provider='github')
 

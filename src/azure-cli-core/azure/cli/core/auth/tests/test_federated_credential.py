@@ -8,8 +8,11 @@ import unittest
 from unittest import mock
 
 from azure.cli.core.auth.federated_credential import (
-    PROVIDERS, check_federated_credential_authority, check_federated_credential_provider, get_federated_id_token)
-from knack.util import CLIError
+    PROVIDERS, FederatedCredentialError, check_federated_credential_authority, check_federated_credential_provider,
+    get_federated_id_token)
+from azure.cli.core.azclierror import (
+    ArgumentUsageError, ClientRequestError, InvalidArgumentValueError, ValidationError)
+from requests.exceptions import RequestException
 
 GITHUB_ENV = {
     'ACTIONS_ID_TOKEN_REQUEST_URL': 'https://github.example/token',
@@ -74,7 +77,7 @@ class TestFederatedCredential(unittest.TestCase):
 
     @mock.patch.dict(os.environ, {}, clear=True)
     def test_get_federated_id_token_github_missing_id_token_permission(self):
-        with self.assertRaisesRegex(CLIError, "'--federated-credential-provider github' requires .*id-token: write"):
+        with self.assertRaisesRegex(FederatedCredentialError, "'--federated-credential-provider github' requires .*id-token: write"):
             get_federated_id_token('github')
 
     @mock.patch.dict(os.environ, GITHUB_ENV, clear=True)
@@ -83,7 +86,7 @@ class TestFederatedCredential(unittest.TestCase):
     def test_get_federated_id_token_github_timeout(self, get_mock, sleep_mock):
         import requests
         get_mock.side_effect = requests.exceptions.Timeout()
-        with self.assertRaisesRegex(CLIError, 'Timed out requesting an ID token from GitHub Actions'):
+        with self.assertRaisesRegex(FederatedCredentialError, 'Timed out requesting an ID token from GitHub Actions'):
             get_federated_id_token('github')
         assert get_mock.call_count == 3
         assert [c.args[0] for c in sleep_mock.call_args_list] == [1, 2]
@@ -98,7 +101,7 @@ class TestFederatedCredential(unittest.TestCase):
             with self.subTest(error=error):
                 get_mock.reset_mock()
                 get_mock.side_effect = error('request_token secret_url_query')
-                with self.assertRaises(CLIError) as cm:
+                with self.assertRaises(FederatedCredentialError) as cm:
                     get_federated_id_token('github')
                 assert 'request_token' not in str(cm.exception)
                 assert 'secret_url_query' not in str(cm.exception)
@@ -140,8 +143,8 @@ class TestFederatedCredential(unittest.TestCase):
     @mock.patch('requests.get')
     def test_get_federated_id_token_github_gives_up_on_persistent_5xx(self, get_mock, sleep_mock):
         get_mock.return_value = mock.MagicMock(status_code=503, reason='Service Unavailable')
-        with self.assertRaisesRegex(CLIError, 'Failed to retrieve an ID token from GitHub Actions: '
-                                              'HTTP 503'):
+        with self.assertRaisesRegex(FederatedCredentialError,
+                                    'Failed to retrieve an ID token from GitHub Actions: HTTP 503'):
             get_federated_id_token('github')
         assert get_mock.call_count == 3
 
@@ -150,19 +153,36 @@ class TestFederatedCredential(unittest.TestCase):
     def test_get_federated_id_token_github_http_error(self, get_mock):
         get_mock.return_value = mock.MagicMock(status_code=403, reason='secret_request_token',
                                                json=lambda: {'value': 'secret_id_token'})
-        with self.assertRaisesRegex(CLIError, 'Failed to retrieve an ID token from GitHub Actions: HTTP 403') as cm:
+        with self.assertRaisesRegex(FederatedCredentialError,
+                                    'Failed to retrieve an ID token from GitHub Actions: HTTP 403') as cm:
             get_federated_id_token('github')
         assert 'secret_id_token' not in str(cm.exception)
         assert 'secret_request_token' not in str(cm.exception)
         get_mock.assert_called_once()
         get_mock.return_value.close.assert_called_once()
 
+    @mock.patch.dict(os.environ, {}, clear=True)
+    def test_token_callback_errors_allow_msal_fallback(self):
+        # MSAL only falls back to a still-valid cached token on a RequestException. Without a cached token, the error
+        # is reported as a ClientRequestError.
+        with self.assertRaises(FederatedCredentialError) as cm:
+            get_federated_id_token('github')
+        assert isinstance(cm.exception, ClientRequestError)
+        assert isinstance(cm.exception, RequestException)
+        assert 'id-token: write' in cm.exception.error_msg
+
+        # Validation outside the token callback, such as at login, raises the specific error type.
+        with self.assertRaises(ValidationError) as cm:
+            check_federated_credential_provider('github')
+        assert not isinstance(cm.exception, RequestException)
+
     @mock.patch.dict(os.environ, {**GITHUB_ENV, 'ACTIONS_ID_TOKEN_REQUEST_URL': 'http://github.example/token'},
                      clear=True)
     @mock.patch('requests.get')
     def test_get_federated_id_token_github_rejects_http_url(self, get_mock):
-        with self.assertRaisesRegex(CLIError, "ACTIONS_ID_TOKEN_REQUEST_URL isn't an https:// URL, so Azure CLI "
-                                              "won't send the request token to it. GitHub Actions sets this"):
+        with self.assertRaisesRegex(FederatedCredentialError,
+                                    "ACTIONS_ID_TOKEN_REQUEST_URL isn't an https:// URL, so Azure CLI "
+                                    "won't send the request token to it. GitHub Actions sets this"):
             get_federated_id_token('github')
         get_mock.assert_not_called()
 
@@ -174,7 +194,7 @@ class TestFederatedCredential(unittest.TestCase):
                 'https://github.example/token\n')
         for url in urls:
             with self.subTest(url=url), mock.patch.dict(os.environ, {'ACTIONS_ID_TOKEN_REQUEST_URL': url}):
-                with self.assertRaises(CLIError) as cm:
+                with self.assertRaises(ValidationError) as cm:
                     check_federated_credential_provider('github')
                 assert 'secret_url' not in str(cm.exception)
         get_mock.assert_not_called()
@@ -184,7 +204,7 @@ class TestFederatedCredential(unittest.TestCase):
     def test_github_rejects_non_bearer_header_characters(self, get_mock):
         for token in ('secret_token\tvalue', 'secret_token value', 'secret_token\u2603', 'secret_token\x1fvalue'):
             with self.subTest(token=token), mock.patch.dict(os.environ, {'ACTIONS_ID_TOKEN_REQUEST_TOKEN': token}):
-                with self.assertRaisesRegex(CLIError, 'invalid bearer token characters') as cm:
+                with self.assertRaisesRegex(ValidationError, 'invalid bearer token characters') as cm:
                     check_federated_credential_provider('github')
                 assert 'secret_token' not in str(cm.exception)
         get_mock.assert_not_called()
@@ -195,7 +215,7 @@ class TestFederatedCredential(unittest.TestCase):
         for token in ('secret_token\r\nx', 'secret_token\nx', ' \r\n'):
             with self.subTest(token=repr(token)), mock.patch.dict(
                     os.environ, {'ACTIONS_ID_TOKEN_REQUEST_TOKEN': token}):
-                with self.assertRaisesRegex(CLIError, "ACTIONS_ID_TOKEN_REQUEST_TOKEN is empty or contains a line break") as cm:
+                with self.assertRaisesRegex(FederatedCredentialError, "ACTIONS_ID_TOKEN_REQUEST_TOKEN is empty or contains a line break") as cm:
                     get_federated_id_token('github')
                 assert 'secret_token' not in str(cm.exception)
         get_mock.assert_not_called()
@@ -205,7 +225,7 @@ class TestFederatedCredential(unittest.TestCase):
     def test_get_federated_id_token_github_redirect_fails(self, get_mock):
         get_mock.return_value = mock.MagicMock(status_code=302, reason='Found',
                                                headers={'Location': 'http://elsewhere.example/'})
-        with self.assertRaisesRegex(CLIError, 'Failed to retrieve an ID token from GitHub Actions: HTTP 302'):
+        with self.assertRaisesRegex(FederatedCredentialError, 'Failed to retrieve an ID token from GitHub Actions: HTTP 302'):
             get_federated_id_token('github')
         get_mock.assert_called_once()
 
@@ -213,7 +233,7 @@ class TestFederatedCredential(unittest.TestCase):
     @mock.patch('requests.get')
     def test_get_federated_id_token_github_invalid_json(self, get_mock):
         get_mock.return_value = mock.MagicMock(status_code=200, json=mock.MagicMock(side_effect=ValueError('not json')))
-        with self.assertRaisesRegex(CLIError, 'did not return an ID token'):
+        with self.assertRaisesRegex(FederatedCredentialError, 'did not return an ID token'):
             get_federated_id_token('github')
 
     @mock.patch.dict(os.environ, GITHUB_ENV, clear=True)
@@ -223,7 +243,7 @@ class TestFederatedCredential(unittest.TestCase):
                      {'value': 123}, {'value': ['a', 'b']}, {'value': {'nested': 1}}, [], None):
             with self.subTest(body=body):
                 get_mock.return_value = mock.MagicMock(status_code=200, json=lambda: body)
-                with self.assertRaisesRegex(CLIError, 'did not return an ID token'):
+                with self.assertRaisesRegex(FederatedCredentialError, 'did not return an ID token'):
                     get_federated_id_token('github')
                 get_mock.return_value.close.assert_called_once()
 
@@ -240,7 +260,7 @@ class TestFederatedCredential(unittest.TestCase):
                           'http://login.microsoftonline.com', 'https://login.microsoftonline.com/custom',
                           'https://login.microsoftonline.com:8443', 'https://[invalid'):
             with self.subTest(authority=authority):
-                with self.assertRaisesRegex(CLIError, 'only supported in public Azure'):
+                with self.assertRaisesRegex(ArgumentUsageError, 'only supported in public Azure'):
                     check_federated_credential_authority(authority)
 
     @mock.patch('requests.post')
@@ -248,10 +268,11 @@ class TestFederatedCredential(unittest.TestCase):
     def test_get_federated_id_token_unknown_provider(self, get_mock, post_mock):
         for provider in ('azure-pipelines', 'gitlab'):
             with self.subTest(provider=provider):
-                with self.assertRaisesRegex(CLIError, f"Unknown federated credential provider '{provider}'. "
-                                                      "Supported values: github"):
+                with self.assertRaisesRegex(FederatedCredentialError,
+                                            f"Unknown federated credential provider '{provider}'. "
+                                            "Supported values: github"):
                     get_federated_id_token(provider)
-                with self.assertRaisesRegex(CLIError, f"Unknown federated credential provider '{provider}'"):
+                with self.assertRaisesRegex(InvalidArgumentValueError, f"Unknown federated credential provider '{provider}'"):
                     check_federated_credential_provider(provider)
         get_mock.assert_not_called()
         post_mock.assert_not_called()
@@ -264,8 +285,9 @@ class TestFederatedCredential(unittest.TestCase):
 
     @mock.patch.dict(os.environ, {}, clear=True)
     def test_check_federated_credential_provider_missing_env(self):
-        with self.assertRaisesRegex(CLIError, "requires environment variable\\(s\\): ACTIONS_ID_TOKEN_REQUEST_URL, "
-                                              "ACTIONS_ID_TOKEN_REQUEST_TOKEN.*id-token: write"):
+        with self.assertRaisesRegex(ValidationError,
+                                    "requires environment variable\\(s\\): ACTIONS_ID_TOKEN_REQUEST_URL, "
+                                    "ACTIONS_ID_TOKEN_REQUEST_TOKEN.*id-token: write"):
             check_federated_credential_provider('github')
 
     @mock.patch.dict(os.environ, GITHUB_ENV, clear=True)
@@ -278,7 +300,7 @@ class TestFederatedCredential(unittest.TestCase):
         ]
         for name, value, message in cases:
             with self.subTest(name=name, value=value), mock.patch.dict(os.environ, {name: value}):
-                with self.assertRaisesRegex(CLIError, message) as cm:
+                with self.assertRaisesRegex(ValidationError, message) as cm:
                     check_federated_credential_provider('github')
                 assert 'secret_token' not in str(cm.exception)
         get_mock.assert_not_called()

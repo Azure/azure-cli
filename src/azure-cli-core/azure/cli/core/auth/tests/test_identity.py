@@ -11,6 +11,8 @@ from unittest import mock
 from azure.cli.core.auth.identity import (Identity, ServicePrincipalAuth, ServicePrincipalStore,
                                           _get_authority_url)
 from knack.util import CLIError
+from azure.cli.core.auth.federated_credential import FederatedCredentialError
+from azure.cli.core.azclierror import ArgumentUsageError, ValidationError
 
 # CERTIFICATE section in sp_cert.pem
 PUBLIC_CERTIFICATE = """-----BEGIN CERTIFICATE-----
@@ -178,7 +180,7 @@ class TestIdentity(unittest.TestCase):
         acquire_token_for_client_mock.return_value = {'access_token': "cached_token"}
 
         identity = Identity('https://login.microsoftonline.com', tenant_id='tenant1')
-        with self.assertRaisesRegex(CLIError, "requires environment variable\\(s\\): ACTIONS_ID_TOKEN_REQUEST_URL"):
+        with self.assertRaisesRegex(ValidationError, "requires environment variable\\(s\\): ACTIONS_ID_TOKEN_REQUEST_URL"):
             identity.login_with_service_principal("sp_id1", {'federated_credential_provider': 'github'},
                                                   "openid")
         acquire_token_for_client_mock.assert_not_called()
@@ -197,7 +199,7 @@ class TestIdentity(unittest.TestCase):
         ]
         for name, value, message in cases:
             with self.subTest(name=name), mock.patch.dict(os.environ, {name: value}):
-                with self.assertRaisesRegex(CLIError, message):
+                with self.assertRaisesRegex(ValidationError, message):
                     identity.login_with_service_principal(
                         "sp_id1", {'federated_credential_provider': 'github'}, "openid")
         credential_mock.assert_not_called()
@@ -230,7 +232,7 @@ class TestIdentity(unittest.TestCase):
             'client_id': 'sp_id1', 'tenant': 'tenant1', 'federated_credential_provider': 'github'}
         identity = Identity('https://login.microsoftonline.us', tenant_id='tenant1')
 
-        with self.assertRaisesRegex(CLIError, 'only supported in public Azure'):
+        with self.assertRaisesRegex(ArgumentUsageError, 'only supported in public Azure'):
             identity.get_service_principal_credential('sp_id1')
 
         credential_mock.assert_not_called()
@@ -241,7 +243,7 @@ class TestIdentity(unittest.TestCase):
     def test_provider_login_rejects_non_public_authority(self, credential_mock, kwargs_mock):
         identity = Identity('https://login.microsoftonline.us', tenant_id='tenant1')
 
-        with self.assertRaisesRegex(CLIError, 'only supported in public Azure'):
+        with self.assertRaisesRegex(ArgumentUsageError, 'only supported in public Azure'):
             identity.login_with_service_principal('sp_id1', {'federated_credential_provider': 'github'}, ['openid'])
 
         credential_mock.assert_not_called()
@@ -364,7 +366,7 @@ class TestIdentity(unittest.TestCase):
 
         # Without a cached token to fall back on, the provider's error is reported.
         token_cache._cache.clear()
-        with self.assertRaisesRegex(CLIError, 'Failed to retrieve an ID token from GitHub Actions: HTTP 503'):
+        with self.assertRaisesRegex(FederatedCredentialError, 'Failed to retrieve an ID token from GitHub Actions: HTTP 503'):
             credential.acquire_token(scopes)
 
     @mock.patch("msal.application.PublicClientApplication.remove_account")
