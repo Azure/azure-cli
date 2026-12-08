@@ -42,7 +42,8 @@ from azure.cli.command_modules.batch._validators import (
     validate_client_parameters,
     validate_json_file,
     validate_pool_resize_parameters,
-    validate_retained_data_option)
+    validate_retained_data_option,
+    validate_true_false_option)
 
 
 class NetworkProfile(Enum):
@@ -86,7 +87,7 @@ def load_arguments(self, _):
         c.argument('encryption_key_identifier', help='Part of the encryption configuration for the Batch account. '
                                                      'Full path to the versioned secret. Example: `https://mykeyvault.vault.azure.net/keys/testkey/6e34a81fef704045975661e297a4c053`.')
         c.argument('mi_user_assigned', help='Resource ID of the user assigned identity for the batch services account.', arg_group='Identity')
-        c.argument('mi_system_assigned', help='Set the system managed identity on the batch services account.', arg_group='Identity')
+        c.argument('mi_system_assigned', help='Set the system managed identity on the batch services account.', arg_group='Identity', validator=validate_true_false_option)
         c.ignore('keyvault_url')
 
     with self.argument_context('batch account set') as c:
@@ -161,7 +162,7 @@ def load_arguments(self, _):
 
     with self.argument_context('batch application set') as c:
         c.argument('application_name', help="The name of the application.")
-        c.argument('allow_updates', help="Specify to indicate whether packages within the application may be overwritten using the same version string. Specify either 'true' or 'false' to update the property.")
+        c.argument('allow_updates', help="Specify to indicate whether packages within the application may be overwritten using the same version string. Specify either 'true' or 'false' to update the property.", validator=validate_true_false_option)
         c.argument('default_version', help="Specify which package to use if a client requests the application but does not specify a version.")
         c.argument('display_name', help="Specify the display name for the application.")
 
