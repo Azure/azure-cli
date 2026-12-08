@@ -22,12 +22,9 @@ import ssl
 import sys
 import uuid
 from functools import reduce
-import invoke
-from nacl import encoding, public
 
 from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.hazmat.primitives import hashes
-from fabric import Connection
 from tabulate import tabulate
 
 from knack.prompting import prompt_pass, NoTTYException, prompt_y_n
@@ -13416,6 +13413,8 @@ def _start_tunnel(tunnel_server):
 
 
 def _start_ssh_session(hostname, port, username, password):
+    import invoke
+    from fabric import Connection
     tries = 0
     while True:
         try:
@@ -14598,6 +14597,7 @@ def _get_functionapp_runtime_info_helper(cmd, app_runtime, app_runtime_version, 
 def _encrypt_github_actions_secret(public_key, secret_value):
     # Encrypt a Unicode string using the public key
     from base64 import b64encode
+    from nacl import encoding, public
     public_key = public.PublicKey(public_key.encode("utf-8"), encoding.Base64Encoder())
     sealed_box = public.SealedBox(public_key)
     encrypted = sealed_box.encrypt(secret_value.encode("utf-8"))
