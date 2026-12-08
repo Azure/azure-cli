@@ -5764,8 +5764,8 @@ def update_slot_configuration_from_source(cmd, client, resource_group_name, weba
                                    None if clone_from_prod else configuration_source)
     if site_config.azure_storage_accounts:
         logger.warning("The configuration source has storage accounts. Copying their settings from the source...")
-        _set_site_config_storage_keys(cmd, resource_group_name, webapp, 
-                            None if clone_from_prod else configuration_source, site_config)
+        _set_site_config_storage_keys(cmd, resource_group_name, webapp,
+                                      None if clone_from_prod else configuration_source, site_config)
 
     _generic_site_operation(cmd.cli_ctx, resource_group_name, webapp,
                             'update_configuration', slot, site_config)
