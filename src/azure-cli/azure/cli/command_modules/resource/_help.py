@@ -1802,8 +1802,8 @@ examples:
         az resource create -g myRG --api-version "2018-02-01" \\
             --name "{sitename+slot}/siteextensions/Contrast.NetCore.Azure.SiteExtension"  \\
                 --resource-type Microsoft.Web/sites/siteextensions --is-full-object \\
-                    --properties "{ \\"id\\": \\"Contrast.NetCore.Azure.SiteExtension\\", \\
-                        \\"location\\": \\"West US\\", \\"version\\": \\"1.9.0\\" }"
+                    --properties "{ \\"location\\": \\"West US\\", \\
+                        \\"properties\\": { \\"version\\": \\"1.9.0\\" } }"
 """
 
 helps['resource delete'] = """
