@@ -91,7 +91,7 @@ def load_arguments(self, _):
     Versioning = ['Latest', 'Source']
     VirtualMachineScaleSetScaleInRules = ['Default', 'OldestVM', 'NewestVM']
     VMSSZonePlacementPolicy = ['Auto']
-    VMZonePlacementPolicy = ['Any']
+    VMZonePlacementPolicy = ['Any', 'Auto']
     VolumeType = ['DATA', 'OS', 'ALL']
 
     # REUSABLE ARGUMENT DEFINITIONS
@@ -490,9 +490,9 @@ def load_arguments(self, _):
         c.argument('enable_vtpm', enable_vtpm_type)
         c.argument('user_data', help='UserData for the VM. It can be passed in as file or string.', completer=FilesCompleter(), type=file_type)
         c.argument('enable_hibernation', arg_type=get_three_state_flag(), help='The flag that enable or disable hibernation capability on the VM.')
-        c.argument('zone_placement_policy', arg_type=get_enum_type(VMZonePlacementPolicy), help="Specify the policy for virtual machine's placement in availability zone")
-        c.argument('include_zones', nargs='+', help='If "--zone-placement-policy" is set to "Any", availability zone selected by the system must be present in the list of availability zones passed with "--include-zones". If "--include-zones" is not provided, all availability zones in region will be considered for selection.')
-        c.argument('exclude_zones', nargs='+', help='If "--zone-placement-policy" is set to "Any", availability zone selected by the system must not be present in the list of availability zones passed with "excludeZones". If "--exclude-zones" is not provided, all availability zones in region will be considered for selection.')
+        c.argument('zone_placement_policy', arg_type=get_enum_type(VMZonePlacementPolicy), help="Specify the policy for the virtual machine's placement in an availability zone. Use Auto to let the system select a zone during creation. Any remains supported for backward compatibility.")
+        c.argument('include_zones', nargs='+', help='If "--zone-placement-policy" is set to "Any" or "Auto", the availability zone selected by the system must be in this list. If omitted, all availability zones in the region are considered for selection.')
+        c.argument('exclude_zones', nargs='+', help='If "--zone-placement-policy" is set to "Any" or "Auto", the availability zone selected by the system must not be in this list. If omitted, no availability zones are excluded.')
 
     for scope in ['vm create', 'vm update']:
         with self.argument_context(scope) as c:
@@ -502,7 +502,7 @@ def load_arguments(self, _):
             c.argument('enable_user_redeploy_scheduled_events', options_list=['--enable-user-redeploy-scheduled-events', '--enable-redeploy'], arg_type=get_three_state_flag(), help='The configuration parameter used while creating user initiated redeploy scheduled event setting creation.')
             c.argument('scheduled_events_api_version', options_list=['--scheduled-events-api-version', '--se-api-version'], help='Specifies the api-version to determine which Scheduled Events configuration schema version will be delivered.')
             c.argument('enable_all_instance_down', options_list=['--enable-all-instance-down', '--all-instance-down'], arg_type=get_three_state_flag(), help='Specifies if Scheduled Events should be auto-approved when all instances are down. Its default value is true.')
-            c.argument('align_regional_disks_to_vm_zone', options_list=['--align-regional-disks-to-vm-zone', '--align-regional-disks'], arg_type=get_three_state_flag(), help='Specify whether the regional disks should be aligned/moved to the VM zone. This is applicable only for VMs with placement property set. Please note that this change is irreversible.')
+            c.argument('align_regional_disks_to_vm_zone', options_list=['--align-regional-disks-to-vm-zone', '--align-regional-disks'], arg_type=get_three_state_flag(), help='Specify whether the regional disks should be aligned/moved to the VM zone. This is applicable only for VMs with placement.zonePlacementPolicy set to Any. Please note that this change is irreversible.')
             c.argument('key_incarnation_id', type=int, help='Increase the value of this property allows user to reset the key used for securing communication channel between guest and host.')
             c.argument('security_type', arg_type=get_enum_type(SecurityType, default=None), help='Specify the security type of the virtual machine.')
             c.argument('zone_movement', arg_type=get_three_state_flag(), help='Indicates if zone movement is enabled. By default isEnabled is set to false i.e VM can\'t be moved from one zone to another.')
