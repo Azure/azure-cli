@@ -230,7 +230,7 @@ class TelemetrySession:  # pylint: disable=too-many-instance-attributes
         set_custom_properties(result, 'TelemetryVersion', "2.0")
         set_custom_properties(result, 'InstallationId', _get_installation_id)
         set_custom_properties(result, 'ShellType', _get_shell_type)
-        set_custom_properties(result, 'CodingAgent', _detect_coding_agents)
+        set_custom_properties(result, 'CodingAgent', _get_coding_agents)
         set_custom_properties(result, 'UserAzureId', _get_user_azure_id)
         set_custom_properties(result, 'UserAzureSubscriptionId', _get_azure_subscription_id)
         set_custom_properties(result, 'DefaultOutputType',
@@ -620,7 +620,7 @@ def _get_secrets_warning_config():
 
 # internal utility functions
 
-def _detect_coding_agents(environment=None):
+def _get_coding_agents(environment=None):
     environment = os.environ if environment is None else environment
     agents = []
     for label, conditions in _CODING_AGENT_RULES:
@@ -631,7 +631,7 @@ def _detect_coding_agents(environment=None):
             if value and (expected is None or (value.isascii() and value.lower() == expected)):
                 agents.append(label)
                 break
-    return ', '.join(agents) if agents else None
+    return ', '.join(agents)
 
 
 @decorators.suppress_all_exceptions(fallback_return=None)

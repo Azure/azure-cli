@@ -126,61 +126,61 @@ class TestCodingAgentDetection(unittest.TestCase):
     )
 
     def test_each_presence_marker_accepts_nonempty_values(self):
-        from azure.cli.core.telemetry import _detect_coding_agents
+        from azure.cli.core.telemetry import _get_coding_agents
 
         for label, markers in self.PRESENCE_RULES:
             for marker in markers:
                 for value in ('1', '0', 'false', ' \t'):
                     with self.subTest(marker=marker, value=value):
                         environment = {marker: value}
-                        self.assertEqual(_detect_coding_agents(environment), label)
+                        self.assertEqual(_get_coding_agents(environment), label)
                         self.assertEqual(environment, {marker: value})
 
     def test_exact_markers_accept_ascii_case_changes(self):
-        from azure.cli.core.telemetry import _detect_coding_agents
+        from azure.cli.core.telemetry import _get_coding_agents
 
         for label, marker, value in self.EXACT_RULES:
             for candidate in (value, value.upper(), value.swapcase()):
                 with self.subTest(marker=marker, value=candidate):
-                    self.assertEqual(_detect_coding_agents({marker: candidate}), label)
+                    self.assertEqual(_get_coding_agents({marker: candidate}), label)
 
     def test_exact_markers_reject_other_padded_and_non_ascii_values(self):
-        from azure.cli.core.telemetry import _detect_coding_agents
+        from azure.cli.core.telemetry import _get_coding_agents
 
         for _, marker, value in self.EXACT_RULES:
             for candidate in ('', '0', 'false', ' \t', 'unrelated', ' ' + value, value + ' ',
                               '\t' + value + '\n', value + '\u200b', '\uff21' + value[1:]):
                 with self.subTest(marker=marker, value=candidate):
-                    self.assertIsNone(_detect_coding_agents({marker: candidate}))
+                    self.assertEqual(_get_coding_agents({marker: candidate}), '')
         for marker, candidate in (
                 ('AI_AGENT', 'github_copilot_v\u017fcode_agent'),
                 ('AI_AGENT', 'github_cop\u0131lot_app_agent'),
                 ('OR_APP_NAME', 'A\u0131der'),
                 ('OR_APP_NAME', 'OpenHand\u017f')):
             with self.subTest(marker=marker, value=candidate):
-                self.assertIsNone(_detect_coding_agents({marker: candidate}))
+                self.assertEqual(_get_coding_agents({marker: candidate}), '')
 
     def test_missing_empty_and_unrecognized_markers(self):
-        from azure.cli.core.telemetry import _detect_coding_agents
+        from azure.cli.core.telemetry import _get_coding_agents
 
         empty_markers = {marker: '' for _, markers in self.PRESENCE_RULES for marker in markers}
         empty_markers.update({marker: '' for _, marker, _ in self.EXACT_RULES})
         for environment in ({}, empty_markers, {'UNRECOGNIZED_AGENT': '1'},
                             {'COPILOT_AGENT_SESSION_ID': 'synthetic-auth-session'}):
             with self.subTest(environment=environment):
-                self.assertIsNone(_detect_coding_agents(environment))
+                self.assertEqual(_get_coding_agents(environment), '')
 
     def test_explicit_mapping_overrides_ambient_environment_and_retains_key_semantics(self):
-        from azure.cli.core.telemetry import _detect_coding_agents
+        from azure.cli.core.telemetry import _get_coding_agents
 
         with mock.patch.dict(os.environ, {'COPILOT_CLI': '1'}, clear=True):
-            self.assertEqual(_detect_coding_agents(), 'copilot-cli')
-            self.assertEqual(_detect_coding_agents(None), 'copilot-cli')
-            self.assertIsNone(_detect_coding_agents({}))
-            self.assertIsNone(_detect_coding_agents({'claudecode': '1', 'ai_agent': 'github_copilot_app_agent'}))
+            self.assertEqual(_get_coding_agents(), 'copilot-cli')
+            self.assertEqual(_get_coding_agents(None), 'copilot-cli')
+            self.assertEqual(_get_coding_agents({}), '')
+            self.assertEqual(_get_coding_agents({'claudecode': '1', 'ai_agent': 'github_copilot_app_agent'}), '')
 
     def test_all_matches_are_unique_and_in_baseline_order(self):
-        from azure.cli.core.telemetry import _detect_coding_agents
+        from azure.cli.core.telemetry import _get_coding_agents
 
         environment = {marker: '1' for _, markers in reversed(self.PRESENCE_RULES)
                        for marker in reversed(markers)}
@@ -189,22 +189,22 @@ class TestCodingAgentDetection(unittest.TestCase):
                 markers = dict(environment, **{marker: value})
                 labels = {label for label, _ in self.PRESENCE_RULES} | {exact_label}
                 expected = ', '.join(label for label in self.LABEL_ORDER if label in labels)
-                self.assertEqual(_detect_coding_agents(markers), expected)
-        self.assertEqual(_detect_coding_agents({
+                self.assertEqual(_get_coding_agents(markers), expected)
+        self.assertEqual(_get_coding_agents({
             'AI_AGENT': 'github_copilot_vscode_agent', 'COPILOT_AGENT': '1'
         }), 'copilot-vscode')
 
     def test_opencode_uses_only_dotnet_baseline_marker(self):
-        from azure.cli.core.telemetry import _detect_coding_agents
+        from azure.cli.core.telemetry import _get_coding_agents
 
         for value in ('', '1', 'synthetic-pid'):
             with self.subTest(value=value):
                 environment = {'OPENCODE_AI': value, 'OPENCODE_PID': value}
-                self.assertIsNone(_detect_coding_agents(environment))
+                self.assertEqual(_get_coding_agents(environment), '')
                 environment['OPENCODE'] = ''
-                self.assertIsNone(_detect_coding_agents(environment))
+                self.assertEqual(_get_coding_agents(environment), '')
                 environment['OPENCODE'] = '0'
-                self.assertEqual(_detect_coding_agents(environment), 'opencode')
+                self.assertEqual(_get_coding_agents(environment), 'opencode')
 
 
 class TestCodingAgentTelemetry(unittest.TestCase):
@@ -288,8 +288,8 @@ class TestCodingAgentTelemetry(unittest.TestCase):
             for agentic_session in (False, True):
                 with self.subTest(agentic_session=agentic_session):
                     self.session.agentic_session = agentic_session
-                    with mock.patch.object(self.telemetry, '_detect_coding_agents',
-                                           wraps=self.telemetry._detect_coding_agents) as detector:
+                    with mock.patch.object(self.telemetry, '_get_coding_agents',
+                                           wraps=self.telemetry._get_coding_agents) as detector:
                         payload, events = self._command_and_fault_payload()
                     detector.assert_called_once_with()
                     self._assert_existing_properties(events, agentic_session)
@@ -304,7 +304,7 @@ class TestCodingAgentTelemetry(unittest.TestCase):
                                   'synthetic-private-env-value'):
                         self.assertNotIn(value, payload)
 
-    def test_serialized_property_is_absent_without_markers_even_with_agentic_auth(self):
+    def test_serialized_property_is_empty_without_markers_even_with_agentic_auth(self):
         for environment in ({}, {'COPILOT_CLI': '', 'AI_AGENT': ''},
                             {'COPILOT_AGENT_SESSION_ID': 'synthetic-auth-only-session'}):
             for agentic_session in (False, True):
@@ -314,14 +314,14 @@ class TestCodingAgentTelemetry(unittest.TestCase):
                         payload, events = self._command_and_fault_payload()
                     self._assert_existing_properties(events, agentic_session)
                     for event in events:
-                        self.assertNotIn(self.telemetry.AZURE_CLI_PREFIX + 'CodingAgent', event['properties'])
+                        self.assertEqual(event['properties'][self.telemetry.AZURE_CLI_PREFIX + 'CodingAgent'], '')
                     self.assertNotIn('synthetic-auth-only-session', payload)
 
     def test_detector_failure_omits_only_new_property(self):
         for agentic_session in (False, True):
             with self.subTest(agentic_session=agentic_session):
                 self.session.agentic_session = agentic_session
-                with mock.patch.object(self.telemetry, '_detect_coding_agents',
+                with mock.patch.object(self.telemetry, '_get_coding_agents',
                                        side_effect=RuntimeError('synthetic detector failure')) as detector:
                     _, events = self._command_and_fault_payload()
                 detector.assert_called_once_with()
@@ -332,7 +332,7 @@ class TestCodingAgentTelemetry(unittest.TestCase):
     def test_successive_payloads_recheck_environment_without_caching(self):
         prefix = self.telemetry.AZURE_CLI_PREFIX
         for environment, expected in (({'CLAUDECODE': '1'}, 'claude'),
-                                      ({'CODEX_CLI': '1'}, 'codex'), ({}, None)):
+                                      ({'CODEX_CLI': '1'}, 'codex'), ({}, '')):
             with self.subTest(environment=environment):
                 with mock.patch.dict(os.environ, environment, clear=True):
                     self.session.events.clear()
@@ -340,10 +340,7 @@ class TestCodingAgentTelemetry(unittest.TestCase):
                 events = json.loads(payload)['synthetic-instrumentation-key']
                 self.assertEqual(len(events), 1)
                 properties = events[0]['properties']
-                if expected is None:
-                    self.assertNotIn(prefix + 'CodingAgent', properties)
-                else:
-                    self.assertEqual(properties[prefix + 'CodingAgent'], expected)
+                self.assertEqual(properties[prefix + 'CodingAgent'], expected)
 
     def test_custom_events_and_suppressed_generation_do_not_add_detection(self):
         self.telemetry.add_extension_event('synthetic-extension', {'custom': 'extension'},
@@ -353,7 +350,7 @@ class TestCodingAgentTelemetry(unittest.TestCase):
         original_events = json.loads(json.dumps(self.session.events))
         self.telemetry.suppress_new_events()
         with mock.patch.dict(os.environ, {'COPILOT_CLI': '1'}, clear=True), \
-                mock.patch.object(self.telemetry, '_detect_coding_agents') as detector:
+                mock.patch.object(self.telemetry, '_get_coding_agents') as detector:
             payload = self.session.generate_payload()
         detector.assert_not_called()
         self.assertEqual(json.loads(payload), original_events)
@@ -377,7 +374,7 @@ class TestCodingAgentTelemetry(unittest.TestCase):
                     self.save.reset_mock()
                     with mock.patch.dict(os.environ, {'COPILOT_CLI': '1'}, clear=True), \
                             mock.patch.object(self.session, 'generate_payload') as generate, \
-                            mock.patch.object(self.telemetry, '_detect_coding_agents') as detector:
+                            mock.patch.object(self.telemetry, '_get_coding_agents') as detector:
                         entry_point()
                     self.save.assert_not_called()
                     generate.assert_not_called()
@@ -390,8 +387,8 @@ class TestCodingAgentTelemetry(unittest.TestCase):
                 with mock.patch.dict(os.environ, {'COPILOT_CLI': '1'}, clear=True), \
                         mock.patch.object(self.session, 'generate_payload',
                                           wraps=self.session.generate_payload) as generate, \
-                        mock.patch.object(self.telemetry, '_detect_coding_agents',
-                                          wraps=self.telemetry._detect_coding_agents) as detector:
+                        mock.patch.object(self.telemetry, '_get_coding_agents',
+                                          wraps=self.telemetry._get_coding_agents) as detector:
                     entry_point()
                 generate.assert_called_once_with()
                 detector.assert_called_once_with()
