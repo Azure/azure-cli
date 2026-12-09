@@ -693,7 +693,6 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
         self.batch_cmd('batch task delete --job-id {j_id} --task-id {t_id} --yes')
 
     @ResourceGroupPreparer()
-    @StorageAccountPreparer(location='eastus2', name_prefix='clibatchteststor', kind='StorageV2')
     @BatchAccountPreparer()
     def test_batch_job_lifecycle(self, resource_group, batch_account_name):
         self.set_account_info(batch_account_name, resource_group)
@@ -757,6 +756,7 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
         self.batch_cmd('batch pool delete --pool-id {p_id} --yes')
 
     @ResourceGroupPreparer()
+    @StorageAccountPreparer(location='eastus2', name_prefix='clibatchteststor', kind='StorageV2')
     @BatchAccountPreparer()
     def test_batch_pools_and_nodes(
             self,

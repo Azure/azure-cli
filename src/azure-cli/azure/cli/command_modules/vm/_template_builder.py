@@ -1312,65 +1312,66 @@ def build_vmss_resource(cmd, name, computer_name_prefix, location, tags, overpro
 
     # Build OS Profile
     os_profile = {}
-    if computer_name_prefix:
-        os_profile['computerNamePrefix'] = computer_name_prefix
+    if not specialized:
+        if computer_name_prefix:
+            os_profile['computerNamePrefix'] = computer_name_prefix
 
-    if admin_username:
-        os_profile['adminUsername'] = admin_username
+        if admin_username:
+            os_profile['adminUsername'] = admin_username
 
-    if admin_password:
-        os_profile['adminPassword'] = "[parameters('adminPassword')]"
+        if admin_password:
+            os_profile['adminPassword'] = "[parameters('adminPassword')]"
 
-    if ssh_key_values and ssh_key_path:
-        os_profile['linuxConfiguration'] = {
-            'disablePasswordAuthentication': authentication_type == 'ssh',
-            'ssh': {
-                'publicKeys': [
-                    {
-                        'path': ssh_key_path,
-                        'keyData': ssh_key_value
-                    } for ssh_key_value in ssh_key_values
-                ]
+        if ssh_key_values and ssh_key_path:
+            os_profile['linuxConfiguration'] = {
+                'disablePasswordAuthentication': authentication_type == 'ssh',
+                'ssh': {
+                    'publicKeys': [
+                        {
+                            'path': ssh_key_path,
+                            'keyData': ssh_key_value
+                        } for ssh_key_value in ssh_key_values
+                    ]
+                }
             }
-        }
 
-    if custom_data:
-        os_profile['customData'] = b64encode(custom_data)
+        if custom_data:
+            os_profile['customData'] = b64encode(custom_data)
 
-    if secrets:
-        os_profile['secrets'] = secrets
+        if secrets:
+            os_profile['secrets'] = secrets
 
-    if enable_agent is not None:
-        if os_type.lower() == 'linux':
-            if 'linuxConfiguration' not in os_profile:
-                os_profile['linuxConfiguration'] = {}
-            os_profile['linuxConfiguration']['provisionVMAgent'] = enable_agent
-        elif os_type.lower() == 'windows':
-            if 'windowsConfiguration' not in os_profile:
-                os_profile['windowsConfiguration'] = {}
-            os_profile['windowsConfiguration']['provisionVMAgent'] = enable_agent
+        if enable_agent is not None:
+            if os_type.lower() == 'linux':
+                if 'linuxConfiguration' not in os_profile:
+                    os_profile['linuxConfiguration'] = {}
+                os_profile['linuxConfiguration']['provisionVMAgent'] = enable_agent
+            elif os_type.lower() == 'windows':
+                if 'windowsConfiguration' not in os_profile:
+                    os_profile['windowsConfiguration'] = {}
+                os_profile['windowsConfiguration']['provisionVMAgent'] = enable_agent
 
-    if enable_auto_update is not None and os_type.lower() == 'windows':
-        os_profile['windowsConfiguration']['enableAutomaticUpdates'] = enable_auto_update
+        if enable_auto_update is not None and os_type.lower() == 'windows':
+            os_profile['windowsConfiguration']['enableAutomaticUpdates'] = enable_auto_update
 
-    # Windows patch settings
-    if patch_mode is not None and os_type.lower() == 'windows':
-        if patch_mode.lower() not in ['automaticbyos', 'automaticbyplatform', 'manual']:
-            raise InvalidArgumentValueError(
-                'Invalid value of --patch-mode for Windows VMSS. Valid values are AutomaticByOS, '
-                'AutomaticByPlatform, Manual.')
-        os_profile['windowsConfiguration']['patchSettings'] = {
-            'patchMode': patch_mode
-        }
+        # Windows patch settings
+        if patch_mode is not None and os_type.lower() == 'windows':
+            if patch_mode.lower() not in ['automaticbyos', 'automaticbyplatform', 'manual']:
+                raise InvalidArgumentValueError(
+                    'Invalid value of --patch-mode for Windows VMSS. Valid values are AutomaticByOS, '
+                    'AutomaticByPlatform, Manual.')
+            os_profile['windowsConfiguration']['patchSettings'] = {
+                'patchMode': patch_mode
+            }
 
-    # Linux patch settings
-    if patch_mode is not None and os_type.lower() == 'linux':
-        if patch_mode.lower() not in ['automaticbyplatform', 'imagedefault']:
-            raise InvalidArgumentValueError(
-                'Invalid value of --patch-mode for Linux VMSS. Valid values are AutomaticByPlatform, ImageDefault.')
-        os_profile['linuxConfiguration']['patchSettings'] = {
-            'patchMode': patch_mode
-        }
+        # Linux patch settings
+        if patch_mode is not None and os_type.lower() == 'linux':
+            if patch_mode.lower() not in ['automaticbyplatform', 'imagedefault']:
+                raise InvalidArgumentValueError(
+                    'Invalid value of --patch-mode for Linux VMSS. Valid values are AutomaticByPlatform, ImageDefault.')
+            os_profile['linuxConfiguration']['patchSettings'] = {
+                'patchMode': patch_mode
+            }
 
     # Build VMSS
     nic_config = {}
@@ -1495,7 +1496,8 @@ def build_vmss_resource(cmd, name, computer_name_prefix, location, tags, overpro
         virtual_machine_profile['extensionProfile'] = {
             'extensions': health_extension
         }
-        os_profile['customData'] = b64encode(application_health_data)
+        if not specialized:
+            os_profile['customData'] = b64encode(application_health_data)
 
     if enable_spot_restore and cmd.supported_api_version(min_api='2021-04-01',
                                                          operation_group='virtual_machine_scale_sets'):
