@@ -42,7 +42,7 @@ It will trigger [CI pipeline](https://dev.azure.com/azclitools/release/_build?de
 
 ## Phase 1.5
 1. Triggering [Azure CLI Release-Corp](https://dev.azure.com/azclitools/release/_release?definitionId=27) pipeline.
-2. Starting [Azure CLI Release-AME](https://msazure.visualstudio.com/One/_release?definitionId=67158) pipeline.
+2. Starting [Azure CLI Release-AME](https://dev.azure.com/azclitools/release/_release?definitionId=56) pipeline.
 3. Inform Azure Cloud Shell team via email about the new release artifact availability for their consumption.
 
 Trigger **Azure CLI Release-Corp** pipeline, enter the details:
