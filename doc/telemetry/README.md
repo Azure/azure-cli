@@ -61,6 +61,7 @@ All Azure CLI data is stored in a large json named `Properties` in table `RawEve
     - `context.default.vs.core.os.platform`: OS platform
     - `context.default.azurecli.source`: `az`/`completer`. It's `completer` if we found argument auto complete settings in OS environment variable.
     - `context.default.azurecli.environmentvariables`: It logs customer's environment variables starting with `AZURE_CLI`
+    - `context.default.azurecli.codingagent`: Recognized coding-agent environment labels, e.g., `copilot-cli, codex`. Omitted when no marker matches or detection fails. This indicates environment markers, not proof of agent execution.
     - `context.default.azurecli.extensionname`: It logs the extension name and version in the format of `{extension_name}@{extension_version}` if the command is from CLI extension.
     - `context.default.azurecli.installer`: value of os environment variable `AZ_INSTALLER`
     - `context.default.azurecli.error_type`: It logs the exception class name.
