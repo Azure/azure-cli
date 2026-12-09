@@ -359,10 +359,95 @@ def _ensure_location_allowed(cmd, location, resource_provider, resource_type):
             raise ValidationError(f"Location '{location}' is not currently supported. To get list of supported locations, run `az provider show -n {resource_provider} --query \"resourceTypes[?resourceType=='{resource_type}'].locations\"`")
 
 
+def _load_json_flag_value(value):
+    """Return `value` parsed as a JSON object or array, or None if it is not one.
+
+    Values of list arguments such as --env-vars or --secrets can be JSON, typed inline or read from a
+    file with the generic `@<file>` syntax, so that many or long values don't have to fit on the command line.
+    """
+    stripped = value.strip()
+    if not stripped.startswith(('{', '[')):
+        return None
+    try:
+        parsed = json.loads(stripped)
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, (dict, list)) else None
+
+
+def _expand_json_flag_values(values, flags_from_json):
+    """Replace each JSON value in `values` with the equivalent `<key>=<value>` flags; keep the other values as they are."""
+    expanded = []
+    for value in values:
+        parsed = _load_json_flag_value(value)
+        expanded.extend(flags_from_json(parsed) if parsed is not None else [value])
+    return expanded
+
+
+def _flags_from_json_object(parsed, error_message):
+    flags = []
+    for key, value in parsed.items():
+        if not isinstance(value, str):
+            raise ValidationError(error_message)
+        flags.append(f"{key}={value}")
+    return flags
+
+
+def _get_json_list_item_name(item, error_message):
+    if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+        raise ValidationError(error_message)
+    return item["name"]
+
+
+ENV_VAR_JSON_FORMAT_ERROR = ("Environment variables in JSON must be an object {\"<key>\": \"<value>\", \"<key>\": \"secretref:<secret-name>\"} "
+                             "or a list of {\"name\": \"<key>\", \"value\": \"<value>\"} and {\"name\": \"<key>\", \"secretRef\": \"<secret-name>\"} items.")
+
+
+def _env_var_flags_from_json(parsed):
+    if isinstance(parsed, dict):
+        return _flags_from_json_object(parsed, ENV_VAR_JSON_FORMAT_ERROR)
+    flags = []
+    for item in parsed:
+        name = _get_json_list_item_name(item, ENV_VAR_JSON_FORMAT_ERROR)
+        value, secret_ref = item.get("value"), item.get("secretRef")
+        if secret_ref:
+            if not isinstance(secret_ref, str) or value:
+                raise ValidationError(ENV_VAR_JSON_FORMAT_ERROR)
+            flags.append(f"{name}=secretref:{secret_ref}")
+        elif isinstance(value, str):
+            flags.append(f"{name}={value}")
+        else:
+            raise ValidationError(ENV_VAR_JSON_FORMAT_ERROR)
+    return flags
+
+
+SECRET_JSON_FORMAT_ERROR = ("Secrets in JSON must be an object {\"<key>\": \"<value>\", \"<key>\": \"keyvaultref:<keyvaulturl>,identityref:<identityId>\"} "
+                            "or a list of {\"name\": \"<key>\", \"value\": \"<value>\"} and "
+                            "{\"name\": \"<key>\", \"keyVaultUrl\": \"<keyvaulturl>\", \"identity\": \"<identityId>\"} items.")
+
+
+def _secret_flags_from_json(parsed):
+    if isinstance(parsed, dict):
+        return _flags_from_json_object(parsed, SECRET_JSON_FORMAT_ERROR)
+    flags = []
+    for item in parsed:
+        name = _get_json_list_item_name(item, SECRET_JSON_FORMAT_ERROR)
+        value, kv_url, identity = item.get("value"), item.get("keyVaultUrl"), item.get("identity")
+        if kv_url:
+            if not isinstance(kv_url, str) or not isinstance(identity, str) or not identity or value:
+                raise ValidationError(SECRET_JSON_FORMAT_ERROR)
+            flags.append(f"{name}=keyvaultref:{kv_url},identityref:{identity}")
+        elif isinstance(value, str):
+            flags.append(f"{name}={value}")
+        else:
+            raise ValidationError(SECRET_JSON_FORMAT_ERROR)
+    return flags
+
+
 def parse_env_var_flags(env_list, is_update_containerapp=False):
     env_pairs = {}
 
-    for pair in env_list:
+    for pair in _expand_json_flag_values(env_list, _env_var_flags_from_json):
         key_val = pair.split('=', 1)
         if len(key_val) != 2:
             if is_update_containerapp:
@@ -393,7 +478,7 @@ def parse_secret_flags(secret_list):
     secret_entries = []
     secret_var_def = []
 
-    for secret in secret_list:
+    for secret in _expand_json_flag_values(secret_list, _secret_flags_from_json):
         key_val = secret.split('=', 1)
         if len(key_val) != 2:
             raise ValidationError("Secrets must be in format \"<key>=<value> <key>=<value> ...\" or \"<key>=<keyvaultref:keyvaulturl,identityref:indentityId> ...\".")
