@@ -308,6 +308,15 @@ class EnvVarAndSecretFlagsTest(unittest.TestCase):
             [{"name": "A", "value": "x=y"}, {"name": "B", "secretRef": "s"}, {"name": "C", "value": ""}],
             parse_env_var_flags([json.dumps(env)]))
 
+    def test_env_vars_json_list_keeps_literal_values(self):
+        # List items are explicit: a value that looks like a reference stays a value
+        env = [{"name": "A", "value": "secretref:literal"}, {"name": "B", "value": "x secretref:y"}]
+        self.assertEqual(env, parse_env_var_flags([json.dumps(env)]))
+
+    def test_env_vars_json_list_duplicates(self):
+        with self.assertRaises(ValidationError):
+            parse_env_var_flags(['[{"name": "A", "value": "1"}]', "A=2"])
+
     def test_env_vars_json_mixed_with_key_value_keeps_order(self):
         self.assertEqual(
             [{"name": "A", "value": "1"}, {"name": "B", "value": "2"}, {"name": "C", "value": "3"}],
@@ -361,6 +370,19 @@ class EnvVarAndSecretFlagsTest(unittest.TestCase):
              {"name": "b", "value": "", "keyVaultUrl": self.KV_URL, "identity": "system"},
              {"name": "c", "value": "2", "keyVaultUrl": "", "identity": ""}],
             parse_secret_flags([json.dumps(secrets), "c=2"]))
+
+    def test_secrets_json_list_keeps_literal_values(self):
+        # List items are explicit: a value that looks like a Key Vault reference stays a value
+        reference_like = f"keyvaultref:{self.KV_URL},identityref:system"
+        secrets = [{"name": "a", "value": "keyvaultref:literal"}, {"name": "b", "value": reference_like}]
+        self.assertEqual(
+            [{"name": "a", "value": "keyvaultref:literal", "keyVaultUrl": "", "identity": ""},
+             {"name": "b", "value": reference_like, "keyVaultUrl": "", "identity": ""}],
+            parse_secret_flags([json.dumps(secrets)]))
+
+    def test_secrets_json_list_duplicates(self):
+        with self.assertRaises(ValidationError):
+            parse_secret_flags(['[{"name": "a", "value": "1"}]', "a=2"])
 
     def test_secrets_json_invalid(self):
         # `az containerapp show` lists secret names without values: they can't be set back as they are
