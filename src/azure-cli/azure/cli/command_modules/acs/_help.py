@@ -404,7 +404,8 @@ parameters:
     short-summary: Disable public fqdn feature for private cluster.
   - name: --api-server-authorized-ip-ranges
     type: string
-    short-summary: Comma-separated list of authorized apiserver IP ranges. Set to 0.0.0.0/32 to restrict apiserver traffic to node pools.
+    short-summary: Comma-separated list of authorized API server IP ranges or service tags. Set to 0.0.0.0/32 to restrict apiserver traffic to node pools.
+    long-summary: AKS validates service tag names and combinations. Service tags are supported for public clusters, including those using API Server VNet Integration.
   - name: --enable-managed-identity
     type: bool
     short-summary: Using a system assigned managed identity to manage cluster resource group. You can explicitly specify "--service-principal" and "--client-secret" to disable managed identity, otherwise it will be enabled.
@@ -754,6 +755,8 @@ examples:
     text: az aks create -g MyResourceGroup -n MyManagedCluster --load-balancer-sku basic --vm-set-type AvailabilitySet
   - name: Create a kubernetes cluster with authorized apiserver IP ranges.
     text: az aks create -g MyResourceGroup -n MyManagedCluster --api-server-authorized-ip-ranges 193.168.1.0/24,194.168.1.0/24,195.168.1.0
+  - name: Create a cluster allowing an Azure service tag and a CIDR range to access the API server.
+    text: az aks create -g MyResourceGroup -n MyManagedCluster --api-server-authorized-ip-ranges AzureCloud.eastus2,193.168.1.0/24
   - name: Create a kubernetes cluster which enables managed identity.
     text: az aks create -g MyResourceGroup -n MyManagedCluster --enable-managed-identity
   - name: Create a kubernetes cluster with userDefinedRouting, standard load balancer SKU and a custom subnet preconfigured with a route table
@@ -945,7 +948,8 @@ parameters:
     short-summary: Disable the 'acrpull' role assignment to the ACR specified by name or resource ID.
   - name: --api-server-authorized-ip-ranges
     type: string
-    short-summary: Comma-separated list of authorized apiserver IP ranges. Set to "" to allow all traffic on a previously restricted cluster. Set to 0.0.0.0/32 to restrict apiserver traffic to node pools.
+    short-summary: Comma-separated list of authorized API server IP ranges or service tags. Set to "" to allow all traffic on a previously restricted cluster. Set to 0.0.0.0/32 to restrict apiserver traffic to node pools.
+    long-summary: AKS validates service tag names and combinations. Service tags are supported for public clusters, including those using API Server VNet Integration.
   - name: --enable-aad
     type: bool
     short-summary: Enable managed AAD feature for cluster.
@@ -1401,6 +1405,8 @@ examples:
     text: az aks update -g MyResourceGroup -n MyManagedCluster --attach-acr acrName
   - name: Update a kubernetes cluster with authorized apiserver ip ranges.
     text: az aks update -g MyResourceGroup -n MyManagedCluster --api-server-authorized-ip-ranges 193.168.1.0/24,194.168.1.0/24
+  - name: Update a cluster to allow an Azure service tag and a CIDR range to access the API server.
+    text: az aks update -g MyResourceGroup -n MyManagedCluster --api-server-authorized-ip-ranges AzureCloud.eastus2,193.168.1.0/24
   - name: Disable authorized apiserver ip ranges feature for a kubernetes cluster.
     text: az aks update -g MyResourceGroup -n MyManagedCluster --api-server-authorized-ip-ranges ""
   - name: Restrict apiserver traffic in a kubernetes cluster to agentpool nodes.
