@@ -134,7 +134,7 @@ def list_feature(cmd,
 
     try:
         feature_flags = feature_flag_client.list_feature_flags(name_filter=feature_name,
-                                                               label_filter=label,
+                                                               label_filter=_get_label_filter(label),
                                                                tags_filter=tags)
     except HttpResponseError as exception:
         raise CLIErrors.AzureResponseError("Failed to read enhanced feature flag(s) that match the specified feature and label. " + str(exception))
@@ -164,7 +164,7 @@ def delete_feature(cmd,
     try:
         feature_flags = feature_flag_client.list_feature_flags(
             name_filter=feature_name,
-            label_filter=SearchFilterOptions.EMPTY_LABEL if label is None else label,
+            label_filter=_get_label_filter(SearchFilterOptions.EMPTY_LABEL if label is None else label),
             tags_filter=tags)
         feature_flags = list(feature_flags)
     except HttpResponseError as exception:
@@ -273,6 +273,11 @@ def _encode_filter_parameter(value):
     if value is None or isinstance(value, str):
         return value
     return json.dumps(value, separators=(',', ':'), ensure_ascii=False)
+
+
+def _get_label_filter(label):
+    # The /ff API matches the null label with a NUL character, not the /kv literal "\0".
+    return "\0" if label == SearchFilterOptions.EMPTY_LABEL else label
 
 
 def _serialize_feature_flag(feature_flag, fields=None):
