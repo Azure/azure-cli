@@ -129,7 +129,7 @@ def validate_ip_ranges(namespace):
             if ip.version == 6:
                 raise CLIError("--api-server-authorized-ip-ranges cannot be IPv6 addresses")
         except ValueError:
-            raise CLIError("--api-server-authorized-ip-ranges should be a list of IPv4 addresses or CIDRs")
+            logger.debug("Deferring validation of '%s' as a service tag to the AKS API.", ip)
 
 
 def validate_namespace_name(namespace):

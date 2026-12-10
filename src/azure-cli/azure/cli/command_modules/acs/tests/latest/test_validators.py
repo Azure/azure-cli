@@ -20,25 +20,33 @@ from azure.cli.core.util import CLIError
 
 
 class TestValidateIPRanges(unittest.TestCase):
+    def test_service_tags(self):
+        for ip_ranges in (
+            "AzureCloud",
+            "AzureCloud.eastus2",
+            "AzureCloud.EastUS2, 193.168.1.0/24, 194.168.1.1",
+            "193.168.1.0/24, AzureCloud.eastus2",
+            "AzureCloud, AzureCloud.eastus2",
+        ):
+            validators.validate_ip_ranges(Namespace(ip_ranges))
+
     def test_simultaneous_allow_and_disallow_with_spaces(self):
-        api_server_authorized_ip_ranges = " 0.0.0.0/32 , 129.1.1.1.1 "
-        namespace = Namespace(api_server_authorized_ip_ranges)
         err = ("Setting --api-server-authorized-ip-ranges to 0.0.0.0/32 is not allowed with other IP ranges."
                "Refer to https://aka.ms/aks/whitelist for more details")
 
-        with self.assertRaises(CLIError) as cm:
-            validators.validate_ip_ranges(namespace)
-        self.assertEqual(str(cm.exception), err)
+        for ip_ranges in (" 0.0.0.0/32 , 129.1.1.1.1 ", "AzureCloud, 0.0.0.0/32"):
+            with self.assertRaises(CLIError) as cm:
+                validators.validate_ip_ranges(Namespace(ip_ranges))
+            self.assertEqual(str(cm.exception), err)
 
     def test_simultaneous_enable_and_disable_with_spaces(self):
         # an entry of "", 129.1.1.1.1 from command line is translated into " , 129.1.1.1.1"
-        api_server_authorized_ip_ranges = " , 129.1.1.1.1"
-        namespace = Namespace(api_server_authorized_ip_ranges)
         err = "--api-server-authorized-ip-ranges cannot be disabled and simultaneously enabled"
 
-        with self.assertRaises(CLIError) as cm:
-            validators.validate_ip_ranges(namespace)
-        self.assertEqual(str(cm.exception), err)
+        for ip_ranges in (" , 129.1.1.1.1", "AzureCloud, "):
+            with self.assertRaises(CLIError) as cm:
+                validators.validate_ip_ranges(Namespace(ip_ranges))
+            self.assertEqual(str(cm.exception), err)
 
     def test_disable_authorized_ip_ranges(self):
         api_server_authorized_ip_ranges = ''
@@ -46,31 +54,25 @@ class TestValidateIPRanges(unittest.TestCase):
         validators.validate_ip_ranges(namespace)
 
     def test_local_ip_address(self):
-        api_server_authorized_ip_ranges = "192.168.0.0,192.168.0.0/16"
-        namespace = Namespace(api_server_authorized_ip_ranges)
         err = "--api-server-authorized-ip-ranges must be global non-reserved addresses or CIDRs"
 
-        with self.assertRaises(CLIError) as cm:
-            validators.validate_ip_ranges(namespace)
-        self.assertEqual(str(cm.exception), err)
+        for ip_ranges in ("192.168.0.0,192.168.0.0/16", "AzureCloud,192.168.0.0/16"):
+            with self.assertRaises(CLIError) as cm:
+                validators.validate_ip_ranges(Namespace(ip_ranges))
+            self.assertEqual(str(cm.exception), err)
 
-    def test_invalid_ip(self):
-        api_server_authorized_ip_ranges = "193.168.0"
-        namespace = Namespace(api_server_authorized_ip_ranges)
-        err = "--api-server-authorized-ip-ranges should be a list of IPv4 addresses or CIDRs"
-
-        with self.assertRaises(CLIError) as cm:
-            validators.validate_ip_ranges(namespace)
-        self.assertEqual(str(cm.exception), err)
+    def test_non_ip_entries_are_validated_by_service(self):
+        for ip_ranges in ("193.168.0", "UnknownServiceTag"):
+            validators.validate_ip_ranges(Namespace(ip_ranges))
 
     def test_IPv6(self):
-        api_server_authorized_ip_ranges = "3ffe:1900:4545:3:200:f8ff:fe21:67cf"
-        namespace = Namespace(api_server_authorized_ip_ranges)
+        ipv6 = "3ffe:1900:4545:3:200:f8ff:fe21:67cf"
         err = "--api-server-authorized-ip-ranges cannot be IPv6 addresses"
 
-        with self.assertRaises(CLIError) as cm:
-            validators.validate_ip_ranges(namespace)
-        self.assertEqual(str(cm.exception), err)
+        for ip_ranges in (ipv6, "AzureCloud," + ipv6):
+            with self.assertRaises(CLIError) as cm:
+                validators.validate_ip_ranges(Namespace(ip_ranges))
+            self.assertEqual(str(cm.exception), err)
 
 
 class Namespace:
