@@ -126,6 +126,14 @@ def load_arguments(self, _):  # pylint: disable=too-many-statements
         with self.argument_context(scope, arg_group="Permissions and Role Assignment") as c:
             c.argument("role_assignment_mode", arg_type=get_enum_type(AbacRoleAssignmentMode), help="Role assignment mode of the registry. For more information on this feature, see https://aka.ms/acr/auth/abac. The Default is rbac.")
 
+    for scope in ['acr create', 'acr update']:
+        with self.argument_context(scope) as c:
+            c.argument('single_region_write', arg_type=get_enum_type(['Enabled', 'Disabled']), is_preview=True,
+                       help="Route supported artifact writes to the registry's home region "
+                            "(the region where it was created). Requires service feature enablement and a supporting "
+                            "SDK. If omitted, no value is sent; the service defaults new registries to Disabled "
+                            "and preserves the setting on existing registries.")
+
     with self.argument_context('acr create', arg_group="Customer managed key") as c:
         c.argument('identity', help="Use assigned managed identity resource id or name if in the same resource group")
         c.argument('key_encryption_key', help="Azure Key Vault or Managed HSM key URI. To enable automated rotation, provide a versionless key URI. For manual rotation, provide a versioned key URI.")
