@@ -10,7 +10,7 @@ import re
 import shutil
 from knack.util import CLIError
 from knack.log import get_logger
-from azure.cli.core.azclierror import InvalidArgumentValueError, RequiredArgumentMissingError
+from azure.cli.core.azclierror import ArgumentUsageError, InvalidArgumentValueError, RequiredArgumentMissingError
 from azure.cli.core.util import user_confirmation
 from ._constants import AbacRoleAssignmentMode, get_managed_sku, get_premium_sku
 from ._utils import (
@@ -80,7 +80,8 @@ def acr_create(cmd,
                regional_endpoints=None,
                data_endpoint_enabled=None,
                endpoint_protocol=None,
-               writable_cache_repos=None):
+               writable_cache_repos=None,
+               single_region_write=None):
     if default_action and sku not in get_premium_sku(cmd):
         raise CLIError(NETWORK_RULE_NOT_SUPPORTED)
 
@@ -96,6 +97,9 @@ def acr_create(cmd,
     Registry, Sku, NetworkRuleSet = cmd.get_models('Registry', 'Sku', 'NetworkRuleSet')
     registry = Registry(location=location, sku=Sku(name=sku), admin_user_enabled=admin_enabled,
                         zone_redundancy=zone_redundancy, tags=tags)
+    if single_region_write is not None:
+        _configure_single_region_write(registry, single_region_write)
+
     if default_action:
         registry.network_rule_set = NetworkRuleSet(default_action=default_action)
 
@@ -174,7 +178,11 @@ def acr_update_custom(cmd,
                       role_assignment_mode=None,
                       regional_endpoints=None,
                       endpoint_protocol=None,
-                      writable_cache_repos=None):
+                      writable_cache_repos=None,
+                      single_region_write=None):
+    if single_region_write is not None:
+        _configure_single_region_write(instance, single_region_write)
+
     if sku is not None:
         Sku = cmd.get_models('Sku')
         instance.sku = Sku(name=sku)
@@ -216,6 +224,14 @@ def acr_update_custom(cmd,
     _handle_export_policy(cmd, instance, allow_exports)
 
     return instance
+
+
+def _configure_single_region_write(registry, single_region_write):
+    if not hasattr(registry, 'single_region_write'):
+        raise ArgumentUsageError(
+            "The installed azure-mgmt-containerregistry SDK does not support --single-region-write.",
+            recommendation="Use a CLI release with a supporting SDK once available, or omit --single-region-write.")
+    registry.single_region_write = single_region_write
 
 
 def _configure_public_network_access(cmd, registry, enabled):
