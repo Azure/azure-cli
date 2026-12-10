@@ -92,10 +92,8 @@ helps['containerapp update'] = """
       text: |
           az containerapp update -n my-containerapp -g MyResourceGroup \\
               --set-env-vars @env.json
-    - name: Replace all environment variables with the ones exported from another container app.
+    - name: Replace all environment variables with the ones in a JSON file, such as the env list of another container app exported with 'az containerapp show'.
       text: |
-          az containerapp show -n my-source-app -g MyResourceGroup -o json \\
-              --query "properties.template.containers[0].env" > env.json
           az containerapp update -n my-containerapp -g MyResourceGroup \\
               --replace-env-vars @env.json
 """

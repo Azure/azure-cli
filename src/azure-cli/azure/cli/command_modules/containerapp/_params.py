@@ -17,8 +17,8 @@ from ._validators import (validate_memory, validate_cpu, validate_managed_env_na
                           validate_storage_name_or_id, validate_cors_max_age, validate_allow_insecure)
 from ._constants import UNAUTHENTICATED_CLIENT_ACTION, FORWARD_PROXY_CONVENTION, MAXIMUM_CONTAINER_APP_NAME_LENGTH, LOG_TYPE_CONSOLE, LOG_TYPE_SYSTEM
 
-ENV_VARS_JSON_HELP = " Also accepts JSON, inline or from a file with '@<file>': an object {\"key\": \"value\"} or a list of {\"name\": ..., \"value\": ...} and {\"name\": ..., \"secretRef\": ...} items, the format of 'properties.template.containers[].env' in 'az containerapp show'."
-SECRETS_JSON_HELP = " Also accepts JSON, inline or from a file with '@<file>': an object {\"key\": \"value\"} or a list of {\"name\": ..., \"value\": ...} and {\"name\": ..., \"keyVaultUrl\": ..., \"identity\": ...} items, the format of 'secret list --show-values'."
+ENV_VARS_JSON_HELP = " Also accepts JSON, inline or from a file with `@<file>`: an object {\"key\": \"value\"} or a list of {\"name\": ..., \"value\": ...} and {\"name\": ..., \"secretRef\": ...} items, the format of 'properties.template.containers[].env' in 'az containerapp show'."
+SECRETS_JSON_HELP = " Also accepts JSON, inline or from a file with `@<file>`: an object {\"key\": \"value\"} or a list of {\"name\": ..., \"value\": ...} and {\"name\": ..., \"keyVaultUrl\": ..., \"identity\": ...} items, the format of 'secret list --show-values'."
 
 
 def load_arguments(self, _):
