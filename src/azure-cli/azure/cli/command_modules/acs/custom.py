@@ -3068,10 +3068,11 @@ def k8s_install_kubectl(cmd, client_version='latest', install_location=None, sou
     """
 
     if not source_url:
+        if cmd.cli_ctx.cloud.name.lower() == 'azurechinacloud':
+            _k8s_install_cli_from_registry('kubectl', _KUBECTL_REPOSITORY, client_version, install_location,
+                                           arch, _KUBECTL_INSTALL_OPTIONS)
+            return
         source_url = "https://dl.k8s.io/release"
-        cloud_name = cmd.cli_ctx.cloud.name
-        if cloud_name.lower() == 'azurechinacloud':
-            source_url = 'https://mirror.azure.cn/kubernetes/kubectl'
 
     if client_version == 'latest':
         latest_version_url = source_url + '/stable.txt'
@@ -3127,14 +3128,7 @@ def k8s_install_kubectl(cmd, client_version='latest', install_location=None, sou
 
 
 # get the latest version of kubelogin
-def _get_latest_kubelogin_version(cloud_name, gh_token=None):
-    if cloud_name.lower() == 'azurechinacloud':
-        latest_release_url = 'https://mirror.azure.cn/kubernetes/kubelogin/latest'
-        logger.warning(
-            'No version specified, will get the latest version of kubelogin from "%s"', latest_release_url)
-        latest_release = _urlopen_read(latest_release_url, gh_token=gh_token)
-        return json.loads(latest_release)['tag_name'].strip()
-
+def _get_latest_kubelogin_version(gh_token=None):
     latest_release_url = 'https://api.github.com/repos/Azure/kubelogin/releases/latest'
     fallback_url = 'https://github.com/Azure/kubelogin/releases/latest/download/kubelogin-version.txt'
     logger.warning(
@@ -3172,12 +3166,20 @@ def k8s_install_kubelogin(cmd, client_version='latest', install_location=None, s
     cloud_name = cmd.cli_ctx.cloud.name
 
     if not source_url:
-        source_url = 'https://github.com/Azure/kubelogin/releases/download'
         if cloud_name.lower() == 'azurechinacloud':
-            source_url = 'https://mirror.azure.cn/kubernetes/kubelogin'
+            _k8s_install_cli_from_registry('kubelogin', _KUBELOGIN_REPOSITORY, client_version, install_location,
+                                           arch, _KUBELOGIN_INSTALL_OPTIONS)
+            return
+        source_url = 'https://github.com/Azure/kubelogin/releases/download'
 
     if client_version == 'latest':
-        client_version = _get_latest_kubelogin_version(cloud_name, gh_token=gh_token)
+        if cloud_name.lower() == 'azurechinacloud':
+            # The latest version is the highest vX.Y.Z tag in the CLI registry, also when downloading from
+            # --kubelogin-base-src-url.
+            client_version = _get_latest_version_from_registry('kubelogin', _KUBELOGIN_REPOSITORY,
+                                                               _KUBELOGIN_INSTALL_OPTIONS)
+        else:
+            client_version = _get_latest_kubelogin_version(gh_token=gh_token)
     else:
         client_version = "v%s" % client_version
 
@@ -3221,6 +3223,84 @@ def k8s_install_kubelogin(cmd, client_version='latest', install_location=None, s
         shutil.move(download_path, install_location)
     os.chmod(install_location, os.stat(install_location).st_mode |
              stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    if system == 'Windows':
+        handle_windows_post_install(install_dir, cli)
+    else:
+        logger.warning('Please ensure that %s is in your search PATH, so the `%s` command can be found.',
+                       install_dir, cli)
+
+
+_CLI_REGISTRY = 'mcr.azure.cn'
+_KUBELOGIN_REPOSITORY = 'aks/packages/cli/azure/kubelogin'
+_KUBECTL_REPOSITORY = 'aks/packages/cli/kubernetes/kubectl'
+# `az aks install-cli` options of each CLI, and its upstream release URL (for --*-base-src-url), named in error
+# recommendations.
+_KUBECTL_INSTALL_OPTIONS = {
+    'version': '--client-version', 'source_url': '--base-src-url', 'install_location': '--install-location',
+    'upstream_url': 'https://dl.k8s.io/release'}
+_KUBELOGIN_INSTALL_OPTIONS = {
+    'version': '--kubelogin-version', 'source_url': '--kubelogin-base-src-url',
+    'install_location': '--kubelogin-install-location',
+    'upstream_url': 'https://github.com/Azure/kubelogin/releases/download'}
+
+
+def _get_latest_version_from_registry(cli_name, repository, options):
+    """Highest vX.Y.Z tag of `repository` in the CLI registry."""
+    from azure.cli.command_modules.acs._oci_binary_installer import OciRegistryClient
+    reference = '{}/{}'.format(_CLI_REGISTRY, repository)
+    logger.warning('No version specified, will get the latest version of %s from "%s"', cli_name, reference)
+    try:
+        return OciRegistryClient(_CLI_REGISTRY, repository).resolve_latest_version()
+    except ClientRequestError as ex:
+        raise ClientRequestError(
+            'Failed to get the latest version of {} from {}: {}'.format(cli_name, reference, ex),
+            recommendation='Please retry later, or specify a version with {}.'.format(options['version'])) from ex
+
+
+def _k8s_install_cli_from_registry(cli_name, repository, client_version, install_location, arch, options):
+    """Install `cli_name` from the CLI OCI registry. `options` (_KUBECTL_INSTALL_OPTIONS / _KUBELOGIN_INSTALL_OPTIONS)
+    names the command options and the upstream release URL used in error recommendations."""
+    from azure.cli.command_modules.acs._oci_binary_installer import install_binary_from_registry
+
+    system = platform.system()
+    if system == 'Windows':
+        os_name, binary_name, arch = 'windows', cli_name + '.exe', 'amd64'
+    elif system in ('Linux', 'Darwin'):
+        os_name, binary_name = system.lower(), cli_name
+        if arch is None:
+            arch = get_arch_for_cli_binary()
+    else:
+        raise UnknownError("Unsupported system '{}'.".format(system))
+
+    validate_install_location(install_location, binary_name)
+    install_dir, cli = os.path.dirname(install_location), os.path.basename(install_location)
+
+    version = client_version if client_version == 'latest' else 'v{}'.format(client_version.lstrip('vV'))
+    try:
+        if not os.path.exists(install_dir):
+            os.makedirs(install_dir)
+        install_binary_from_registry(_CLI_REGISTRY, repository, cli_name, version, os_name, arch, install_location)
+        os.chmod(install_location, os.stat(install_location).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    except ResourceNotFoundError as ex:
+        # The version (or this platform of it) is not published to the registry: point to the upstream release.
+        example_version = version.lstrip('v') if version != 'latest' else '<version>'
+        raise ResourceNotFoundError(
+            'Failed to install {} from {}/{}: {}'.format(cli_name, _CLI_REGISTRY, repository, ex),
+            recommendation='To install this version from its upstream release instead, specify the version and '
+                           'the source explicitly, for example: az aks install-cli {} {} {} {}'.format(
+                               options['version'], example_version, options['source_url'],
+                               options['upstream_url'])) from ex
+    except ClientRequestError as ex:
+        raise ClientRequestError(
+            'Failed to install {} from {}/{}: {}'.format(cli_name, _CLI_REGISTRY, repository, ex),
+            recommendation='Please retry later, or use {} to download {} from another source.'.format(
+                options['source_url'], cli_name)) from ex
+    except OSError as ex:
+        raise FileOperationError(
+            'Failed to install {} to "{}": {}'.format(cli_name, install_location, ex),
+            recommendation='Use {} to install to a writable directory, or make sure {} is not running.'.format(
+                options['install_location'], cli_name)) from ex
 
     if system == 'Windows':
         handle_windows_post_install(install_dir, cli)
