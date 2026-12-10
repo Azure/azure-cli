@@ -525,7 +525,10 @@ def load_arguments(self, _):
                    completer=FilesCompleter(), validator=validate_enhanced_feature_flag_input,
                    help="The entire enhanced feature flag, using the same property names, casing and types as the "
                         "data-plane API and 'az appconfig enhanced-feature-flag show' (name, enabled, description, "
-                        "conditions, allocation, variants, telemetry, tags). Accepts a JSON object, a shorthand-syntax "
+                        "conditions, allocation, variants, telemetry, tags). Filter parameter values must be strings. "
+                        "Encode structured values, such as the Audience of a Microsoft.Targeting filter, as JSON strings. "
+                        "See https://learn.microsoft.com/azure/azure-app-configuration/rest-api-enhanced-feature-flag?pivots=v26-05-preview "
+                        "for the schema. Accepts a JSON object, a shorthand-syntax "
                         "object, a file path with @ prefix (e.g. @flag.json), or @- to read from stdin. Providing --flag "
                         "replaces the entire feature flag and cannot be combined with --description, "
                         "--requirement-type or --telemetry-enabled. A string feature flag name is required, either inside "
