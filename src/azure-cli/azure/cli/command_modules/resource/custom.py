@@ -58,6 +58,7 @@ from ._bicep import (
     validate_bicep_target_scope,
     bicep_version_greater_than_or_equal_to
 )
+from ._bicep_survey import register_bicep_survey_hook
 
 from ._utils import _build_preflight_error_message, _build_http_response_error_message
 
@@ -1723,6 +1724,14 @@ def update_resource_group(instance, tags=None):
     return instance
 
 
+def _finalize_group_template_export(cli_ctx, result, export_format):
+    if export_format and export_format.lower() == "bicep":
+        if not result.error:
+            register_bicep_survey_hook(cli_ctx)
+        return result.output
+    return result.template
+
+
 def export_group_as_template(
         cmd, resource_group_name, include_comments=False, include_parameter_default_value=False, resource_ids=None, skip_resource_name_params=False, skip_all_params=False, export_format=None):
     """Captures a resource group as a template.
@@ -1794,7 +1803,7 @@ def export_group_as_template(
         for detail in getattr(error, 'details', None) or []:
             logger.error(detail.message)
 
-    return result.output if export_format and export_format.lower() == "bicep" else result.template
+    return _finalize_group_template_export(cmd.cli_ctx, result, export_format)
 
 
 def create_application(cmd, resource_group_name,
@@ -4477,15 +4486,18 @@ class _ResourceUtils:  # pylint: disable=too-many-instance-attributes
 def install_bicep_cli(cmd, version=None, target_platform=None):
     # The parameter version is actually a git tag here.
     ensure_bicep_installation(cmd.cli_ctx, release_tag=version, target_platform=target_platform)
+    register_bicep_survey_hook(cmd.cli_ctx)
 
 
 def uninstall_bicep_cli(cmd):
     remove_bicep_installation(cmd.cli_ctx)
+    register_bicep_survey_hook(cmd.cli_ctx)
 
 
 def upgrade_bicep_cli(cmd, target_platform=None):
     latest_release_tag = get_bicep_latest_release_tag()
     ensure_bicep_installation(cmd.cli_ctx, release_tag=latest_release_tag, target_platform=target_platform)
+    register_bicep_survey_hook(cmd.cli_ctx)
 
 
 def build_bicep_file(cmd, file, stdout=None, outdir=None, outfile=None, no_restore=None):
@@ -4675,7 +4687,9 @@ def show_bicep_cli_version(cmd):
 
 
 def list_bicep_cli_versions(cmd):
-    return get_bicep_available_release_tags()
+    versions = get_bicep_available_release_tags()
+    register_bicep_survey_hook(cmd.cli_ctx)
+    return versions
 
 
 def generate_params_file(cmd, file, no_restore=None, outdir=None, outfile=None, stdout=None, output_format=None, include_params=None):
