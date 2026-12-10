@@ -9755,6 +9755,45 @@ class NetworkVirtualApplianceVnetScenarioTest(ScenarioTest):
         # ------- (8) verify deletion -------
         self.cmd('network virtual-appliance show -n {name} -g {rg}', expect_failure=True)
 
+    @live_only()  # requires a subscription enabled for managed NVA in VNet with IPv6
+    @AllowLargeResponse()
+    @ResourceGroupPreparer(location='australiaeast', name_prefix='test_nva_vnet_dual_stack')
+    def test_network_virtual_appliance_vnet_address_family(self, resource_group):
+        self.kwargs.update({
+            'vnet': 'cli-nva-vnet-v6',
+            'subnetPriv': 'subnet1',
+            'subnetPub': 'subnet2',
+            'name': 'cli-nva-dual-stack',
+        })
+        self.cmd('network vnet create -g {rg} -n {vnet} --address-prefixes 10.20.0.0/16 fd00:db8:20::/48 '
+                 '--subnet-name {subnetPriv} --subnet-prefixes 10.20.1.0/24 fd00:db8:20:1::/64')
+        self.cmd('network vnet subnet create -g {rg} --vnet-name {vnet} -n {subnetPub} '
+                 '--address-prefixes 10.20.2.0/24 fd00:db8:20:2::/64')
+        vnet = self.cmd('network vnet show -g {rg} -n {vnet}').get_output_in_json()
+        subnet_ids = {s['name']: s['id'] for s in vnet['subnets']}
+        self.kwargs['iface'] = (
+            "[{name:'privateInterface',subnet:{id:'%s'},type:['PrivateNic']},"
+            "{name:'publicInterface',subnet:{id:'%s'},type:['PublicNic']}]"
+        ) % (subnet_ids[self.kwargs['subnetPriv']], subnet_ids[self.kwargs['subnetPub']])
+
+        # lowercase input is canonicalized to IPv4/IPv6
+        self.cmd("network virtual-appliance create -n {name} -g {rg} --vendor ciscosdwan --scale-unit 2 "
+                 "-v 17.18.02 --asn 65222 --init-config 'Hello!World' --interface-configs \"{iface}\" "
+                 "--address-family ipv4 ipv6",
+                 checks=[
+                     self.check('addressFamily', ['IPv4', 'IPv6']),
+                     self.check('provisioningState', 'Succeeded'),
+                 ])
+        self.cmd('network virtual-appliance show -n {name} -g {rg}', checks=[
+            self.check('addressFamily', ['IPv4', 'IPv6']),
+            self.exists('addressPrefixV6'),
+        ])
+        self.cmd('network virtual-appliance update -n {name} -g {rg} --address-family IPv4', checks=[
+            self.check('addressFamily', ['IPv4']),
+        ])
+        self.cmd('network virtual-appliance create -n {name} -g {rg} --vendor ciscosdwan --scale-unit 2 '
+                 '-v 17.18.02 --asn 65222 --address-family IPv4 IPv4', expect_failure=True)
+
 
 class NetworkExtendedLocation(ScenarioTest):
     @ResourceGroupPreparer(name_prefix='test_network_lb_edge_zone', location='eastus2euap')
