@@ -73,6 +73,7 @@ from azure.cli.command_modules.acs._consts import (
     CONST_MANAGED_CLUSTER_SKU_NAME_AUTOMATIC,
 )
 from azure.cli.command_modules.acs.agentpool_decorator import AKSAgentPoolContext, AKSAgentPoolParamDict
+from azure.cli.command_modules.acs._validators import validate_ip_ranges
 from azure.cli.command_modules.acs.managed_cluster_decorator import (
     CONST_DATA_COLLECTION_SETTINGS_MAX_CHARS,
     _is_container_network_logs_enabled_on_mc,
@@ -8530,6 +8531,35 @@ class AKSManagedClusterCreateDecoratorTestCase(unittest.TestCase):
         with self.assertRaises(MutuallyExclusiveArgumentError):
             dec_4.set_up_aad_profile(mc_4)
 
+    def test_set_up_api_server_access_profile_with_service_tags(self):
+        ip_ranges = "AzureCloud.EastUS2, 193.168.1.0/24"
+        validate_ip_ranges(Mock(api_server_authorized_ip_ranges=ip_ranges))
+
+        for enable_vnet_integration in (False, True):
+            dec = AKSManagedClusterCreateDecorator(
+                self.cmd,
+                self.client,
+                {
+                    "api_server_authorized_ip_ranges": ip_ranges,
+                    "enable_private_cluster": False,
+                    "enable_apiserver_vnet_integration": enable_vnet_integration,
+                    "load_balancer_sku": "standard",
+                },
+                ResourceType.MGMT_CONTAINERSERVICE,
+            )
+            mc = self.models.ManagedCluster(location="test_location")
+            dec.context.attach_mc(mc)
+            result = dec.set_up_api_server_access_profile(mc)
+
+            self.assertEqual(
+                result.as_dict()["properties"]["apiServerAccessProfile"]["authorizedIPRanges"],
+                ["AzureCloud.EastUS2", "193.168.1.0/24"],
+            )
+            self.assertEqual(
+                result.api_server_access_profile.enable_vnet_integration,
+                True if enable_vnet_integration else None,
+            )
+
     def test_set_up_api_server_access_profile(self):
         # default value in `aks_create`
         dec_1 = AKSManagedClusterCreateDecorator(
@@ -11466,6 +11496,38 @@ class AKSManagedClusterUpdateDecoratorTestCase(unittest.TestCase):
             disable_local_accounts=False,
         )
         self.assertEqual(dec_mc_3, ground_truth_mc_3)
+
+    def test_update_api_server_access_profile_with_service_tags(self):
+        for enable_vnet_integration in (False, True):
+            mc = self.models.ManagedCluster(
+                location="test_location",
+                api_server_access_profile=self.models.ManagedClusterAPIServerAccessProfile(
+                    authorized_ip_ranges=[],
+                    enable_private_cluster=False,
+                    enable_vnet_integration=enable_vnet_integration,
+                ),
+            )
+            for ip_ranges, expected in (
+                ("AzureCloud.EastUS2, 193.168.1.0/24", ["AzureCloud.EastUS2", "193.168.1.0/24"]),
+                (None, ["AzureCloud.EastUS2", "193.168.1.0/24"]),
+                ("Storage", ["Storage"]),
+                ("", []),
+            ):
+                validate_ip_ranges(Mock(api_server_authorized_ip_ranges=ip_ranges))
+                dec = AKSManagedClusterUpdateDecorator(
+                    self.cmd,
+                    self.client,
+                    {"api_server_authorized_ip_ranges": ip_ranges},
+                    ResourceType.MGMT_CONTAINERSERVICE,
+                )
+                dec.context.attach_mc(mc)
+                mc = dec.update_api_server_access_profile(mc)
+
+                self.assertEqual(
+                    mc.as_dict()["properties"]["apiServerAccessProfile"]["authorizedIPRanges"],
+                    expected,
+                )
+                self.assertEqual(mc.api_server_access_profile.enable_vnet_integration, enable_vnet_integration)
 
     def test_update_api_server_access_profile(self):
         # default value in `aks_update`
