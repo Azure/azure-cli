@@ -5742,25 +5742,17 @@ def create_functionapp_slot(cmd, resource_group_name, name, slot, configuration_
     return result
 
 
-def _resolve_storage_account_resource_group(cmd, name):
-    from azure.cli.command_modules.storage.operations.account import list_storage_accounts
-    accounts = [a for a in list_storage_accounts(cmd) if a.name == name]
-    if accounts:
-        return parse_resource_id(accounts[0].id).get("resource_group")
-
-
-def _set_site_config_storage_keys(cmd, site_config):
-    from azure.cli.command_modules.storage._client_factory import cf_sa_for_keys
-
-    for _, acct in site_config.azure_storage_accounts.items():
+def _set_site_config_storage_keys(cmd, resource_group_name, webapp, source_slot, site_config):
+    # The site config response omits storage mount access keys. Copy the access keys stored on the
+    # configuration source itself, matched by mount name.
+    stored = _generic_site_operation(cmd.cli_ctx, resource_group_name, webapp,
+                                     'list_azure_storage_accounts', source_slot)
+    stored_mounts = (stored.properties if stored else None) or {}
+    for custom_id, acct in site_config.azure_storage_accounts.items():
         if acct.access_key is None:
-            scf = cf_sa_for_keys(cmd.cli_ctx, None)
-            acct_rg = _resolve_storage_account_resource_group(cmd, acct.account_name)
-            keys = scf.list_keys(acct_rg, acct.account_name, logging_enable=False).keys_property
-            if keys:
-                key = keys[0]
-                logger.info("Retreived key %s", key.key_name)
-                acct.access_key = key.value
+            source_mount = stored_mounts.get(custom_id)
+            if source_mount is not None:
+                acct.access_key = source_mount.access_key
 
 
 def update_slot_configuration_from_source(cmd, client, resource_group_name, webapp, slot, configuration_source=None,
@@ -5771,8 +5763,9 @@ def update_slot_configuration_from_source(cmd, client, resource_group_name, weba
     site_config = get_site_configs(cmd, resource_group_name, webapp,
                                    None if clone_from_prod else configuration_source)
     if site_config.azure_storage_accounts:
-        logger.warning("The configuration source has storage accounts. Looking up their access keys...")
-        _set_site_config_storage_keys(cmd, site_config)
+        logger.warning("The configuration source has storage accounts. Copying their settings from the source...")
+        _set_site_config_storage_keys(cmd, resource_group_name, webapp,
+                                      None if clone_from_prod else configuration_source, site_config)
 
     _generic_site_operation(cmd.cli_ctx, resource_group_name, webapp,
                             'update_configuration', slot, site_config)

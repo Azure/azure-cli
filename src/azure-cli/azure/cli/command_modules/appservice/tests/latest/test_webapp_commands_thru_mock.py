@@ -4649,6 +4649,61 @@ class TestStackRuntimeJavaSELinux(unittest.TestCase):
         self.assertEqual({name for name, _, _ in runtimes}, self.EXPECTED)
         self.assertTrue(all(is_auto for _, _, is_auto in runtimes))
 
+class TestSlotConfigurationFromSourceStorageMounts(unittest.TestCase):
+ 
+     @staticmethod
+     def _mount(access_key=None):
+         from azure.mgmt.web.models import AzureStorageInfoValue
+         return AzureStorageInfoValue(type='AzureFiles', account_name='myaccount', share_name='myshare',
+                                      access_key=access_key, mount_path='/mnt/data')
+ 
+     def _run(self, configuration_source, stored_mounts):
+         from azure.mgmt.web.models import SiteConfig
+         from azure.cli.command_modules.appservice.custom import update_slot_configuration_from_source
+ 
+         site_config = SiteConfig(azure_storage_accounts={'data': self._mount()})
+         calls = []
+ 
+         def site_operation(cli_ctx, resource_group_name, name, operation_name, slot=None, *args, **kwargs):
+             calls.append((operation_name, slot))
+             if operation_name == 'list_azure_storage_accounts':
+                 return mock.MagicMock(properties=stored_mounts)
+             if operation_name in ('list_application_settings', 'list_connection_strings'):
+                 return mock.MagicMock(properties={})
+             return None
+ 
+         client = mock.MagicMock()
+         client.web_apps.list_slot_configuration_names.return_value = mock.MagicMock(
+             app_setting_names=[], connection_string_names=[])
+ 
+         with mock.patch('azure.cli.command_modules.appservice.custom.get_site_configs',
+                         return_value=site_config), \
+                 mock.patch('azure.cli.command_modules.appservice.custom._generic_site_operation',
+                            side_effect=site_operation), \
+                 mock.patch('azure.cli.command_modules.appservice.custom._generic_settings_operation'), \
+                 mock.patch('azure.cli.command_modules.storage._client_factory.cf_sa_for_keys',
+                            side_effect=AssertionError('storage account keys must not be queried')):
+             update_slot_configuration_from_source(_get_test_cmd(), client, 'myRG', 'myApp', 'newslot',
+                                                   configuration_source=configuration_source)
+         return site_config, calls
+ 
+     def test_copies_stored_mount_key_from_production(self):
+         site_config, calls = self._run('myApp', {'data': self._mount(access_key='stored-key')})
+ 
+         self.assertEqual(site_config.azure_storage_accounts['data'].access_key, 'stored-key')
+         self.assertIn(('list_azure_storage_accounts', None), calls)
+         self.assertIn(('update_configuration', 'newslot'), calls)
+ 
+     def test_copies_stored_mount_key_from_source_slot(self):
+         site_config, calls = self._run('staging', {'data': self._mount(access_key='stored-key')})
+ 
+         self.assertEqual(site_config.azure_storage_accounts['data'].access_key, 'stored-key')
+         self.assertIn(('list_azure_storage_accounts', 'staging'), calls)
+ 
+     def test_leaves_key_unset_when_source_has_no_stored_mount(self):
+         site_config, _ = self._run('myApp', {})
+ 
+         self.assertIsNone(site_config.azure_storage_accounts['data'].access_key)
 
 if __name__ == '__main__':
     unittest.main()
