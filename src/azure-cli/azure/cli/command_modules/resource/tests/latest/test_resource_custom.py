@@ -833,6 +833,28 @@ class TestTemplateSizeOptimization(unittest.TestCase):
         self.assertEqual(properties.template_link.uri, "https://example.com/template.json")
         self.assertIsNone(properties.template)  # Uses templateLink, not template
 
+    @mock.patch('azure.cli.command_modules.resource.custom.validate_bicep_target_scope')
+    @mock.patch('azure.cli.command_modules.resource.custom._parse_bicepparam_file')
+    def test_bicepparam_deployment_uses_compact_json_string(self, mock_parse_bicepparam, mock_validate_scope):
+        """Test that a .bicepparam deployment sends its template as compact JSON and its parsed parameters."""
+        # Arrange: the indented template and the parameters that build-params emits
+        template_content = ('{\n  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/'
+                            'deploymentTemplate.json#",\n  "parameters": {\n    "label": {\n'
+                            '      "type": "string"\n    }\n  },\n  "resources": []\n}')
+        bicepparam_json_content = '{"parameters": {"label": {"value": "x"}}}'
+        mock_parse_bicepparam.return_value = (template_content, None, bicepparam_json_content)
+
+        # Act: raw command-line arguments, as argparse passes --parameters test.bicepparam
+        properties = _prepare_deployment_properties_unmodified(cmd, "resourceGroup", None, None,
+                                                               [["test.bicepparam"]], None, None)
+
+        # Assert
+        self.assertEqual(properties.template,
+                         '{"$schema":"https://schema.management.azure.com/schemas/2019-04-01/'
+                         'deploymentTemplate.json#","parameters":{"label":{"type":"string"}},"resources":[]}')
+        self.assertEqual(properties.parameters, {"label": {"value": "x"}})
+        self.assertIsNone(properties.template_link)
+
     @mock.patch('azure.cli.command_modules.resource.custom.is_bicep_file')
     def test_get_template_for_deployment_bicep_uses_compact_json(self, mock_is_bicep):
         """Test that _get_template_for_deployment returns compact JSON string for bicep files."""
@@ -868,6 +890,24 @@ class TestTemplateSizeOptimization(unittest.TestCase):
         
         # Assert
         self.assertEqual(result, template_content)  # Should return the string, not the object
+
+    def test_get_template_for_deployment_bicepparam_uses_compact_json(self):
+        """Test that the template a .bicepparam file builds is sent as compact JSON."""
+        from azure.cli.command_modules.resource.custom import _get_template_for_deployment
+        template_content = ('{\n  "parameters": {\n    "label": {\n      "type": "string"\n    }\n  },\n'
+                            '  "resources": []\n}')
+        template_obj = {"parameters": {"label": {"type": "string"}}, "resources": []}
+        result = _get_template_for_deployment(None, None, None, template_content, template_obj, is_bicepparam_file=True)
+
+        self.assertEqual(result, '{"parameters":{"label":{"type":"string"}},"resources":[]}')
+
+    def test_get_template_for_deployment_bicepparam_with_template_spec_uses_link(self):
+        """Test that a .bicepparam file using a template spec sends no inline template."""
+        from azure.cli.command_modules.resource.custom import _get_template_for_deployment
+
+        result = _get_template_for_deployment(None, None, None, None, {"resources": []}, is_bicepparam_file=True)
+
+        self.assertIsNone(result)
 
     def test_bicep_vs_arm_size_comparison(self):
         """Test that demonstrates bicep templates avoid string escaping overhead."""
