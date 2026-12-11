@@ -2,11 +2,15 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
+import json
 import unittest
 import os
+import tempfile
 
-from azure.cli.command_modules.containerapp._utils import clean_null_values, load_cert_file
-from azure.cli.core.azclierror import CLIInternalError
+from azure.cli.command_modules.containerapp._utils import (clean_null_values, load_cert_file, parse_env_var_flags,
+                                                           parse_secret_flags)
+from azure.cli.core.azclierror import CLIInternalError, ValidationError
+from azure.cli.core.commands import _expand_file_prefixed_files
 
 TEST_DIR = os.path.abspath(os.path.join(os.path.abspath(__file__), '..'))
 
@@ -280,6 +284,116 @@ class UtilsTest(unittest.TestCase):
         pem_file = os.path.join(TEST_DIR, 'data', 'cert.pem')
         blob, thumbprint = load_cert_file(pem_file)
         self.assertEqual("FEAD2E32FB423702763C1093ACD431E2A05CD55F1419F4BAA6CD5E64030EF499", thumbprint)
+
+
+class EnvVarAndSecretFlagsTest(unittest.TestCase):
+    KV_URL = "https://kv.vault.azure.net/secrets/b"
+
+    def test_env_vars_key_value(self):
+        self.assertEqual(
+            [{"name": "A", "value": "1"}, {"name": "B", "secretRef": "s"}, {"name": "C", "value": "x=y"}],
+            parse_env_var_flags(["A=1", "B=secretref:s", "C=x=y"]))
+
+    def test_env_vars_json_object(self):
+        self.assertEqual(
+            [{"name": "A", "value": "1"}, {"name": "B", "secretRef": "s"}],
+            parse_env_var_flags(['{"A": "1", "B": "secretref:s"}']))
+
+    def test_env_vars_json_list_from_show(self):
+        # Same shape as `az containerapp show --query "properties.template.containers[0].env"`
+        env = [{"name": "A", "value": "x=y"},
+               {"name": "B", "secretRef": "s", "value": None},
+               {"name": "C", "value": ""}]
+        self.assertEqual(
+            [{"name": "A", "value": "x=y"}, {"name": "B", "secretRef": "s"}, {"name": "C", "value": ""}],
+            parse_env_var_flags([json.dumps(env)]))
+
+    def test_env_vars_json_list_keeps_literal_values(self):
+        # List items are explicit: a value that looks like a reference stays a value
+        env = [{"name": "A", "value": "secretref:literal"}, {"name": "B", "value": "x secretref:y"}]
+        self.assertEqual(env, parse_env_var_flags([json.dumps(env)]))
+
+    def test_env_vars_json_list_duplicates(self):
+        with self.assertRaises(ValidationError):
+            parse_env_var_flags(['[{"name": "A", "value": "1"}]', "A=2"])
+
+    def test_env_vars_json_mixed_with_key_value_keeps_order(self):
+        self.assertEqual(
+            [{"name": "A", "value": "1"}, {"name": "B", "value": "2"}, {"name": "C", "value": "3"}],
+            parse_env_var_flags(["A=1", '{"B": "2"}', "C=3"]))
+
+    def test_env_vars_json_from_file(self):
+        long_value = "x" * 20000
+        with tempfile.TemporaryDirectory() as temp_dir:
+            env_file = os.path.join(temp_dir, "env.json")
+            with open(env_file, "w", encoding="utf-8") as f:
+                json.dump({"LONG": long_value, "MULTILINE": "line1\nline2"}, f)
+            env_vars = _expand_file_prefixed_files(["@" + env_file, "EXTRA=1"])
+        self.assertEqual(
+            [{"name": "LONG", "value": long_value},
+             {"name": "MULTILINE", "value": "line1\nline2"},
+             {"name": "EXTRA", "value": "1"}],
+            parse_env_var_flags(env_vars))
+
+    def test_env_vars_json_duplicates(self):
+        with self.assertRaises(ValidationError):
+            parse_env_var_flags(['{"A": "1"}', "A=2"])
+
+    def test_env_vars_json_invalid(self):
+        invalid = ['{"A": 1}',
+                   '[{"value": "1"}]',
+                   '[{"name": "A"}]',
+                   '[{"name": "A", "value": "1", "secretRef": "s"}]',
+                   '["A=1"]']
+        for env_var in invalid:
+            with self.assertRaises(ValidationError, msg=env_var):
+                parse_env_var_flags([env_var])
+
+    def test_env_vars_not_json_falls_back_to_key_value(self):
+        self.assertEqual([{"name": "{A", "value": "1"}], parse_env_var_flags(["{A=1"]))
+        with self.assertRaises(ValidationError):
+            parse_env_var_flags(["[not json"])
+
+    def test_secrets_json_object(self):
+        secrets = {"a": "x=y", "b": f"keyvaultref:{self.KV_URL},identityref:system"}
+        self.assertEqual(
+            [{"name": "a", "value": "x=y", "keyVaultUrl": "", "identity": ""},
+             {"name": "b", "value": "", "keyVaultUrl": self.KV_URL, "identity": "system"}],
+            parse_secret_flags([json.dumps(secrets)]))
+
+    def test_secrets_json_list_from_secret_list(self):
+        # Same shape as `az containerapp secret list --show-values`
+        secrets = [{"name": "a", "value": "1"},
+                   {"name": "b", "keyVaultUrl": self.KV_URL, "identity": "system", "value": None}]
+        self.assertEqual(
+            [{"name": "a", "value": "1", "keyVaultUrl": "", "identity": ""},
+             {"name": "b", "value": "", "keyVaultUrl": self.KV_URL, "identity": "system"},
+             {"name": "c", "value": "2", "keyVaultUrl": "", "identity": ""}],
+            parse_secret_flags([json.dumps(secrets), "c=2"]))
+
+    def test_secrets_json_list_keeps_literal_values(self):
+        # List items are explicit: a value that looks like a Key Vault reference stays a value
+        reference_like = f"keyvaultref:{self.KV_URL},identityref:system"
+        secrets = [{"name": "a", "value": "keyvaultref:literal"}, {"name": "b", "value": reference_like}]
+        self.assertEqual(
+            [{"name": "a", "value": "keyvaultref:literal", "keyVaultUrl": "", "identity": ""},
+             {"name": "b", "value": reference_like, "keyVaultUrl": "", "identity": ""}],
+            parse_secret_flags([json.dumps(secrets)]))
+
+    def test_secrets_json_list_duplicates(self):
+        with self.assertRaises(ValidationError):
+            parse_secret_flags(['[{"name": "a", "value": "1"}]', "a=2"])
+
+    def test_secrets_json_invalid(self):
+        # `az containerapp show` lists secret names without values: they can't be set back as they are
+        invalid = ['[{"name": "a"}]',
+                   '[{"name": "a", "keyVaultUrl": "https://kv"}]',
+                   '{"a": null}']
+        for secret in invalid:
+            with self.assertRaises(ValidationError, msg=secret):
+                parse_secret_flags([secret])
+        with self.assertRaises(ValidationError):
+            parse_secret_flags(['{"a": "1"}', "a=2"])
 
 
 # Remove null/None/empty properties in a model since the PATCH API will delete those. Not needed once we move to the SDK
