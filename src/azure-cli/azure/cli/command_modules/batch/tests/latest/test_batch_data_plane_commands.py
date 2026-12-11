@@ -8,12 +8,18 @@ import datetime
 import tempfile
 import time
 
-from azure.cli.testsdk import ScenarioTest, ResourceGroupPreparer
+from azure.cli.testsdk import ScenarioTest, ResourceGroupPreparer, StorageAccountPreparer
 from knack.util import CLIError
 from .batch_preparers import BatchAccountPreparer, BatchScenarioMixin
 from .batch_request_matcher import register_batch_body_matcher
 
-from .recording_processors import BatchAccountKeyReplacer, StorageSASReplacer
+from .recording_processors import BatchAccountKeyReplacer, BatchNodeLogsContainerUrlReplacer, StorageSASReplacer
+
+# A throwaway public key for a node user. The tests never sign in to a node, and the private key wasn't kept.
+SSH_PUBLIC_KEY = ('ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDaLeWWjQ9W+5w3JBou+VDGsVn2YL2NxRTxCOZBKt4IzSKw2GCxqDjG940n'
+                  'zFdmAfOJZK8DMvWeTbEzqTJ9F25CfmTdv8nrkrT2FzTcoAJjcMMwWq11e63mvXS0x99N3qOtQuPGA94xTiF2Mf5Pp/xGYNPL'
+                  'Lmkv2iNXrkWJ0yrsV2y2zoq0HNR36s0yV0zGYqdT0aqAxXEVoO8tTlT/oCyJRqWyU2cA2mki19bi+wvSCwuaV4ipNLlfZhmV'
+                  'XyP/BdYKOWTrqRnYWJc3IhacoodfuDwRjQYxmWBePQTWC4zRFXt9ZXTCgLVH8UlD9QVsNi4QnsxVyNRsk48zvFc2UGy7')
 
 
 class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
@@ -21,7 +27,8 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
     def __init__(self, method_name):
         super().__init__(method_name, recording_processors=[
             BatchAccountKeyReplacer(),
-            StorageSASReplacer()
+            StorageSASReplacer(),
+            BatchNodeLogsContainerUrlReplacer()
         ])
         register_batch_body_matcher(self.vcr)
 
@@ -63,7 +70,7 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
                                 expect_failure=True)
 
         result = self.batch_cmd('batch pool create --id pool_image1 --vm-size Standard_DS1_v2 '
-                                '--image canonical:ubuntuserver:18.04-lts --node-agent-sku-id "batch.node.ubuntu 18.04" '
+                                '--image canonical:0001-com-ubuntu-server-jammy:22_04-lts --node-agent-sku-id "batch.node.ubuntu 22.04" '
                                 '--disk-encryption-targets "TemporaryDisk"')
 
         self.wait_for_pool_steady("pool_image1")
@@ -146,8 +153,8 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
         })
 
         self.batch_cmd('batch pool create --id {p_id} --vm-size "standard_d2s_v3" '
-                        '--image "canonical:ubuntuserver:18.04-lts" '
-                        '--node-agent-sku-id "batch.node.ubuntu 18.04" '
+                        '--image "canonical:0001-com-ubuntu-server-jammy:22_04-lts-gen2" '
+                        '--node-agent-sku-id "batch.node.ubuntu 22.04" '
                         '--target-dedicated-nodes 2 '
                         '--security-type "TrustedLaunch" '
                         '--encryption-at-host true '
@@ -286,6 +293,50 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
 
     @ResourceGroupPreparer()
     @BatchAccountPreparer()
+    def test_batch_job_conditional_requests(self, resource_group, batch_account_name):
+        self.set_account_info(batch_account_name, resource_group)
+        self.kwargs.update({
+            'p_id': 'cli-test-conditional-pool',
+            'j_id': 'cli-test-job-conditional',
+            # Fixed times, before the job exists and far in the future. Playback doesn't compare headers.
+            'before': '2026-01-01T00:00:00Z',
+            'future': '2050-01-01T00:00:00Z'
+        })
+        not_met = r'\(ConditionNotMet\)'
+
+        # A pool with no nodes, so no VMs
+        self.batch_cmd('batch pool create --id {p_id} --vm-size Standard_DS1_v2 '
+                       '--image canonical:ubuntu-24_04-lts:server --node-agent-sku-id "batch.node.ubuntu 24.04"')
+        self.batch_cmd('batch job create --id {j_id} --pool-id {p_id}')
+        self.kwargs['etag'] = self.batch_cmd('batch job show --job-id {j_id}').get_output_in_json()['eTag']
+
+        # Each kind of condition once met and once not (412). Each request sets another priority, so only the
+        # requests that were done change the job.
+        self.batch_cmd('batch job set --job-id {j_id} --priority 1 --if-match {etag}')
+        with self.assertRaisesRegex(CLIError, not_met):
+            self.batch_cmd('batch job set --job-id {j_id} --priority 2 --if-match {etag}')
+
+        self.batch_cmd('batch job set --job-id {j_id} --priority 3 --if-none-match {etag}')
+        self.kwargs['etag'] = self.batch_cmd('batch job show --job-id {j_id}').get_output_in_json()['eTag']
+        with self.assertRaisesRegex(CLIError, not_met):
+            self.batch_cmd('batch job set --job-id {j_id} --priority 4 --if-none-match {etag}')
+
+        self.batch_cmd('batch job set --job-id {j_id} --priority 5 --if-modified-since {before}')
+        with self.assertRaisesRegex(CLIError, not_met):
+            self.batch_cmd('batch job set --job-id {j_id} --priority 6 --if-modified-since {future}')
+
+        with self.assertRaisesRegex(CLIError, not_met):
+            self.batch_cmd('batch job set --job-id {j_id} --priority 7 --if-unmodified-since {before}')
+        self.batch_cmd('batch job set --job-id {j_id} --priority 8 --if-unmodified-since {future}')
+
+        self.batch_cmd('batch job show --job-id {j_id}').assert_with_checks([
+            self.check('priority', 8)])
+
+        self.batch_cmd('batch job delete --job-id {j_id} --yes')
+        self.batch_cmd('batch pool delete --pool-id {p_id} --yes')
+
+    @ResourceGroupPreparer()
+    @BatchAccountPreparer()
     def test_batch_job_list_cmd(
             self,
             resource_group,
@@ -314,6 +365,88 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
         self.assertTrue(any([i for i in result if i['id'] == 'xplatJob']))
 
         self.batch_cmd('batch job delete --job-id {j_id} --yes')
+
+    @ResourceGroupPreparer()
+    @BatchAccountPreparer()
+    def test_batch_job_schedule_cmd(self, resource_group, batch_account_name):
+        self.set_account_info(batch_account_name, resource_group)
+        self.kwargs.update({
+            'p_id': 'cli-test-schedule-pool',
+            'js_id': 'cli-test-job-schedule',
+            # In the future, so the schedule creates no job; the service allows at most 3650 days from now. A fixed
+            # value: playback compares request bodies.
+            'not_until': '2036-01-01T00:00:00Z'
+        })
+
+        # A pool with no nodes, so no VMs, for the jobs the schedule would create. If the test fails, cleanups delete
+        # the pool and the schedule: their IDs are fixed, so with a reused account they'd make the next run fail. A
+        # run that passes deletes them itself and sends no more requests.
+        passed = []
+        self.batch_cmd('batch pool create --id {p_id} --vm-size Standard_DS1_v2 '
+                       '--image canonical:ubuntu-24_04-lts:server --node-agent-sku-id "batch.node.ubuntu 24.04"')
+        self.addCleanup(self.delete_after_failure, passed, 'batch pool delete --pool-id {p_id} --yes')
+
+        self.batch_cmd('batch job-schedule create --id {js_id} --pool-id {p_id} --do-not-run-until {not_until} '
+                       '--recurrence-interval PT6H --metadata stage=create --job-metadata source=schedule')
+        self.addCleanup(self.delete_after_failure, passed,
+                        'batch job-schedule delete --job-schedule-id {js_id} --yes')
+        self.batch_cmd('batch job-schedule show --job-schedule-id {js_id}').assert_with_checks([
+            self.check('id', '{js_id}'),
+            self.check('state', 'active'),
+            self.check("starts_with(schedule.doNotRunUntil, '2036-01-01T00:00:00')", True),
+            self.check('schedule.recurrenceInterval', 'PT6H'),
+            self.check('jobSpecification.poolInfo.poolId', '{p_id}'),
+            self.check('length(metadata)', 1),
+            self.check('metadata[0].name', 'stage'),
+            self.check('metadata[0].value', 'create'),
+            self.check('length(jobSpecification.metadata)', 1),
+            self.check('jobSpecification.metadata[0].name', 'source'),
+            self.check('jobSpecification.metadata[0].value', 'schedule')])
+
+        # Only this test's schedule: the account may hold others (BatchAccountPreparer can reuse an account)
+        self.batch_cmd('batch job-schedule list').assert_with_checks([
+            self.check("[?id=='{js_id}'].state", ['active'])])
+
+        # set changes only what it's given
+        self.batch_cmd('batch job-schedule set --job-schedule-id {js_id} --metadata stage=set')
+        self.batch_cmd('batch job-schedule show --job-schedule-id {js_id}').assert_with_checks([
+            self.check('length(metadata)', 1),
+            self.check('metadata[0].name', 'stage'),
+            self.check('metadata[0].value', 'set'),
+            self.check("starts_with(schedule.doNotRunUntil, '2036-01-01T00:00:00')", True),
+            self.check('schedule.recurrenceInterval', 'PT6H'),
+            self.check('jobSpecification.poolInfo.poolId', '{p_id}'),
+            self.check('jobSpecification.metadata[0].value', 'schedule')])
+
+        # reset replaces the whole schedule, so it needs the same doNotRunUntil, or the schedule would create a job
+        # right away
+        self.batch_cmd('batch job-schedule reset --job-schedule-id {js_id} --pool-id {p_id} '
+                       '--do-not-run-until {not_until}')
+        self.batch_cmd('batch job-schedule show --job-schedule-id {js_id}').assert_with_checks([
+            self.check('state', 'active'),
+            self.check("starts_with(schedule.doNotRunUntil, '2036-01-01T00:00:00')", True),
+            self.check('schedule.recurrenceInterval', None),
+            self.check('jobSpecification.poolInfo.poolId', '{p_id}'),
+            self.check('length(metadata || `[]`)', 0),
+            self.check('length(jobSpecification.metadata || `[]`)', 0)])
+
+        self.batch_cmd('batch job-schedule disable --job-schedule-id {js_id}')
+        self.wait_for_job_schedule_state(self.kwargs['js_id'], 'disabled')
+
+        self.batch_cmd('batch job-schedule enable --job-schedule-id {js_id}')
+        self.wait_for_job_schedule_state(self.kwargs['js_id'], 'active')
+
+        # stop passes through terminating
+        self.batch_cmd('batch job-schedule stop --job-schedule-id {js_id}')
+        self.wait_for_job_schedule_state(self.kwargs['js_id'], 'completed')
+
+        # The schedule never created a job
+        self.batch_cmd('batch job list --job-schedule-id {js_id}').assert_with_checks([self.is_empty()])
+
+        self.batch_cmd('batch job-schedule delete --job-schedule-id {js_id} --yes')
+        self.wait_for_job_schedule_state(self.kwargs['js_id'], None)
+        self.batch_cmd('batch pool delete --pool-id {p_id} --yes')
+        passed.append(True)
 
     @ResourceGroupPreparer()
     @BatchAccountPreparer(location='eastus2')
@@ -376,46 +509,74 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
         })
         # create a pool, job and task
         self.batch_cmd('batch pool create --json-file "{p_file}"')
-        self.batch_cmd('batch job create --json-file "{j_file}"')
-        self.batch_cmd('batch task create --job-id {j_id} --json-file "{ts_file}"')
+        try:
+            self.batch_cmd('batch job create --json-file "{j_file}"')
+            self.batch_cmd('batch task create --job-id {j_id} --json-file "{ts_file}"')
 
-        self.wait_for_task_complete("xplatJobForTaskTests", 3)
+            # The 3 Windows nodes take several minutes to start and run their start task before the tasks run
+            self.wait_for_task_complete("xplatJobForTaskTests", 3, timeout_seconds=900)
 
-        temp_dir = self.create_temp_dir()
+            temp_dir = self.create_temp_dir()
 
-        # verify task file download
-        task_stdout = os.path.join(temp_dir, "task_stdout.txt")
-        self.kwargs.update({'task_stdout': task_stdout})
-        self.batch_cmd('batch task file download --destination "{task_stdout}" --file-path stdout.txt --job-id {j_id} --task-id {t_id}')
-        self.assertTrue(os.path.isfile(task_stdout), f'File {task_stdout} does not exist.')
-        self.assertGreater(os.path.getsize(task_stdout), 0, f'File {task_stdout} is empty.')
+            # verify task file download
+            task_stdout = os.path.join(temp_dir, "task_stdout.txt")
+            self.kwargs.update({'task_stdout': task_stdout})
+            self.batch_cmd('batch task file download --destination "{task_stdout}" --file-path stdout.txt --job-id {j_id} --task-id {t_id}')
+            self.assertTrue(os.path.isfile(task_stdout), f'File {task_stdout} does not exist.')
+            self.assertGreater(os.path.getsize(task_stdout), 0, f'File {task_stdout} is empty.')
 
-        task_stdout_range = os.path.join(temp_dir, "task_stdout_range.txt")
-        self.kwargs.update({'task_stdout_range': task_stdout_range})
-        self.batch_cmd('batch task file download --destination "{task_stdout_range}" --file-path stdout.txt --job-id {j_id} --task-id {t_id} --start-range 1 --end-range 2')
-        self.assertTrue(os.path.isfile(task_stdout_range), f'File {task_stdout_range} does not exist.')
-        self.assertEqual(os.path.getsize(task_stdout_range), 2)
+            task_stdout_range = os.path.join(temp_dir, "task_stdout_range.txt")
+            self.kwargs.update({'task_stdout_range': task_stdout_range})
+            self.batch_cmd('batch task file download --destination "{task_stdout_range}" --file-path stdout.txt --job-id {j_id} --task-id {t_id} --start-range 1 --end-range 2')
+            self.assertTrue(os.path.isfile(task_stdout_range), f'File {task_stdout_range} does not exist.')
+            self.assertEqual(os.path.getsize(task_stdout_range), 2)
 
-        self.assertGreater(os.path.getsize(task_stdout), os.path.getsize(task_stdout_range), f'File {task_stdout_range} should be smaller due to range limits.')
+            self.assertGreater(os.path.getsize(task_stdout), os.path.getsize(task_stdout_range), f'File {task_stdout_range} should be smaller due to range limits.')
 
-        # verify node file download
-        nodes = self.batch_cmd('batch node list --pool-id {p_id}').get_output_in_json()
-        self.assertTrue(len(nodes) > 0)
-        self.kwargs.update({'node1': nodes[0]['id']})
+            # verify node file download, on a node that has run its start task (so its startup files exist)
+            nodes = self.batch_cmd('batch node list --pool-id {p_id}').get_output_in_json()
+            nodes = [node for node in nodes if (node.get('startTaskInfo') or {}).get('result') == 'success']
+            self.assertTrue(len(nodes) > 0)
+            self.kwargs.update({'node1': nodes[0]['id']})
 
-        node_stdout = os.path.join(temp_dir, "node_stdout.txt")
-        self.kwargs.update({'node_stdout': node_stdout})
-        self.batch_cmd('batch node file download --destination "{node_stdout}" --file-path startup/stdout.txt --node-id {node1} --pool-id {p_id}')
-        self.assertTrue(os.path.isfile(node_stdout), f'File {node_stdout} does not exist.')
-        self.assertGreater(os.path.getsize(node_stdout), 0, f'File {node_stdout} is empty.')
+            node_stdout = os.path.join(temp_dir, "node_stdout.txt")
+            self.kwargs.update({'node_stdout': node_stdout})
+            self.batch_cmd('batch node file download --destination "{node_stdout}" --file-path startup/stdout.txt --node-id {node1} --pool-id {p_id}')
+            self.assertTrue(os.path.isfile(node_stdout), f'File {node_stdout} does not exist.')
+            self.assertGreater(os.path.getsize(node_stdout), 0, f'File {node_stdout} is empty.')
 
-        node_stdout_range = os.path.join(temp_dir, "node_stdout_range.txt")
-        self.kwargs.update({'node_stdout_range': node_stdout_range})
-        self.batch_cmd('batch node file download --destination "{node_stdout_range}" --file-path startup/stdout.txt --node-id {node1} --pool-id {p_id} --start-range 1 --end-range 2')
-        self.assertTrue(os.path.isfile(node_stdout_range), f'File {node_stdout_range} does not exist.')
-        self.assertEqual(os.path.getsize(node_stdout_range), 2)
+            node_stdout_range = os.path.join(temp_dir, "node_stdout_range.txt")
+            self.kwargs.update({'node_stdout_range': node_stdout_range})
+            self.batch_cmd('batch node file download --destination "{node_stdout_range}" --file-path startup/stdout.txt --node-id {node1} --pool-id {p_id} --start-range 1 --end-range 2')
+            self.assertTrue(os.path.isfile(node_stdout_range), f'File {node_stdout_range} does not exist.')
+            self.assertEqual(os.path.getsize(node_stdout_range), 2)
 
-        self.assertGreater(os.path.getsize(node_stdout), os.path.getsize(node_stdout_range), f'File {node_stdout_range} should be smaller due to range limits.')
+            self.assertGreater(os.path.getsize(node_stdout), os.path.getsize(node_stdout_range), f'File {node_stdout_range} should be smaller due to range limits.')
+
+            # task file list and delete
+            task_files = self.batch_cmd('batch task file list --job-id {j_id} --task-id {t_id}').get_output_in_json()
+            self.assertTrue({'stdout.txt', 'stderr.txt'} <= {f['name'] for f in task_files})
+            self.batch_cmd('batch task file delete --job-id {j_id} --task-id {t_id} --file-path stderr.txt --yes')
+            task_files = self.batch_cmd('batch task file list --job-id {j_id} --task-id {t_id}').get_output_in_json()
+            self.assertIn('stdout.txt', [f['name'] for f in task_files])
+            self.assertNotIn('stderr.txt', [f['name'] for f in task_files])
+
+            # node file list and delete; Windows nodes may name the files with backslashes
+            self.kwargs['startup_files'] = "startswith(name, 'startup')"
+            node_files = self.batch_cmd('batch node file list --pool-id {p_id} --node-id {node1} --recursive '
+                                        '--filter "{startup_files}"').get_output_in_json()
+            self.assertTrue({'startup/stdout.txt', 'startup/stderr.txt'} <=
+                            {f['name'].replace('\\', '/') for f in node_files})
+            self.batch_cmd('batch node file delete --pool-id {p_id} --node-id {node1} --file-path startup/stderr.txt '
+                           '--yes')
+            node_files = self.batch_cmd('batch node file list --pool-id {p_id} --node-id {node1} --recursive '
+                                        '--filter "{startup_files}"').get_output_in_json()
+            self.assertIn('startup/stdout.txt', [f['name'].replace('\\', '/') for f in node_files])
+            self.assertNotIn('startup/stderr.txt', [f['name'].replace('\\', '/') for f in node_files])
+        finally:
+            # The pool runs 3 Windows VMs. Delete it here, also when the test fails: the preparers clean up
+            # before the test's cleanups run.
+            self.batch_cmd('batch pool delete --pool-id {p_id} --yes')
 
     @ResourceGroupPreparer()
     @BatchAccountPreparer(location='eastus2')
@@ -429,7 +590,7 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
 
         # test create pool using parameters
         self.batch_cmd('batch pool create --id {p_id} --vm-size Standard_DS1_v2 '
-                                '--image canonical:ubuntuserver:18.04-lts --node-agent-sku-id "batch.node.ubuntu 18.04" '
+                                '--image canonical:0001-com-ubuntu-server-jammy:22_04-lts --node-agent-sku-id "batch.node.ubuntu 22.04" '
                                 '--disk-encryption-targets "TemporaryDisk"')
 
         # test create job with missing parameters
@@ -533,20 +694,88 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
 
     @ResourceGroupPreparer()
     @BatchAccountPreparer()
+    def test_batch_job_lifecycle(self, resource_group, batch_account_name):
+        self.set_account_info(batch_account_name, resource_group)
+        self.kwargs.update({
+            'p_id': 'cli-test-lifecycle-pool',
+            'j_id': 'cli-test-job-lifecycle',
+            'j_prep': 'cli-test-job-prep',
+            'j_file': self._get_test_data_file('batchCreateJobWithPreparationTask.json')
+        })
+
+        # A pool with no nodes, so no VMs: the jobs need a pool but run no tasks
+        self.batch_cmd('batch pool create --id {p_id} --vm-size Standard_DS1_v2 '
+                       '--image canonical:ubuntu-24_04-lts:server --node-agent-sku-id "batch.node.ubuntu 24.04"')
+
+        # Not 'terminatejob': a job with no tasks counts as having all tasks complete, so it would end right away
+        self.batch_cmd('batch job create --id {j_id} --pool-id {p_id} --on-all-tasks-complete noaction '
+                       '--metadata purpose=lifecycle owner=cli --job-max-wall-clock-time P1D')
+        self.batch_cmd('batch job show --job-id {j_id}').assert_with_checks([
+            self.check('state', 'active'),
+            self.check('poolInfo.poolId', '{p_id}'),
+            self.check('onAllTasksComplete', 'noaction'),
+            self.check('constraints.maxWallClockTime', 'P1D'),
+            self.check('length(metadata)', 2),
+            self.check("metadata[?name=='purpose'].value", ['lifecycle']),
+            self.check("metadata[?name=='owner'].value", ['cli'])])
+
+        # The job passes through disabling, enabling and terminating
+        self.batch_cmd('batch job disable --job-id {j_id} --disable-tasks requeue')
+        self.wait_for_job_state(self.kwargs['j_id'], 'disabled')
+
+        self.batch_cmd('batch job enable --job-id {j_id}')
+        self.wait_for_job_state(self.kwargs['j_id'], 'active')
+
+        self.batch_cmd('batch job stop --job-id {j_id} --terminate-reason "Stopped by the CLI test"')
+        self.wait_for_job_state(self.kwargs['j_id'], 'completed')
+        self.batch_cmd('batch job show --job-id {j_id}').assert_with_checks([
+            self.check('state', 'completed'),
+            self.check('executionInfo.terminateReason', 'Stopped by the CLI test')])
+
+        # The CLI sets a job preparation task only from a JSON file
+        self.batch_cmd('batch job create --json-file "{j_file}"')
+        self.batch_cmd('batch job show --job-id {j_prep}').assert_with_checks([
+            self.check('state', 'active'),
+            self.check('poolInfo.poolId', '{p_id}'),
+            self.check('jobPreparationTask.id', 'cli-test-job-preparation'),
+            self.check('jobPreparationTask.commandLine', "/bin/sh -c 'echo prepare'")])
+
+        # The status is kept per node, and the pool has none
+        self.batch_cmd('batch job prep-release-status list --job-id {j_prep}').assert_with_checks([
+            self.check('@', [])])
+
+        # Without --terminate-reason the service gives its default reason
+        self.batch_cmd('batch job stop --job-id {j_prep}')
+        self.wait_for_job_state(self.kwargs['j_prep'], 'completed')
+        self.batch_cmd('batch job show --job-id {j_prep}').assert_with_checks([
+            self.check('state', 'completed'),
+            self.check('executionInfo.terminateReason', 'UserTerminate')])
+
+        self.batch_cmd('batch job delete --job-id {j_id} --yes')
+        self.batch_cmd('batch job delete --job-id {j_prep} --yes')
+        self.batch_cmd('batch pool delete --pool-id {p_id} --yes')
+
+    @ResourceGroupPreparer()
+    @StorageAccountPreparer(location='eastus2', name_prefix='clibatchteststor', kind='StorageV2')
+    @BatchAccountPreparer()
     def test_batch_pools_and_nodes(
             self,
             resource_group,
+            storage_account,
+            storage_account_info,
             batch_account_name):  # pylint:disable=too-many-statements
         self.set_account_info(batch_account_name, resource_group)
         self.kwargs.update({
             'pool_i': "azure-cli-test-iaas",
-            'pool_j': "azure-cli-test-json"
+            'pool_j': "azure-cli-test-json",
+            'str_n': storage_account,
+            'str_k': storage_account_info[1]
         })
 
         # test create pool using parameters
         self.batch_cmd('batch pool create --id {pool_i} --vm-size Standard_DS1_v2 '
-                       '--image Canonical:UbuntuServer:18.04-LTS '
-                       '--node-agent-sku-id "batch.node.ubuntu 18.04"')
+                       '--image canonical:0001-com-ubuntu-server-jammy:22_04-lts '
+                       '--node-agent-sku-id "batch.node.ubuntu 22.04"')
         
         # test that deprecated --target-communication argument causes argparse error
         with self.assertRaises(SystemExit):
@@ -645,9 +874,10 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
         self.batch_cmd('batch pool show --pool-id {pool_i} --select "enableAutoScale"').assert_with_checks([
             self.check('enableAutoScale', False)])
 
-        # Pool list usage metrics command exists but the API is retired
+        # Pool list usage metrics command exists but the API is retired; newer service builds no longer know the URI
         # TODO: Remove this test when the usage metrics CLI command is removed
-        with self.assertRaisesRegex(CLIError, r".*Pool list usage metrics API was retired.*"):
+        with self.assertRaisesRegex(CLIError, r"Pool list usage metrics API was retired|"
+                                              r"The requested URI does not represent any resource"):
             self.batch_cmd('batch pool usage-metrics list')
 
         # TODO: Test update pool from JSON file
@@ -688,6 +918,54 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
             self.check('id', self.kwargs['node1']),
             self.check('isDedicated', True)])
 
+        # Batch adds node users only on an idle or running node, and a steady pool's node may still be starting
+        self.wait_for_node_state(self.kwargs['pool_i'], self.kwargs['node1'], ['idle', 'running'])
+
+        # node remote-login-settings show (no port is opened and nobody signs in)
+        self.batch_cmd('batch node remote-login-settings show --pool-id {pool_i} --node-id {node1}').assert_with_checks(
+            [self.check('type(remoteLoginIpAddress)', 'string'),
+             self.check('type(remoteLoginPort)', 'number')])
+
+        # node user create, reset and delete, with a public key rather than a password (a Linux node); fixed expiry
+        # times, because playback compares request bodies, and less than 10 years ahead (the service's limit for
+        # job schedule times)
+        self.kwargs.update({'user': 'clitestuser', 'ssh_key': SSH_PUBLIC_KEY})
+        self.batch_cmd('batch node user create --pool-id {pool_i} --node-id {node1} --name {user} --is-admin '
+                       '--ssh-public-key "{ssh_key}" --expiry-time 2036-01-01T00:00:00Z')
+        self.batch_cmd('batch node user reset --pool-id {pool_i} --node-id {node1} --user-name {user} '
+                       '--ssh-public-key "{ssh_key}" --expiry-time 2036-02-01T00:00:00Z')
+        self.batch_cmd('batch node user delete --pool-id {pool_i} --node-id {node1} --user-name {user} --yes')
+
+        # node service-logs upload, to a container in the test's storage account. Only a live run makes a SAS URL
+        # (write-only, for an hour); the recording and playback hold a fixed fake one. The logs start at a fixed
+        # time in the past, and the test doesn't download them.
+        self.cmd('storage container create --account-name {str_n} --account-key "{str_k}" --auth-mode key '
+                 '-n batch-node-logs')
+        self.kwargs['container_url'] = BatchNodeLogsContainerUrlReplacer.FAKE_URL
+        if self.in_recording:
+            self.kwargs['sas_expiry'] = (datetime.datetime.now(datetime.timezone.utc) +
+                                         datetime.timedelta(hours=1)).strftime('%Y-%m-%dT%H:%MZ')
+            sas = self.cmd('storage container generate-sas --account-name {str_n} --account-key "{str_k}" '
+                           '--auth-mode key -n batch-node-logs --permissions w --expiry {sas_expiry} --https-only '
+                           '-o tsv').output
+            self.kwargs['container_url'] = (f'https://{storage_account}.blob.core.windows.net/batch-node-logs?'
+                                            f'{sas.strip()}')
+        self.batch_cmd('batch node service-logs upload --pool-id {pool_i} --node-id {node1} '
+                       '--container-url "{container_url}" --start-time 2026-11-01T00:00:00Z').assert_with_checks([
+                           self.check('type(virtualDirectoryName)', 'string'),
+                           self.check('numberOfFilesUploaded > `0`', True)])
+
+        # node scheduling disable and enable. With the default option: today --node-disable-scheduling-option is sent
+        # wrapped in a second object, which the service rejects (400 InvalidRequestBody)
+        self.batch_cmd('batch node scheduling disable --pool-id {pool_i} --node-id {node1}')
+        self.batch_cmd('batch node show --pool-id {pool_i} --node-id {node1}').assert_with_checks([
+            self.check('schedulingState', 'disabled')])
+        self.batch_cmd('batch node scheduling enable --pool-id {pool_i} --node-id {node1}')
+        self.batch_cmd('batch node show --pool-id {pool_i} --node-id {node1}').assert_with_checks([
+            self.check('schedulingState', 'enabled')])
+        # A reboot needs an idle or running node
+        self.wait_for_node_state(self.kwargs['pool_i'], self.kwargs['node1'], ['idle', 'running'])
+
         # node reboot
         self.batch_cmd('batch node reboot --pool-id {pool_i} --node-id {node1}')
         self.batch_cmd('batch node show --pool-id {pool_i} --node-id {node1}').assert_with_checks([
@@ -699,6 +977,19 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
 
         # pool delete
         self.batch_cmd('batch pool delete --pool-id {pool_i} --yes')
+
+    def wait_for_node_state(self, pool_id, node_id, states, timeout_seconds=900):
+        start_time = time.time()
+        while True:
+            node = self.batch_cmd(f"batch node show --pool-id {pool_id} --node-id {node_id}").get_output_in_json()
+            if node["state"] in states:
+                return
+            elapsed_seconds = time.time() - start_time
+            if elapsed_seconds > timeout_seconds:
+                raise TimeoutError(f"Timed out waiting for node {node_id} to be {' or '.join(states)}; "
+                                   f"it is {node['state']}")
+            if self.is_live or self.in_recording:
+                time.sleep(15)
 
     def wait_for_pool_steady(self, pool_id, timeout_seconds=120):
         start_time = time.time()
@@ -712,6 +1003,18 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
             if self.is_live or self.in_recording:
                 time.sleep(2)
 
+    def wait_for_job_state(self, job_id, state, timeout_seconds=300):
+        start_time = time.time()
+        while True:
+            job = self.batch_cmd(f"batch job show --job-id {job_id}").get_output_in_json()
+            if job["state"] == state:
+                return
+            elapsed_seconds = time.time() - start_time
+            if elapsed_seconds > timeout_seconds:
+                raise TimeoutError(f"Timed out waiting for job {job_id} to reach the {state} state")
+            if self.is_live or self.in_recording:
+                time.sleep(5)
+
     def wait_for_task_complete(self, job_id, tasks=0, timeout_seconds=300):
         start_time = time.time()
 
@@ -721,7 +1024,34 @@ class BatchDataPlaneScenarioTests(BatchScenarioMixin, ScenarioTest):
                 return
             elapsed_seconds = time.time() - start_time
             if elapsed_seconds > timeout_seconds:
-                raise TimeoutError("Timed out waiting for pool to reach steady state")
+                raise TimeoutError(f"Timed out waiting for {tasks} tasks of job {job_id} to complete")
 
             if self.is_live or self.in_recording:
                 time.sleep(30)
+
+    def wait_for_job_schedule_state(self, job_schedule_id, state, timeout_seconds=300):
+        """Wait for the job schedule to reach the state, or with state None to be deleted. It reads the list, so the
+        requests differ from those of a command that waits by reading the job schedule itself."""
+        start_time = time.time()
+        while True:
+            job_schedules = self.batch_cmd("batch job-schedule list").get_output_in_json()
+            current = next((js["state"] for js in job_schedules if js["id"] == job_schedule_id), None)
+            if current == state:
+                return
+            elapsed_seconds = time.time() - start_time
+            if elapsed_seconds > timeout_seconds:
+                raise TimeoutError(f"Timed out waiting for job schedule {job_schedule_id} to reach the {state} state")
+            if self.is_live or self.in_recording:
+                time.sleep(5)
+
+    def delete_after_failure(self, passed, command):
+        """A cleanup for a failed test: run the delete command unless the test passed, and ignore its failure (the
+        resource may be gone already, the endpoint may not answer, or, in playback, the request isn't in the
+        recording)."""
+        from azure.core.exceptions import ServiceRequestError, ServiceResponseError
+        if passed:
+            return
+        try:
+            self.batch_cmd(command)
+        except (CLIError, AssertionError, ServiceRequestError, ServiceResponseError):
+            pass

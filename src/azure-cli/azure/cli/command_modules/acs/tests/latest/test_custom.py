@@ -934,11 +934,11 @@ class AcsCustomCommandTest(unittest.TestCase):
                 mock_urlopen_read.side_effect = [error, b'v0.0.30']
 
                 if expect_fallback:
-                    self.assertEqual(_get_latest_kubelogin_version('azurecloud'), 'v0.0.30')
+                    self.assertEqual(_get_latest_kubelogin_version(), 'v0.0.30')
                     self.assertEqual(mock_urlopen_read.call_count, 2)
                 else:
                     with self.assertRaises(type(error)) as cm:
-                        _get_latest_kubelogin_version('azurecloud')
+                        _get_latest_kubelogin_version()
                     self.assertIs(cm.exception, error)
                     mock_urlopen_read.assert_called_once()
 
@@ -951,7 +951,7 @@ class AcsCustomCommandTest(unittest.TestCase):
             b'0.0.30\n',
         ]
 
-        self.assertEqual(_get_latest_kubelogin_version('azurecloud'), 'v0.0.30')
+        self.assertEqual(_get_latest_kubelogin_version(), 'v0.0.30')
 
     @mock.patch('azure.cli.command_modules.acs.custom._urlopen_read')
     @mock.patch('azure.cli.command_modules.acs.custom.logger')
@@ -964,7 +964,7 @@ class AcsCustomCommandTest(unittest.TestCase):
         ]
 
         with self.assertRaises(ClientRequestError) as cm:
-            _get_latest_kubelogin_version('azurecloud')
+            _get_latest_kubelogin_version()
         self.assertIn('403', str(cm.exception))
         self.assertIn('500', str(cm.exception))
 
@@ -982,7 +982,7 @@ class AcsCustomCommandTest(unittest.TestCase):
                 ]
 
                 with self.assertRaises(ClientRequestError):
-                    _get_latest_kubelogin_version('azurecloud')
+                    _get_latest_kubelogin_version()
 
     def test_aks_install_desktop_platform(self):
         cases = [

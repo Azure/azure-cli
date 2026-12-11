@@ -17,6 +17,7 @@ from ._constants import (
     FeatureFlagConstants,
     JsonDiff,
     KVSetConstants,
+    ImportExportProfiles,
 )
 from ._diff_utils import get_serializer, print_preview
 from ._featuremodels import (
@@ -185,7 +186,7 @@ def __export_features(retrieved_features, naming_convention):
     )
     feature_flags_keyword = FeatureFlagConstants.FEATURE_FLAGS_KEY
     try:
-        env_compatibility_mode = os.environ.get("AZURE_APPCONFIG_FM_COMPATIBLE", True)
+        env_compatibility_mode = os.environ.get("AZURE_APPCONFIG_FM_COMPATIBLE", "true")
         compatibility_mode = str(env_compatibility_mode).lower() == "true"
         if compatibility_mode:
             feature_reserved_keywords = FeatureManagementReservedKeywords.get_keywords(
@@ -381,7 +382,7 @@ def __export_kvset_to_file(file_path, keyvalues, yes, dry_run=False):
 
     kvset_serializer = get_serializer("kvset")
     kvset = [kvset_serializer(keyvalue) for keyvalue in keyvalues]
-    obj = {KVSetConstants.KVSETRootElementName: kvset}
+    obj = {"profile": ImportExportProfiles.KVSET, KVSetConstants.KVSETRootElementName: kvset}
 
     updates = {JsonDiff.ADD: kvset}
     print_preview(

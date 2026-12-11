@@ -19,6 +19,7 @@ class FeatureFlagConstants:
     ENABLED = "enabled"
     CONDITIONS = "conditions"
     CLIENT_FILTERS = "client_filters"
+    FILTERS = "filters"
     REQUIREMENT_TYPE = "requirement_type"
     DISPLAY_NAME = "display_name"
     NAME = "name"
@@ -131,6 +132,7 @@ class KVSetConstants:
 
 class ImportExportProfiles:
     KVSET = "appconfig/kvset"
+    FFSET = "appconfig/ffset"
     DEFAULT = "appconfig/default"
 
 

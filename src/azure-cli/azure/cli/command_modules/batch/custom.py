@@ -11,17 +11,19 @@ from azure.core.exceptions import DeserializationError
 from azure.mgmt.batch import BatchManagementClient
 from azure.core import MatchConditions
 from azure.mgmt.batch.models import (BatchAccountCreateParameters, BatchAccountUpdateParameters,
-                                     AutoStorageBaseProperties, ActivateApplicationPackageParameters,
+                                     AutoStorageBaseProperties, AutoStorageAuthenticationMode,
+                                     ActivateApplicationPackageParameters,
                                      Application, EncryptionProperties,
                                      KeyVaultProperties, BatchAccountIdentity,
                                      BatchAccountRegenerateKeyParameters, PublicNetworkAccessType, BatchAccount,
-                                     NetworkProfile, EndpointAccessProfile, IPRule, EndpointAccessDefaultAction,
-                                     ResourceIdentityType, UserAssignedIdentities)
+                                     NetworkProfile, EndpointAccessProfile, IPRule, IPRuleAction,
+                                     EndpointAccessDefaultAction, ResourceIdentityType, UserAssignedIdentities)
 from azure.mgmt.batch.operations import (ApplicationPackageOperations)
 
 from azure.batch.models import (AffinityInfo, BatchPoolResizeContent, BatchStartTask, BatchTaskConstraints, BatchTask,
                                 BatchTaskGroup, BatchPoolReplaceContent, BatchTaskCreateContent)
 
+from azure.cli.core.azclierror import RequiredArgumentMissingError
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
 from azure.cli.core.profiles import get_sdk, ResourceType
 from azure.cli.core._profile import Profile
@@ -29,6 +31,16 @@ from azure.cli.core.util import sdk_no_wait, get_file_json
 
 logger = get_logger(__name__)
 MAX_TASKS_PER_REQUEST = 100
+
+# azure-mgmt-batch 17.3.0 filled in this value when it wasn't given; send it explicitly so the requests stay the
+# same with 19.0.0.
+AUTO_STORAGE_AUTHENTICATION_MODE = AutoStorageAuthenticationMode.STORAGE_KEYS
+
+
+def _given(**values):
+    """The values that are set. azure-mgmt-batch 19.0.0 adds an empty 'properties' object to the request when an
+    account property is passed as None; 17.3.0 left it out."""
+    return {name: value for name, value in values.items() if value is not None}
 
 
 def transfer_doc(source_func, *additional_source_funcs):
@@ -51,23 +63,20 @@ def list_accounts(client, resource_group_name=None):
 def get_account(cmd, client, resource_group_name=None, account_name=None):
     if resource_group_name and account_name:
         return client.get(resource_group_name, account_name)
+    message = ("Missing required arguments. Either specify --resource-group and --name, or log in to a Batch "
+               "account with 'az batch account login'.")
     try:
         account_endpoint = cmd.cli_ctx.config.get('batch', 'endpoint')
         if not account_endpoint:
-            raise ValueError(
-                "Missing required arguments. Either specify --resource-group-name and "
-                "--account-name or must be logged into a batch account")
+            raise RequiredArgumentMissingError(message)
         account_list = list_accounts(client)
         for account in account_list:
             if account.account_endpoint in account_endpoint:
                 return account
-    except configparser.NoSectionError:
-        raise ValueError(
-            "Missing required arguments. Either specify --resource-group-name and "
-            "--account-name or must be logged into a batch account")
+    except (configparser.NoSectionError, configparser.NoOptionError):
+        raise RequiredArgumentMissingError(message)
 
-    raise ValueError("Missing required arguments. Either specify --resource-group-name and "
-                     "--account-name or must be logged into a batch account")
+    raise RequiredArgumentMissingError(message)
 
 
 @transfer_doc(AutoStorageBaseProperties)
@@ -76,7 +85,8 @@ def create_account(client,
                    keyvault=None, keyvault_url=None, no_wait=False, public_network_access=None,
                    encryption_key_source=None, encryption_key_identifier=None,
                    mi_user_assigned=None, mi_system_assigned=None):
-    properties = AutoStorageBaseProperties(storage_account_id=storage_account) \
+    properties = AutoStorageBaseProperties(storage_account_id=storage_account,
+                                           authentication_mode=AUTO_STORAGE_AUTHENTICATION_MODE) \
         if storage_account else None
 
     identity = None
@@ -90,8 +100,8 @@ def create_account(client,
 
     if (encryption_key_source and
             encryption_key_source.lower() == "microsoft.keyvault" and not encryption_key_identifier):
-        raise ValueError("The --encryption-key-identifier property is required when "
-                         "--encryption-key-source is set to Microsoft.KeyVault")
+        raise RequiredArgumentMissingError("The --encryption-key-identifier property is required when "
+                                           "--encryption-key-source is set to Microsoft.KeyVault")
     encryption_key_identifier = KeyVaultProperties(key_identifier=encryption_key_identifier) \
         if encryption_key_identifier else None
     encryption = EncryptionProperties(
@@ -99,10 +109,10 @@ def create_account(client,
         key_vault_properties=encryption_key_identifier) if encryption_key_source else None
     parameters = BatchAccountCreateParameters(location=location,
                                               tags=tags,
-                                              auto_storage=properties,
-                                              public_network_access=public_network_access,
-                                              encryption=encryption,
-                                              identity=identity)
+                                              identity=identity,
+                                              **_given(auto_storage=properties,
+                                                       public_network_access=public_network_access,
+                                                       encryption=encryption))
     if keyvault:
         parameters.key_vault_reference = {'id': keyvault, 'url': keyvault_url}
         parameters.pool_allocation_mode = 'UserSubscription'
@@ -116,13 +126,14 @@ def update_account(client, resource_group_name, account_name,
                    tags=None, storage_account=None, encryption_key_source=None, public_network_access=None,
                    encryption_key_identifier=None):
 
-    properties = AutoStorageBaseProperties(storage_account_id=storage_account) \
+    properties = AutoStorageBaseProperties(storage_account_id=storage_account,
+                                           authentication_mode=AUTO_STORAGE_AUTHENTICATION_MODE) \
         if storage_account else None
     if (encryption_key_source and
             encryption_key_source.lower() == "microsoft.keyvault" and not
             encryption_key_identifier):
-        raise ValueError("The --encryption-key-identifier property is required when "
-                         "--encryption-key-source is set to Microsoft.KeyVault")
+        raise RequiredArgumentMissingError("The --encryption-key-identifier property is required when "
+                                           "--encryption-key-source is set to Microsoft.KeyVault")
     encryption_key_identifier = KeyVaultProperties(key_identifier=encryption_key_identifier) \
         if encryption_key_identifier else None
     encryption = EncryptionProperties(
@@ -131,9 +142,9 @@ def update_account(client, resource_group_name, account_name,
 
     parameters = BatchAccountUpdateParameters(
         tags=tags,
-        encryption=encryption,
-        public_network_access=public_network_access,
-        auto_storage=properties)
+        **_given(encryption=encryption,
+                 public_network_access=public_network_access,
+                 auto_storage=properties))
 
     return client.update(resource_group_name=resource_group_name,
                          account_name=account_name,
@@ -152,8 +163,8 @@ def assign_batch_identity(cmd, client, resource_group_name, account_name, mi_sys
         my_dict = {mi_user_assigned: useridentity}
         identity = BatchAccountIdentity(type=ResourceIdentityType.USER_ASSIGNED, user_assigned_identities=my_dict)
 
-    # Leave public network access as it is: azure-mgmt-batch sends 'Enabled' when it isn't set
-    parameters = BatchAccountUpdateParameters(identity=identity, public_network_access=None)
+    # Leave public network access as it is: don't set it in the update
+    parameters = BatchAccountUpdateParameters(identity=identity)
 
     client.update(resource_group_name=resource_group_name, account_name=account_name, parameters=parameters)
 
@@ -181,8 +192,8 @@ def remove_batch_identity(cmd, client, resource_group_name, account_name, mi_sys
                                            if batch_account.identity.type == ResourceIdentityType.USER_ASSIGNED
                                            else ResourceIdentityType.SYSTEM_ASSIGNED)
 
-    # Leave public network access as it is: azure-mgmt-batch sends 'Enabled' when it isn't set
-    parameters = BatchAccountUpdateParameters(identity=batch_account.identity, public_network_access=None)
+    # Leave public network access as it is: don't set it in the update
+    parameters = BatchAccountUpdateParameters(identity=batch_account.identity)
 
     client.update(resource_group_name=resource_group_name, account_name=account_name, parameters=parameters)
 
@@ -250,10 +261,16 @@ def get_network_profile(cmd, client, resource_group_name=None, account_name=None
     return batch_account.network_profile
 
 
+def _require_profile(profile):
+    if not profile:
+        raise RequiredArgumentMissingError('The following arguments are required: --profile')
+
+
 def update_network_profile(cmd, client, resource_group_name=None, account_name=None,
                            profile=None, default_action=None):
 
     batch_account: BatchAccount = get_account(cmd, client, resource_group_name, account_name)
+    _require_profile(profile)
 
     # we want to use the existing network_profile if it exists
     networkprofile = batch_account.network_profile
@@ -289,6 +306,7 @@ def list_network_rules(cmd, client, resource_group_name=None, account_name=None)
 
 def add_network_rule(cmd, client, resource_group_name=None, account_name=None, profile=None, ip_address=None):
     batch_account: BatchAccount = get_account(cmd, client, resource_group_name, account_name)
+    _require_profile(profile)
 
     # we want to use the existing network_profile if it exists, else build one up
     networkprofile = batch_account.network_profile
@@ -301,7 +319,7 @@ def add_network_rule(cmd, client, resource_group_name=None, account_name=None, p
                 default_action=EndpointAccessDefaultAction.ALLOW)
         if networkprofile.account_access.ip_rules is None:
             networkprofile.account_access.ip_rules = []
-        networkprofile.account_access.ip_rules.append(IPRule(value=ip_address))
+        networkprofile.account_access.ip_rules.append(IPRule(action=IPRuleAction.ALLOW, value=ip_address))
 
     if profile.lower() == "nodemanagement":
         if networkprofile.node_management_access is None:
@@ -309,7 +327,7 @@ def add_network_rule(cmd, client, resource_group_name=None, account_name=None, p
                 default_action=EndpointAccessDefaultAction.ALLOW)
         if networkprofile.node_management_access.ip_rules is None:
             networkprofile.node_management_access.ip_rules = []
-        networkprofile.node_management_access.ip_rules.append(IPRule(value=ip_address))
+        networkprofile.node_management_access.ip_rules.append(IPRule(action=IPRuleAction.ALLOW, value=ip_address))
 
     # The network profile only takes effect when public network access is enabled
     parameters = BatchAccountUpdateParameters(public_network_access=PublicNetworkAccessType.ENABLED,
@@ -324,6 +342,7 @@ def add_network_rule(cmd, client, resource_group_name=None, account_name=None, p
 
 def delete_network_rule(cmd, client, resource_group_name=None, account_name=None, profile=None, ip_address=None):
     batch_account: BatchAccount = get_account(cmd, client, resource_group_name, account_name)
+    _require_profile(profile)
 
     # we want to use the existing network_profile if it exists, else build one up
     networkprofile = batch_account.network_profile
@@ -366,10 +385,10 @@ def delete_network_rule(cmd, client, resource_group_name=None, account_name=None
 def update_application(client,
                        resource_group_name, account_name, application_name, allow_updates=None,
                        display_name=None, default_version=None):
-    parameters = Application(
-        allow_updates=allow_updates,
-        display_name=display_name,
-        default_version=default_version)
+    # As with 17.3.0: --allow-updates goes out as a boolean, true for any value given
+    parameters = Application(**_given(allow_updates=None if allow_updates is None else bool(allow_updates),
+                                      display_name=display_name,
+                                      default_version=default_version))
     return client.update(resource_group_name=resource_group_name,
                          account_name=account_name,
                          application_name=application_name,
@@ -543,8 +562,8 @@ def create_task(client,
                     raise ValueError(f"JSON file '{json_file}' is not formatted correctly.")
     else:
         if command_line is None or task_id is None:
-            raise ValueError("Missing required arguments.\nEither --json-file, "
-                             "or both --task-id and --command-line must be specified.")
+            raise RequiredArgumentMissingError("Missing required arguments. Either --json-file, "
+                                               "or both --task-id and --command-line must be specified.")
         task = BatchTaskCreateContent(
             id=task_id,
             command_line=command_line,
