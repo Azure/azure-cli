@@ -8438,6 +8438,60 @@ class VMGenericUpdate(ScenarioTest):
 
 class VMGalleryImage(ScenarioTest):
 
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_gallery_auth_', location='eastus2')
+    def test_vmss_create_gallery_image_without_definition_read(self, resource_group, resource_group_location):
+        self.kwargs.update({
+            'gallery': self.create_random_name('gallery', 20),
+            'vmss': self.create_random_name('vmss', 16),
+            'loc': resource_group_location,
+            'ssh_key': TEST_SSH_KEY_PUB_2,
+        })
+        self.cmd('sig create -g {rg} --gallery-name {gallery} --location {loc}')
+        self.cmd(
+            'sig image-definition create -g {rg} --gallery-name {gallery} --location {loc} '
+            '--gallery-image-definition image --os-type linux --os-state Generalized '
+            '--hyper-v-generation V2 --features "SecurityType=Standard DiskControllerTypes=SCSI,NVMe" '
+            '-p publisher -f offer -s sku'
+        )
+        self.cmd(
+            'disk create -g {rg} -n source-disk --location {loc} --hyper-v-generation V2 --sku Standard_LRS '
+            '--image-reference Canonical:0001-com-ubuntu-server-jammy:22_04-lts-gen2:latest'
+        )
+        self.cmd('snapshot create -g {rg} -n source-snapshot --location {loc} --source source-disk')
+        self.kwargs['image_version'] = self.cmd(
+            'sig image-version create -g {rg} --gallery-name {gallery} --location {loc} '
+            '--gallery-image-definition image --gallery-image-version 1.0.0 '
+            '--os-snapshot source-snapshot --replica-count 1 --target-regions {loc}'
+        ).get_output_in_json()['id']
+
+        # Simulate version-only access without creating a separate identity or changing RBAC.
+        error = HttpResponseError(
+            message='AuthorizationFailed: gallery image definition read denied.',
+            response=mock.Mock(status_code=403, reason='Forbidden', headers={}),
+        )
+        with mock.patch('azure.cli.command_modules.vm.aaz.latest.sig.image_definition.Show') as definition_show:
+            definition_show.return_value.side_effect = error
+            create_command = (
+                'vmss create -g {rg} -n {vmss} --location {loc} --image {image_version} '
+                '--orchestration-mode Uniform --instance-count 1 --disable-overprovision '
+                '--vm-sku Standard_D2s_v6 --disk-controller-type NVMe --security-type Standard '
+                '--admin-username azureuser --authentication-type ssh --ssh-key-values "{ssh_key}" '
+                '--load-balancer "" --public-ip-address "" --nsg ""'
+            )
+            with self.assertRaisesRegex(RequiredArgumentMissingError, 'Specify --os-type linux or windows'):
+                self.cmd(create_command)
+            definition_show.return_value.assert_called_once()
+            definition_show.return_value.reset_mock()
+
+            self.cmd(create_command + ' --os-type linux')
+            definition_show.return_value.assert_called_once()
+
+        self.cmd('vmss show -g {rg} -n {vmss}', checks=[
+            self.check('provisioningState', 'Succeeded'),
+            self.check('virtualMachineProfile.storageProfile.imageReference.id', '{image_version}'),
+            self.check('virtualMachineProfile.storageProfile.osDisk.osType', 'Linux'),
+        ])
+
     @ResourceGroupPreparer(name_prefix='cli_test_sig_share_wait_', location='westus')
     def test_sig_share_wait(self, resource_group_location):
         self.kwargs.update({
@@ -12997,12 +13051,43 @@ class VMSSReimageScenarioTest(ScenarioTest):
 
 
 class VMSSHKeyScenarioTest(ScenarioTest):
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_ssh_key_clear_tags_', location='westus')
+    def test_vm_ssh_key_clear_tags(self, resource_group, resource_group_location):
+        self.kwargs.update({
+            'loc': resource_group_location,
+            'key': 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE+N4unGvv6pXPYebWiQ6Ak618DjYm5g6d2ECnq/1F0x generated-by-azure',
+            'empty_tag': "{owner:''}",
+        })
+        self.cmd('sshkey create -g {rg} -n key --location {loc} --public-key "{key}" '
+                 '--tags "{empty_tag}"')
+        self.cmd('sshkey show -g {rg} -n key', checks=[
+            self.check('tags', {'owner': ''}),
+            self.check('publicKey', '{key}'),
+        ])
+
+        self.cmd('sshkey update -g {rg} -n key --tags owner=cli purpose=regression')
+        self.cmd('sshkey show -g {rg} -n key', checks=[
+            self.check('tags', {'owner': 'cli', 'purpose': 'regression'}),
+        ])
+        self.cmd('sshkey update -g {rg} -n key --tags "{{}}"')
+        cleared = self.cmd('sshkey show -g {rg} -n key', checks=[
+            self.check('publicKey', '{key}'),
+        ]).get_output_in_json()
+        self.assertEqual(cleared.get('tags') or {}, {})
+
+        self.cmd('sshkey update -g {rg} -n key --tags "{empty_tag}"')
+        self.cmd('sshkey show -g {rg} -n key', checks=[
+            self.check('tags', {'owner': ''}),
+            self.check('publicKey', '{key}'),
+        ])
+
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(name_prefix='cli_test_vm_ssh_key_')
-    def test_vm_ssh_key(self, resource_group):
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_ssh_key_', location='westus')
+    def test_vm_ssh_key(self, resource_group, resource_group_location):
         self.kwargs.update({
             'key': 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC+MQ7LmEsaB7e/H63lCxJzrWdaLVhuUsnwXD5Eo7QpNhG6g9Oj9fKmZTSdHRpnUdVGtyRUJbmEHoeqFBBAt8bHu2bneEJeh8qfRmj0lCJA2QTZsdGlCsVlfSQzMjv/2WiOZ07pPGFVKvwsNS3dYQ1LtsNDAT4KE7ITlCcNjc+BjfWFTYOplAO++nruv+mD8zF1wwgTln/tHs7Ieja9Noon4PqnvyTYExPx7pclDjIPC+FzBrd9JBk+IUZyYPETO5F/LWh0M/+R656SCvHnXZ+xgan+V6nFJ0mGMErUrXUYMyYp8n/k5G5uxAiHjbS6b/+7HGbGLC0OUCBXLB0UyfIBo5ZtOgH9JKbRd2u7hjPBza7SY52JUsHbt7gZU46W35WjbDnW+clB+qLArHrsGr3YvkrEFn0IaD8y/7O9DW0PJFHM8iFZdZqmT+zM/BFse+p9El08MjPydTfKrZW4fzSBogI4oxY42CRDzxTl/WbpuGkjfcGfKwSoDbSy9jqjD/0=',
             'updated-key': 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC+4oSAGj8KYVXKmikS/sCD9zCTq1AqpK/jzKGhe6ujvl8B1JelAij9qkS7Maf6HdPjZmgChTbDcZmbfrOcT6opL/SCiFiGKgKi7cpL4Vo4K6DecHOtQ5cg4lUJrCDtSjuwwnuTsJvPym/AnBSW+OCGDkLC8CUdaMtdwLo6yYTSZ2fiRVTKz8/Kqv2HmXk4+M4T4U4V9enDepaCyZrFPdqaCZxzcQNQxNJhGpTGahDsCoFwsL8KNNPV3fXe12K0xJ1QEhd2MeCofDE1xkD0wr1BO5hMh7x5ui2JwOK/7BYyPNZ5Cr2UxzA/ty/L/I/qHTVoDCmaZT0gjXNp6zMz1bApJ91iGtQAr+WNsOhvXRYcTmwBzzBtMaFEYxNgv+O1qi8h++E+GH3d62NIp8rIya7JgBzjhmArefO4xSDqlQrl9vHliTBW8+58Mm0zWGMqODD3B13FG5B0f4KaZWiniDWiKNLosKsV08yK+eMulIuY2s8XvjqDifx8YPOQv+bYGL0=',
+            'loc': resource_group_location,
             'subnet': 'subnet1',
             'vnet': 'vnet1'
         })
@@ -13024,20 +13109,25 @@ class VMSSHKeyScenarioTest(ScenarioTest):
         ])
 
         # Use existing key
-        self.cmd('vm create -g {rg} -n vm1 --image OpenLogic:CentOS:7.5:latest --nsg-rule None --ssh-key-name k1 --admin-username vmtest --subnet {subnet} --vnet-name {vnet}')
+        self.cmd('vm create -g {rg} -n vm1 --location {loc} --image Ubuntu2204 --size Standard_D2s_v3 '
+                 '--public-ip-address "" --nsg-rule NONE --ssh-key-name k1 --admin-username vmtest '
+                 '--subnet {subnet} --vnet-name {vnet}')
 
         # Disable default outbound access
         self.cmd('network vnet subnet update -g {rg} --vnet-name {vnet} -n {subnet} --default-outbound-access false')
 
         # Create new one
-        self.cmd('vm create -g {rg} -n vm3 --image OpenLogic:CentOS:7.5:latest --nsg-rule None --ssh-key-name k3 --generate-ssh-keys --admin-username vmtest --subnet {subnet} --vnet-name {vnet}')
+        self.cmd('vm create -g {rg} -n vm3 --location {loc} --image Ubuntu2204 --size Standard_D2s_v3 '
+                 '--public-ip-address "" --nsg-rule NONE --ssh-key-name k3 --generate-ssh-keys '
+                 '--admin-username vmtest --subnet {subnet} --vnet-name {vnet}')
         self.cmd('sshkey show -g {rg} -n k3')
 
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(name_prefix='cli_test_vm_ssh_key_ed25519', location='eastus')
-    def test_vm_ssh_key_ed25519(self, resource_group):
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_ssh_key_ed25519', location='westus')
+    def test_vm_ssh_key_ed25519(self, resource_group, resource_group_location):
         self.kwargs.update({
             'key_name': 'key',
+            'loc': resource_group_location,
             "ssh_key": 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE+N4unGvv6pXPYebWiQ6Ak618DjYm5g6d2ECnq/1F0x generated-by-azure',
             'vm1': 'vm1',
             'vm2': 'vm2',
@@ -13048,14 +13138,20 @@ class VMSSHKeyScenarioTest(ScenarioTest):
         self.cmd('sshkey create -g {rg} -n {key_name} --encryption-type ed25519')
 
         # Create VM using ed25519 key
-        self.cmd('vm create -g {rg} -n {vm1} --image OpenLogic:CentOS:7.5:latest --nsg-rule None --ssh-key-name {key_name} --admin-username vmtest --subnet {subnet} --vnet-name {vnet} --size Standard_B2ms')
+        self.cmd('vm create -g {rg} -n {vm1} --location {loc} --image Ubuntu2204 --size Standard_D2s_v3 '
+                 '--public-ip-address "" --nsg-rule NONE --ssh-key-name {key_name} --admin-username vmtest '
+                 '--subnet {subnet} --vnet-name {vnet}')
 
         # Disable default outbound access
         self.cmd('network vnet subnet update -g {rg} --vnet-name {vnet} -n {subnet} --default-outbound-access false')
 
-        self.cmd('vm create -g {rg} -n {vm2} --image OpenLogic:CentOS:7.5:latest --nsg-rule None --ssh-key-value \'{ssh_key}\' --admin-username vmtest2 --subnet {subnet} --vnet-name {vnet} --size Standard_B2ms')
+        self.cmd('vm create -g {rg} -n {vm2} --location {loc} --image Ubuntu2204 --size Standard_D2s_v3 '
+                 '--public-ip-address "" --nsg-rule NONE --ssh-key-value \'{ssh_key}\' --admin-username vmtest2 '
+                 '--subnet {subnet} --vnet-name {vnet}')
 
-        self.cmd('vm create -g {rg} -n {vm3} --image OpenLogic:CentOS:7.5:latest --nsg-rule None --generate-ssh-keys --ssh-key-type ed25519 --admin-username vmtest3 --subnet {subnet} --vnet-name {vnet} --size Standard_B2ms')
+        self.cmd('vm create -g {rg} -n {vm3} --location {loc} --image Ubuntu2204 --size Standard_D2s_v3 '
+                 '--public-ip-address "" --nsg-rule NONE --generate-ssh-keys --ssh-key-type ed25519 '
+                 '--admin-username vmtest3 --subnet {subnet} --vnet-name {vnet}')
 
 
 class VMInstallPatchesScenarioTest(ScenarioTest):

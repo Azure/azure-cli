@@ -90,3 +90,24 @@ class BatchMgmtScenarioMixin:
     def batch_cmd(self, cmd, **kwargs):
         cmd = cmd + ' --account-name {acc_n}  --account-endpoint {acc_u}'
         return self.cmd(cmd, **kwargs)
+
+
+def mock_auto_storage_check(test_case):
+    """For the rest of the test, answer the account read of the application commands' validator (it checks that the
+    account has auto-storage) without a request. This replaces azure-cli's shared get_mgmt_service_client, and a
+    module that imports that name while the test runs (custom.py, or another command module loaded then) keeps the
+    replacement, so after the test the replacement calls the real function."""
+    from unittest import mock
+    from azure.cli.core.commands import client_factory
+    validator_client = mock.Mock()
+    validator_client.batch_account.get.return_value = mock.Mock(auto_storage=mock.Mock(storage_account_id='sa'))
+    real_function = client_factory.get_mgmt_service_client
+    state = {'active': True}
+
+    def get_mgmt_service_client(*args, **kwargs):
+        return validator_client if state['active'] else real_function(*args, **kwargs)
+
+    patch = mock.patch.object(client_factory, 'get_mgmt_service_client', get_mgmt_service_client)
+    patch.start()
+    test_case.addCleanup(patch.stop)
+    test_case.addCleanup(state.update, active=False)

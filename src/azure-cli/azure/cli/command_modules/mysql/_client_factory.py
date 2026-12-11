@@ -19,6 +19,7 @@ MYSQL_FLEXIBLE_API_VERSION = '2025-06-01-preview'
 MYSQL_FLEXIBLE_RENAME_API_VERSION = '2025-12-01-preview'
 # Fabric mirroring operations are only available from this newer API version.
 MYSQL_FLEXIBLE_FABRIC_MIRRORING_API_VERSION = '2025-12-01-preview'
+MYSQL_FLEXIBLE_PRIVATE_OUTBOUND_API_VERSION = '2025-12-01-preview'
 
 
 def get_mysql_flexible_management_client(cli_ctx, api_version=None, **_):
@@ -104,6 +105,12 @@ def cf_mysql_flexible_servers(cli_ctx, _):
 def cf_mysql_flexible_servers_rename(cli_ctx, _):
     return get_mysql_flexible_management_client(
         cli_ctx, api_version=MYSQL_FLEXIBLE_RENAME_API_VERSION).servers
+
+
+def cf_mysql_flexible_servers_private_outbound(cli_ctx, command_args):
+    api_version = (MYSQL_FLEXIBLE_PRIVATE_OUTBOUND_API_VERSION
+                   if command_args.get('private_outbound_subnet') is not None else MYSQL_FLEXIBLE_API_VERSION)
+    return get_mysql_flexible_management_client(cli_ctx, api_version=api_version).servers
 
 
 def cf_mysql_flexible_firewall_rules(cli_ctx, _):

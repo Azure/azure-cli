@@ -100,8 +100,9 @@ from ._constants import (FUNCTIONS_STACKS_API_KEYS, FUNCTIONS_LINUX_RUNTIME_VERS
                          WINDOWS_FUNCTIONAPP_GITHUB_ACTIONS_WORKFLOW_TEMPLATE_PATH, DEFAULT_CENTAURI_IMAGE,
                          VERSION_2022_09_01, FLEX_SUBNET_DELEGATION,
                          RUNTIME_STATUS_TEXT_MAP, LANGUAGE_EOL_DEPRECATION_NOTICES,
-                         STORAGE_BLOB_DATA_CONTRIBUTOR_ROLE_ID, FLEX_REGISTRY_API_VERSION,
-                         FLEX_DEFAULT_MAXIMUM_INSTANCE_COUNT, FLEX_DEFAULT_INSTANCE_MEMORY_MB)
+                         STORAGE_BLOB_DATA_CONTRIBUTOR_ROLE_ID, STORAGE_BLOB_DATA_OWNER_ROLE_ID,
+                         FLEX_REGISTRY_API_VERSION, FLEX_DEFAULT_MAXIMUM_INSTANCE_COUNT,
+                         FLEX_DEFAULT_INSTANCE_MEMORY_MB)
 from ._github_oauth import (get_github_access_token, cache_github_token)
 from ._validators import validate_and_convert_to_int, validate_range_of_int_flag, _validate_asp_sku
 
@@ -1280,44 +1281,219 @@ def validate_flex_migration_eligibility_for_linux_consumption_app(cmd, site, fle
     return True, warnings
 
 
-def get_storage_account_from_functionapp(cmd, resource_group_name, name):
-    from azure.cli.command_modules.storage.operations.account import list_storage_accounts
+_BLOB_DATA_WRITE_ROLE_IDS = {STORAGE_BLOB_DATA_CONTRIBUTOR_ROLE_ID.lower(), STORAGE_BLOB_DATA_OWNER_ROLE_ID.lower()}
+_HOST_STORAGE_SETTING_PREFIX = 'azurewebjobsstorage'
 
-    storage_account_name = None
-    app_settings = get_app_settings(cmd, resource_group_name, name)
-    for setting in app_settings:
-        if setting['name'] == 'AzureWebJobsStorage':
-            for part in setting['value'].split(';'):
-                if part.startswith('AccountName='):
-                    storage_account_name = part.split('=')[1]
-                    break
 
-        if setting['name'] == 'AzureWebJobsStorage__accountName':
-            storage_account_name = setting['value']
-            break
+def _get_connection_string_account_name(connection_string):
+    for part in (connection_string or '').split(';'):
+        key, separator, value = part.partition('=')
+        if separator and key.strip().lower() == 'accountname' and value.strip():
+            return value.strip()
+    return None
 
-        if setting['name'] == 'AzureWebJobsStorage__blobServiceUri':
-            match = re.match(r'https?://([^.]+)\.blob\.core\.windows\.net', setting['value'])
+
+def _get_source_host_storage(source_name, app_settings):
+    """Describe the host storage an app already uses, without resolving or provisioning anything."""
+    settings = {s['name']: s['value'] for s in app_settings
+                if s['name'].lower().startswith(_HOST_STORAGE_SETTING_PREFIX)}
+    names = {name.lower(): name for name in settings}
+    referenced = {}
+
+    connection_setting = names.get(_HOST_STORAGE_SETTING_PREFIX)
+    if connection_setting:
+        account_name = _get_connection_string_account_name(settings[connection_setting])
+        if not account_name:
+            raise ValidationError("The '{}' setting of function app '{}' doesn't contain an account name. "
+                                  "Rerun with --storage-account to choose the storage account explicitly."
+                                  .format(connection_setting, source_name))
+        referenced[connection_setting] = account_name.lower()
+
+    account_name_setting = names.get(_HOST_STORAGE_SETTING_PREFIX + '__accountname')
+    if account_name_setting and (settings[account_name_setting] or '').strip():
+        referenced[account_name_setting] = settings[account_name_setting].strip().lower()
+    for key, name in names.items():
+        if key.startswith(_HOST_STORAGE_SETTING_PREFIX + '__') and key.endswith('serviceuri'):
+            match = re.match(r'https?://([^./]+)\.', (settings[name] or '').strip())
             if match:
-                storage_account_name = match.group(1)
-                break
+                referenced[name] = match.group(1).lower()
 
-    if not storage_account_name:
-        raise ResourceNotFoundError("Unable to obtain storage account name from app settings for function app '{}'. "
-                                    .format(name))
+    accounts = set(referenced.values())
+    if len(accounts) > 1:
+        details = ', '.join("{} -> '{}'".format(name, account) for name, account in sorted(referenced.items()))
+        raise ValidationError("The storage settings of function app '{}' reference different storage accounts "
+                              "({}). Remove the stale settings, or rerun with --storage-account to choose the "
+                              "storage account explicitly.".format(source_name, details))
+    if not accounts:
+        raise ValidationError("Unable to determine the storage account used by function app '{}'. Rerun with "
+                              "--storage-account to choose the storage account explicitly.".format(source_name))
+    return {
+        'account_name': accounts.pop(),
+        'settings': settings,
+        'connection_string_setting': connection_setting,
+        'client_id': settings.get(names.get(_HOST_STORAGE_SETTING_PREFIX + '__clientid', '')),
+        'managed_identity_resource_id': settings.get(
+            names.get(_HOST_STORAGE_SETTING_PREFIX + '__managedidentityresourceid', ''))
+    }
 
-    storage_accounts_rg = list_storage_accounts(cmd, resource_group_name)
-    for storage_account in storage_accounts_rg:
-        if storage_account.name == storage_account_name:
-            return storage_account.id
 
-    storage_accounts_sub = list_storage_accounts(cmd)
-    for storage_account in storage_accounts_sub:
-        if storage_account.name == storage_account_name:
-            return storage_account.id
+def _find_storage_account_id(cmd, account_name, resource_group_name):
+    """Look up a storage account's resource ID for validation only. Nothing is provisioned on the result."""
+    from azure.cli.command_modules.storage.operations.account import list_storage_accounts
+    # Search the resource group first; list the whole subscription only if the account isn't found there.
+    for scope in (resource_group_name, None):
+        for storage_account in list_storage_accounts(cmd, scope):
+            if storage_account.name.lower() == account_name.lower():
+                return storage_account.id
+    raise ResourceNotFoundError("Storage account '{}' was not found in the subscription.".format(account_name))
 
-    raise ResourceNotFoundError("Storage account '{}' referenced by function app '{}' was not found in subscription."
-                                .format(storage_account_name, name))
+
+def _find_storage_account_with_identity_access(cmd, account_name, principal_id):
+    """Return the storage account only if the identity already has blob data access to it.
+
+    The search is bounded by the identity's existing role assignments, so an account is never resolved,
+    or used, outside the access the app already has.
+    """
+    from azure.cli.command_modules.storage.operations.account import list_storage_accounts
+    auth_client = get_mgmt_service_client(cmd.cli_ctx, ResourceType.MGMT_AUTHORIZATION)
+    assignments = auth_client.role_assignments.list_for_subscription(
+        filter="principalId eq '{}'".format(principal_id))
+    for assignment in assignments:
+        if assignment.role_definition_id.split('/')[-1].lower() not in _BLOB_DATA_WRITE_ROLE_IDS:
+            continue
+        if getattr(assignment, 'condition', None):
+            continue
+        scope = assignment.scope.rstrip('/')
+        account_scope = re.match(r'^/subscriptions/[^/]+/resourceGroups/([^/]+)/providers/Microsoft\.Storage/'
+                                 r'storageAccounts/([^/]+)$', scope, re.IGNORECASE)
+        group_scope = re.match(r'^/subscriptions/[^/]+/resourceGroups/([^/]+)$', scope, re.IGNORECASE)
+        if account_scope:
+            if account_scope.group(2).lower() == account_name.lower():
+                return _validate_and_get_deployment_storage(cmd.cli_ctx, account_scope.group(1),
+                                                            account_scope.group(2))
+            continue
+        if group_scope:
+            candidates = list_storage_accounts(cmd, group_scope.group(1))
+        elif re.match(r'^/subscriptions/[^/]+$', scope, re.IGNORECASE):
+            candidates = list_storage_accounts(cmd)
+        else:
+            continue
+        for candidate in candidates:
+            if candidate.name.lower() == account_name.lower():
+                return _validate_and_get_deployment_storage(
+                    cmd.cli_ctx, parse_resource_id(candidate.id)['resource_group'], candidate.name)
+    return None
+
+
+def _resolve_host_storage_identity(source, source_name, host_storage):
+    """Return the managed identity the source app uses for identity-based host storage."""
+    identity = getattr(source, 'identity', None)
+    client_id = (host_storage.get('client_id') or '').lower()
+    identity_resource_id_setting = (host_storage.get('managed_identity_resource_id') or '').lower()
+    if client_id or identity_resource_id_setting:
+        for identity_resource_id, user_identity in (getattr(identity, 'user_assigned_identities', None) or {}).items():
+            if (client_id and (getattr(user_identity, 'client_id', None) or '').lower() == client_id) or \
+                    (identity_resource_id_setting and identity_resource_id.lower() == identity_resource_id_setting):
+                return {'auth_type': 'UserAssignedIdentity', 'resource_id': identity_resource_id,
+                        'principal_id': user_identity.principal_id}
+        raise ValidationError("The AzureWebJobsStorage__clientId or AzureWebJobsStorage__managedIdentityResourceId "
+                              "setting of function app '{}' doesn't match a user-assigned identity on the app."
+                              .format(source_name))
+    identity_type = str(getattr(identity, 'type', '') or '').lower().replace('_', '').replace(' ', '')
+    if identity is not None and 'systemassigned' in identity_type:
+        return {'auth_type': 'SystemAssignedIdentity', 'resource_id': None,
+                'principal_id': identity.principal_id}
+    raise ValidationError("Function app '{}' uses identity-based storage, but no managed identity was found on "
+                          "the app.".format(source_name))
+
+
+def _plan_deployment_storage_from_existing_access(cmd, source, source_name, host_storage):
+    """Choose deployment storage that uses only access the source app already has."""
+    connection_setting = host_storage['connection_string_setting']
+    if connection_setting:
+        return {
+            'deployment_storage_name': None,
+            'deployment_storage_auth_type': 'StorageAccountConnectionString',
+            'deployment_storage_auth_value': connection_setting,
+            'container_connection_string': host_storage['settings'][connection_setting]
+        }
+
+    identity = _resolve_host_storage_identity(source, source_name, host_storage)
+    storage_account = _find_storage_account_with_identity_access(
+        cmd, host_storage['account_name'], identity['principal_id'])
+    if storage_account is None:
+        raise ValidationError(
+            "Migration stopped before making changes. The managed identity '{}' that function app '{}' uses for "
+            "host storage has no verified blob data access (Storage Blob Data Contributor or Owner) to storage "
+            "account '{}'. Grant the identity access, or rerun with --deployment-storage-name and "
+            "--deployment-storage-auth-type to choose deployment storage explicitly."
+            .format(identity['principal_id'], source_name, host_storage['account_name']))
+    return {
+        'deployment_storage_name': storage_account.id,
+        'deployment_storage_auth_type': identity['auth_type'],
+        'deployment_storage_auth_value': identity['resource_id'],
+        'container_connection_string': None
+    }
+
+
+def _plan_side_by_side_storage(cmd, source, source_resource_group, source_name, name, storage_account,
+                               deployment_storage_name, deployment_storage_container_name,
+                               deployment_storage_auth_type, deployment_storage_auth_value, skip_managed_identities):
+    """Return the storage account and storage arguments used to create the side-by-side target app.
+
+    Without --storage-account, the source's host storage settings are reused unchanged. Deployment storage then
+    uses only access the source app already has, unless the deployment storage account is named explicitly.
+    """
+    create_storage_kwargs = {key: value for key, value in {
+        'deployment_storage_name': deployment_storage_name,
+        'deployment_storage_container_name': deployment_storage_container_name,
+        'deployment_storage_auth_type': deployment_storage_auth_type,
+        'deployment_storage_auth_value': deployment_storage_auth_value}.items() if value is not None}
+    if storage_account:
+        return storage_account, create_storage_kwargs
+
+    host_storage = _get_source_host_storage(source_name, get_app_settings(cmd, source_resource_group, source_name))
+    create_storage_kwargs['host_storage_app_settings'] = host_storage['settings']
+    if not deployment_storage_name:
+        if not host_storage['connection_string_setting'] and skip_managed_identities:
+            raise RequiredArgumentMissingError(
+                "The source app uses identity-based storage, and --skip-managed-identities is set. Specify "
+                "--deployment-storage-name and --deployment-storage-auth-type to choose deployment storage.")
+        plan = _plan_deployment_storage_from_existing_access(cmd, source, source_name, host_storage)
+        create_storage_kwargs.update({
+            'deployment_storage_name': plan['deployment_storage_name'],
+            'deployment_storage_auth_type': plan['deployment_storage_auth_type'],
+            'deployment_storage_auth_value': plan['deployment_storage_auth_value'],
+            'deployment_container_connection_string': plan['container_connection_string'],
+            'allow_deployment_storage_role_assignment': False
+        })
+        storage_account = plan['deployment_storage_name']
+    storage_account = storage_account or _find_storage_account_id(
+        cmd, host_storage['account_name'], source_resource_group)
+    print(f"Using source app's storage configuration (storage account '{host_storage['account_name']}') "
+          f"for function app '{name}'")
+    return storage_account, create_storage_kwargs
+
+
+def _get_deployment_storage_setting_name(create_storage_kwargs):
+    """Return the app setting that holds the target app's deployment storage connection string, if any."""
+    auth_type = create_storage_kwargs.get('deployment_storage_auth_type') or 'StorageAccountConnectionString'
+    if auth_type != 'StorageAccountConnectionString':
+        return None
+    return create_storage_kwargs.get('deployment_storage_auth_value') or 'DEPLOYMENT_STORAGE_CONNECTION_STRING'
+
+
+def _verify_target_deployment_storage_access(cmd, resource_group, name, deployment_storage_id):
+    """Check that the target app's system-assigned identity can access its deployment storage."""
+    principal_id = show_identity(cmd, resource_group, name).principal_id
+    deployment_storage = _validate_and_get_deployment_storage(cmd.cli_ctx, resource_group, deployment_storage_id)
+    if not _has_deployment_storage_role_assignment_on_resource(cmd.cli_ctx, deployment_storage, principal_id):
+        raise ValidationError(
+            "Function app '{0}' was created, but its system-assigned identity '{1}' doesn't have Storage Blob Data "
+            "Contributor or Owner on deployment storage account '{2}', so deployments will fail. Grant access, for "
+            "example: az role assignment create --assignee-object-id {1} --assignee-principal-type "
+            "ServicePrincipal --role \"Storage Blob Data Contributor\" --scope {3}"
+            .format(name, principal_id, deployment_storage.name, deployment_storage.id))
 
 
 def _validate_flex_migration_target_arguments(in_place, name, resource_group):
@@ -1332,6 +1508,17 @@ def _validate_flex_migration_target_arguments(in_place, name, resource_group):
             "Use '--in-place' to upgrade the source app directly.")
 
 
+def _validate_flex_migration_storage_arguments(storage_account, deployment_storage_name,
+                                               deployment_storage_auth_type, deployment_storage_auth_value):
+    # A deployment storage authentication choice applies to an explicitly named account; it isn't taken from the
+    # source app settings. Without a named account, migration reuses the access the source app already has.
+    if not storage_account and not deployment_storage_name and (
+            deployment_storage_auth_type is not None or deployment_storage_auth_value is not None):
+        raise RequiredArgumentMissingError(
+            "'--deployment-storage-auth-type' and '--deployment-storage-auth-value' require "
+            "'--deployment-storage-name' or '--storage-account'.")
+
+
 def migrate_consumption_to_flex(cmd, source_resource_group, source_name, resource_group=None, name=None,
                                 storage_account=None,
                                 maximum_instance_count=None, skip_managed_identities=False,
@@ -1342,6 +1529,8 @@ def migrate_consumption_to_flex(cmd, source_resource_group, source_name, resourc
                                 deployment_storage_auth_type=None, deployment_storage_auth_value=None):
 
     _validate_flex_migration_target_arguments(in_place, name, resource_group)
+    _validate_flex_migration_storage_arguments(storage_account, deployment_storage_name,
+                                               deployment_storage_auth_type, deployment_storage_auth_value)
 
     web_client = get_mgmt_service_client(cmd.cli_ctx, WebSiteManagementClient)
 
@@ -1389,15 +1578,16 @@ def migrate_consumption_to_flex(cmd, source_resource_group, source_name, resourc
 
     print(f"\nCreating Flex Consumption function app '{name}' in resource group '{resource_group}'...")
 
-    if not storage_account:
-        storage_account = get_storage_account_from_functionapp(cmd, source_resource_group, source_name)
-        storage_account_name = parse_resource_id(storage_account)['name']
-        print(f"Using source app's storage account '{storage_account_name}' for function app '{name}'")
+    host_storage_reused = not storage_account
+    storage_account, create_storage_kwargs = _plan_side_by_side_storage(
+        cmd, source, source_resource_group, source_name, name, storage_account, deployment_storage_name,
+        deployment_storage_container_name, deployment_storage_auth_type, deployment_storage_auth_value,
+        skip_managed_identities)
 
     try:
         create_functionapp(cmd, resource_group, name, storage_account, flexconsumption_location=source.location,
                            runtime=source_runtime, runtime_version=source_runtime_version,
-                           maximum_instance_count=maximum_instance_count)
+                           maximum_instance_count=maximum_instance_count, **create_storage_kwargs)
     except Exception:
         logger.error("There was an error creating the Flex Consumption function app. Please address the issue "
                      "and try again.")
@@ -1406,7 +1596,9 @@ def migrate_consumption_to_flex(cmd, source_resource_group, source_name, resourc
     print(f"Flex Consumption function app '{name}' created successfully")
 
     # Migrate app settings, site configs and site properties
-    _migrate_app_settings(cmd, source_resource_group, source_name, resource_group, name, storage_account)
+    _migrate_app_settings(cmd, source_resource_group, source_name, resource_group, name, storage_account,
+                          host_storage_reused=host_storage_reused,
+                          deployment_storage_setting=_get_deployment_storage_setting_name(create_storage_kwargs))
     _migrate_site_configs(cmd, source_site_configs, source_name, resource_group, name)
     _migrate_site_properties(cmd, source, resource_group, name)
     _migrate_basic_publishing_credentials_policies(cmd, source_resource_group, source_name, resource_group, name)
@@ -1441,6 +1633,12 @@ def migrate_consumption_to_flex(cmd, source_resource_group, source_name, resourc
     else:
         print("\nSkipping managed identities migration")
 
+    # The target's system-assigned identity gets deployment storage access only from the copied role assignments.
+    if create_storage_kwargs.get('allow_deployment_storage_role_assignment') is False and \
+            create_storage_kwargs.get('deployment_storage_auth_type') == 'SystemAssignedIdentity':
+        _verify_target_deployment_storage_access(cmd, resource_group, name,
+                                                 create_storage_kwargs['deployment_storage_name'])
+
     print(f"\nInitial migration steps complete. Function app '{source_name}' migrated to Flex Consumption app "
           f"'{name}'. Next: deploy code, test functions, then delete the source app."
           f"\nFor more details on the migration, please visit: "
@@ -1458,8 +1656,20 @@ def _upgrade_consumption_to_flex_in_place(cmd, source, source_resource_group, so
     """Upgrade an existing CV1 Linux Consumption function app to Flex Consumption in place."""
     print(f"\nUpgrading function app '{source_name}' to Flex Consumption in place...")
 
-    if not storage_account:
-        storage_account = get_storage_account_from_functionapp(cmd, source_resource_group, source_name)
+    reuse_plan = None
+    if not storage_account and not deployment_storage_name:
+        # No storage account named: use only access the app already has (its connection string or a verified
+        # identity).
+        host_storage = _get_source_host_storage(
+            source_name, get_app_settings(cmd, source_resource_group, source_name))
+        reuse_plan = _plan_deployment_storage_from_existing_access(cmd, source, source_name, host_storage)
+        storage_account = host_storage['account_name']
+        deployment_storage_name = reuse_plan['deployment_storage_name'] or storage_account
+        deployment_storage_auth_type = reuse_plan['deployment_storage_auth_type']
+        deployment_storage_auth_value = reuse_plan['deployment_storage_auth_value']
+    elif not storage_account:
+        storage_account = _get_source_host_storage(
+            source_name, get_app_settings(cmd, source_resource_group, source_name))['account_name']
     storage_account_name = parse_resource_id(storage_account)['name'] if is_valid_resource_id(storage_account) \
         else storage_account
 
@@ -1487,22 +1697,38 @@ def _upgrade_consumption_to_flex_in_place(cmd, source, source_resource_group, so
     existing_settings_dict = dict(existing_settings.properties or {})
     deployment_storage_account_name = parse_resource_id(deployment_storage_name)['name'] \
         if is_valid_resource_id(deployment_storage_name) else deployment_storage_name
-    default_connection_string_name = 'AzureWebJobsStorage' \
-        if deployment_storage_account_name.lower() == storage_account_name.lower() and \
-        'AzureWebJobsStorage' in existing_settings_dict else 'DEPLOYMENT_STORAGE_CONNECTION_STRING'
+    # Reuse AzureWebJobsStorage for deployment storage only when it doesn't name a different storage account.
+    host_connection_account_name = _get_connection_string_account_name(
+        existing_settings_dict.get('AzureWebJobsStorage'))
+    reuse_host_connection = 'AzureWebJobsStorage' in existing_settings_dict and \
+        deployment_storage_account_name.lower() == storage_account_name.lower() and \
+        (host_connection_account_name or deployment_storage_account_name).lower() == \
+        deployment_storage_account_name.lower()
+    default_connection_string_name = 'AzureWebJobsStorage' if reuse_host_connection \
+        else 'DEPLOYMENT_STORAGE_CONNECTION_STRING'
+    container_connection_string = reuse_plan['container_connection_string'] if reuse_plan else None
+    if container_connection_string and deployment_storage_container_name and \
+            deployment_storage_auth_value in existing_settings_dict:
+        # Validating an existing container needs only read access, so it's checked through the management plane.
+        # Deployment storage reuses the app's existing connection string setting, so no keys are read.
+        container_connection_string = None
+        deployment_storage_name = _find_storage_account_id(cmd, deployment_storage_account_name,
+                                                           source_resource_group)
 
     storage_setup = _prepare_flex_deployment_storage(
         cmd, source_resource_group, source_name, deployment_storage_name,
         deployment_storage_container_name, deployment_storage_auth_type, deployment_storage_auth_value,
         source.location, flex_sku, instance_memory, maximum_instance_count, always_ready_instances,
-        existing_settings_dict, default_connection_string_name, validate_for_in_place=True)
+        existing_settings_dict, default_connection_string_name, validate_for_in_place=True,
+        container_connection_string=container_connection_string)
 
     identity_changes = None
     settings_updated = False
     request_submitted = False
     try:
         identity_changes = _prepare_flex_deployment_storage_identity(
-            cmd, source_resource_group, source_name, storage_setup, getattr(source, 'identity', None))
+            cmd, source_resource_group, source_name, storage_setup, getattr(source, 'identity', None),
+            allow_role_assignment=reuse_plan is None)
 
         # MigrateDeploymentAsync reads connection strings from the app settings store.
         if storage_setup['app_settings_to_add']:
@@ -1571,8 +1797,13 @@ def _prepare_flex_deployment_storage(
         cmd, resource_group_name, name, deployment_storage_name, deployment_storage_container_name,
         deployment_storage_auth_type, deployment_storage_auth_value, location, flex_sku,
         instance_memory, maximum_instance_count, always_ready_instances, existing_app_settings=None,
-        default_connection_string_name='DEPLOYMENT_STORAGE_CONNECTION_STRING', validate_for_in_place=False):
-    """Prepare Flex deployment storage resources and authentication configuration."""
+        default_connection_string_name='DEPLOYMENT_STORAGE_CONNECTION_STRING', validate_for_in_place=False,
+        container_connection_string=None):
+    """Prepare Flex deployment storage resources and authentication configuration.
+
+    With container_connection_string, the deployment container is created with the app's existing
+    credential on the account it names; no ARM calls or key retrieval are made for the storage account.
+    """
     setup = {
         'deployment_storage_name': deployment_storage_name,
         'storage_container_created': False,
@@ -1581,19 +1812,40 @@ def _prepare_flex_deployment_storage(
         'app_settings_to_add': []
     }
     try:
-        deployment_storage = _validate_and_get_deployment_storage(
-            cmd.cli_ctx, resource_group_name, deployment_storage_name)
-        if validate_for_in_place and deployment_storage.sku.name == 'Premium_LRS':
-            raise ValidationError("Premium deployment storage is not supported for in-place Flex Consumption upgrade.")
-        if validate_for_in_place and getattr(deployment_storage, 'is_hns_enabled', False) is True:
-            raise ValidationError(
-                "ADLS Gen2 deployment storage is not supported for in-place Flex Consumption upgrade.")
-        setup['deployment_storage'] = deployment_storage
+        if container_connection_string:
+            blob_service = _get_blob_service_client_from_connection_string(cmd, container_connection_string)
+            if validate_for_in_place:
+                account_info = blob_service.get_account_information()
+                if account_info.get('sku_name') == 'Premium_LRS':
+                    raise ValidationError(
+                        "Premium deployment storage is not supported for in-place Flex Consumption upgrade.")
+                if account_info.get('is_hns_enabled') is True:
+                    raise ValidationError(
+                        "ADLS Gen2 deployment storage is not supported for in-place Flex Consumption upgrade.")
+            setup['deployment_storage'] = None
+            setup['blob_service_client'] = blob_service
+            container_name = _get_or_create_deployment_container_with_credential(
+                blob_service, name, deployment_storage_container_name)
+            setup['storage_container_created'] = deployment_storage_container_name is None
+            setup['deployment_storage_container_name'] = container_name
+            blob_endpoint = '{}://{}/'.format(blob_service.scheme, blob_service.primary_hostname)
+        else:
+            deployment_storage = _validate_and_get_deployment_storage(
+                cmd.cli_ctx, resource_group_name, deployment_storage_name)
+            if validate_for_in_place and deployment_storage.sku.name == 'Premium_LRS':
+                raise ValidationError(
+                    "Premium deployment storage is not supported for in-place Flex Consumption upgrade.")
+            if validate_for_in_place and getattr(deployment_storage, 'is_hns_enabled', False) is True:
+                raise ValidationError(
+                    "ADLS Gen2 deployment storage is not supported for in-place Flex Consumption upgrade.")
+            setup['deployment_storage'] = deployment_storage
 
-        deployment_storage_container = _get_or_create_deployment_storage_container(
-            cmd, resource_group_name, name, deployment_storage_name, deployment_storage_container_name)
-        setup['storage_container_created'] = deployment_storage_container_name is None
-        setup['deployment_storage_container_name'] = deployment_storage_container.name
+            deployment_storage_container = _get_or_create_deployment_storage_container(
+                cmd, resource_group_name, name, deployment_storage_name, deployment_storage_container_name)
+            setup['storage_container_created'] = deployment_storage_container_name is None
+            setup['deployment_storage_container_name'] = deployment_storage_container.name
+            container_name = deployment_storage_container.name
+            blob_endpoint = getattr(deployment_storage.primary_endpoints, 'blob')
 
         deployment_storage_auth_config = {'type': deployment_storage_auth_type}
         if deployment_storage_auth_type == 'UserAssignedIdentity':
@@ -1607,7 +1859,7 @@ def _prepare_flex_deployment_storage(
             connection_string_name = deployment_storage_auth_value or default_connection_string_name
             setup['deployment_storage_auth_value'] = connection_string_name
             deployment_storage_auth_config['storageAccountConnectionStringName'] = connection_string_name
-            if connection_string_name not in (existing_app_settings or {}):
+            if not container_connection_string and connection_string_name not in (existing_app_settings or {}):
                 setup['app_settings_to_add'].append({
                     'name': connection_string_name,
                     'value': _get_storage_connection_string(cmd.cli_ctx, deployment_storage)
@@ -1615,8 +1867,7 @@ def _prepare_flex_deployment_storage(
         else:
             setup['deployment_storage_auth_value'] = deployment_storage_auth_value
 
-        deployment_storage_value = \
-            getattr(deployment_storage.primary_endpoints, 'blob') + deployment_storage_container.name
+        deployment_storage_value = blob_endpoint.rstrip('/') + '/' + container_name
         setup['function_app_config'] = _build_flex_function_app_config(
             deployment_storage_value, deployment_storage_auth_config, flex_sku,
             instance_memory, maximum_instance_count, always_ready_instances)
@@ -1626,13 +1877,35 @@ def _prepare_flex_deployment_storage(
         raise
 
 
+def _get_blob_service_client_from_connection_string(cmd, connection_string):
+    BlobServiceClient = get_sdk(cmd.cli_ctx, ResourceType.DATA_STORAGE_BLOB,
+                                '_blob_service_client#BlobServiceClient')
+    return BlobServiceClient.from_connection_string(conn_str=connection_string)
+
+
+def _get_or_create_deployment_container_with_credential(blob_service, functionapp_name, container_name):
+    """Create or verify the deployment container using the app's own credential (data plane)."""
+    if container_name:
+        blob_service.get_container_client(container_name).get_container_properties()
+        return container_name
+    from random import randint
+    container_name = "app-package-{}-{:07}".format(
+        _normalize_functionapp_name(functionapp_name)[:32], randint(0, 9999999))
+    logger.warning("Creating deployment storage account container '%s' ...", container_name)
+    blob_service.create_container(container_name)
+    return container_name
+
+
 def _cleanup_flex_deployment_storage(cmd, resource_group_name, setup):
     if not setup:
         return
     if setup.get('storage_container_created'):
-        delete_storage_container(
-            cmd, resource_group_name, setup['deployment_storage_name'],
-            setup['deployment_storage_container_name'])
+        if setup.get('blob_service_client') is not None:
+            setup['blob_service_client'].delete_container(setup['deployment_storage_container_name'])
+        else:
+            delete_storage_container(
+                cmd, resource_group_name, setup['deployment_storage_name'],
+                setup['deployment_storage_container_name'])
     if setup.get('user_assigned_identity_created'):
         identity = setup['user_assigned_identity']
         identity_resource_group = parse_resource_id(identity.id)['resource_group']
@@ -1640,8 +1913,12 @@ def _cleanup_flex_deployment_storage(cmd, resource_group_name, setup):
 
 
 def _prepare_flex_deployment_storage_identity(cmd, resource_group_name, name, storage_setup,
-                                              existing_identity=None):
-    """Attach the deployment identity and grant any missing storage role."""
+                                              existing_identity=None, allow_role_assignment=True):
+    """Attach the deployment identity and grant any missing storage role.
+
+    With allow_role_assignment=False, no role is assigned: the caller has verified that the identity already
+    has access, or that its access comes from the source app's role assignments.
+    """
     auth_type = storage_setup['function_app_config']['deployment']['storage']['authentication']['type']
     changes = {'identity_added': False, 'role_assignment_id': None, 'auth_type': auth_type}
 
@@ -1655,20 +1932,21 @@ def _prepare_flex_deployment_storage_identity(cmd, resource_group_name, name, st
             }
             changes['identity_added'] = identity_id.lower() not in existing_user_identities
             assign_identity(cmd, resource_group_name, name, [identity_id])
-            if not _has_deployment_storage_role_assignment_on_resource(
-                    cmd.cli_ctx, storage_setup['deployment_storage'], identity.principal_id):
-                assignment = _assign_deployment_storage_managed_identity_role(
-                    cmd.cli_ctx, storage_setup['deployment_storage'], identity.principal_id)
-                changes['role_assignment_id'] = assignment.id
-            else:
-                logger.warning("User assigned identity '%s' already has the role assignment on "
-                               "the storage account '%s'",
-                               identity.principal_id, storage_setup['deployment_storage_name'])
+            if allow_role_assignment:
+                if not _has_deployment_storage_role_assignment_on_resource(
+                        cmd.cli_ctx, storage_setup['deployment_storage'], identity.principal_id):
+                    assignment = _assign_deployment_storage_managed_identity_role(
+                        cmd.cli_ctx, storage_setup['deployment_storage'], identity.principal_id)
+                    changes['role_assignment_id'] = assignment.id
+                else:
+                    logger.warning("User assigned identity '%s' already has the role assignment on "
+                                   "the storage account '%s'",
+                                   identity.principal_id, storage_setup['deployment_storage_name'])
         elif auth_type == 'SystemAssignedIdentity':
             existing_identity_type = str(getattr(existing_identity, 'type', '')).lower()
             changes['identity_added'] = 'systemassigned' not in existing_identity_type.replace('_', '')
             identity = assign_identity(cmd, resource_group_name, name, ['[system]'])
-            if not _has_deployment_storage_role_assignment_on_resource(
+            if allow_role_assignment and not _has_deployment_storage_role_assignment_on_resource(
                     cmd.cli_ctx, storage_setup['deployment_storage'], identity.principal_id):
                 assignment = _assign_deployment_storage_managed_identity_role(
                     cmd.cli_ctx, storage_setup['deployment_storage'], identity.principal_id)
@@ -1818,7 +2096,8 @@ def revert_flex_migration(cmd, source_resource_group, source_name):
     return get_functionapp(cmd, source_resource_group, source_name)
 
 
-def _migrate_app_settings(cmd, source_resource_group, source_name, resource_group, name, storage_account):
+def _migrate_app_settings(cmd, source_resource_group, source_name, resource_group, name, storage_account,
+                          host_storage_reused=False, deployment_storage_setting=None):
     print(f"\nMigrating app settings from source function app '{source_name}' to target function app '{name}'...")
 
     try:
@@ -1854,6 +2133,14 @@ def _migrate_app_settings(cmd, source_resource_group, source_name, resource_grou
         migrated_app_settings = []
         for setting in source_app_settings:
             setting_name = setting['name'].upper()
+
+            # The source's host storage settings were copied unchanged when the app was created.
+            if host_storage_reused and setting_name.startswith('AZUREWEBJOBSSTORAGE'):
+                continue
+
+            # Keep the deployment storage connection string that was configured for the target app.
+            if deployment_storage_setting and setting_name == deployment_storage_setting.upper():
+                continue
 
             # for the storage account, we format the app setting just like the source app
             if setting_name == 'AZUREWEBJOBSSTORAGE':
@@ -2228,7 +2515,9 @@ def _migrate_role_assignments(cmd, source_role_assignments, target_principal_id)
                 role=role_name,
                 scope=scope,
                 assignee_object_id=target_principal_id,
-                assignee_principal_type='ServicePrincipal'
+                assignee_principal_type='ServicePrincipal',
+                condition=assignment.get('condition'),
+                condition_version=assignment.get('conditionVersion')
             )
 
             print(f"Created role assignment for scope '{scope}' with role "
@@ -10405,9 +10694,14 @@ def create_functionapp(cmd, resource_group_name, name, storage_account, plan=Non
                        deployment_storage_auth_value=None, zone_redundant=False, configure_networking_later=None,
                        auto_generated_domain_name_label_scope=None, deployment_image=None,
                        deployment_image_auth_type=None, deployment_image_identity=None,
-                       deployment_image_username_setting=None, deployment_image_password_setting=None):
+                       deployment_image_username_setting=None, deployment_image_password_setting=None,
+                       host_storage_app_settings=None, deployment_container_connection_string=None,
+                       allow_deployment_storage_role_assignment=True):
     # pylint: disable=too-many-statements, too-many-branches
-
+    # host_storage_app_settings, deployment_container_connection_string and
+    # allow_deployment_storage_role_assignment are internal (used by flex-migration) and not exposed as arguments.
+    if host_storage_app_settings is not None and (flexconsumption_location is None or deployment_image):
+        raise CLIInternalError("host_storage_app_settings is only supported for Flex Consumption blob deployments.")
     if functions_version is None and flexconsumption_location is None:
         logger.warning("No functions version specified so defaulting to 4.")
         functions_version = '4'
@@ -10686,7 +10980,11 @@ def create_functionapp(cmd, resource_group_name, name, storage_account, plan=Non
             raise ValidationError('The --vnet and --configure-networking-later flags are mutually exclusive.')
         functionapp_def.vnet_content_share_enabled = True
 
-    con_string = _validate_and_get_connection_string(cmd.cli_ctx, resource_group_name, storage_account)
+    if host_storage_app_settings is None:
+        con_string = _validate_and_get_connection_string(cmd.cli_ctx, resource_group_name, storage_account)
+    else:
+        # Reuse the source app's host storage settings unchanged; don't read the account's keys.
+        con_string = None
 
     if environment is not None:
         if docker_registry_server_url is not None:
@@ -10813,7 +11111,11 @@ def create_functionapp(cmd, resource_group_name, name, storage_account, plan=Non
     if flexconsumption_location is None:
         site_config.app_settings.append(NameValuePair(name='FUNCTIONS_EXTENSION_VERSION',
                                                       value=_get_extension_version_functionapp(functions_version)))
-    site_config.app_settings.append(NameValuePair(name='AzureWebJobsStorage', value=con_string))
+    if host_storage_app_settings is None:
+        site_config.app_settings.append(NameValuePair(name='AzureWebJobsStorage', value=con_string))
+    else:
+        for setting_name, setting_value in host_storage_app_settings.items():
+            site_config.app_settings.append(NameValuePair(name=setting_name, value=setting_value))
 
     # If plan is not flex, consumption or elastic premium, we need to set always on
     if (flexconsumption_location is None and consumption_plan_location is None and plan_info is not None and
@@ -10887,7 +11189,8 @@ def create_functionapp(cmd, resource_group_name, name, storage_account, plan=Non
                 flex_storage_setup = _prepare_flex_deployment_storage(
                     cmd, resource_group_name, name, deployment_storage_name, deployment_storage_container_name,
                     deployment_storage_auth_type, deployment_storage_auth_value, flexconsumption_location, flex_sku,
-                    instance_memory, maximum_instance_count, always_ready_instances)
+                    instance_memory, maximum_instance_count, always_ready_instances,
+                    container_connection_string=deployment_container_connection_string)
                 deployment_storage_auth_value = flex_storage_setup['deployment_storage_auth_value']
                 for setting in flex_storage_setup['app_settings_to_add']:
                     site_config.app_settings.append(NameValuePair(name=setting['name'], value=setting['value']))
@@ -10946,7 +11249,8 @@ def create_functionapp(cmd, resource_group_name, name, storage_account, plan=Non
 
     if flexconsumption_location is not None and not is_flex_registry:
         _prepare_flex_deployment_storage_identity(
-            cmd, resource_group_name, name, flex_storage_setup)
+            cmd, resource_group_name, name, flex_storage_setup,
+            allow_role_assignment=allow_deployment_storage_role_assignment)
 
     if assign_identities is not None:
         identity = assign_identity(cmd, resource_group_name, name, assign_identities,
@@ -11280,16 +11584,12 @@ def _assign_deployment_storage_managed_identity_role(cli_ctx, deployment_storage
 
 
 def _has_deployment_storage_role_assignment_on_resource(cli_ctx, deployment_storage_account, principal_id):
-    from azure.cli.core.commands.client_factory import get_subscription_id
     auth_client = get_mgmt_service_client(cli_ctx, ResourceType.MGMT_AUTHORIZATION)
 
-    sub_id = get_subscription_id(cli_ctx)
-    role_definition_id = "/subscriptions/{}/providers/Microsoft.Authorization/roleDefinitions/{}".format(
-        sub_id, STORAGE_BLOB_DATA_CONTRIBUTOR_ROLE_ID)
-
+    # Assignments at, above, or below the account scope. Storage Blob Data Owner also grants blob read/write.
     list_for_scope = auth_client.role_assignments.list_for_scope(deployment_storage_account.id)
     for assignment in list_for_scope:
-        if assignment.role_definition_id.lower() == role_definition_id.lower() and \
+        if assignment.role_definition_id.split('/')[-1].lower() in _BLOB_DATA_WRITE_ROLE_IDS and \
                 assignment.principal_id.lower() == principal_id.lower():
             return True
 

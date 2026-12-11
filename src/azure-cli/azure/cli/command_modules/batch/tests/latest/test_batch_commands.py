@@ -1068,3 +1068,45 @@ class TestBatchPoolCreate(unittest.TestCase):
                 self.assertEqual(self.create_pool.call_args.kwargs['pool']['virtualMachineConfiguration'], {
                     'imageReference': {'virtualMachineImageId': image_id},
                     'nodeAgentSKUId': 'batch.node.ubuntu 24.04'})
+
+
+class TestBatchConditionalHeaders(unittest.TestCase):
+    """Run a command with each --if-* option and the HTTP call mocked, and check the header it sends. Playback
+    compares the URL and the body of a request, not its headers."""
+
+    ACCOUNT_ARGS = ['--account-name', 'test1', '--account-key', 'ZmFrZV9hY29jdW50X2tleQ==',
+                    '--account-endpoint', 'https://test1.westus.batch.azure.com']
+    CONDITIONAL_HEADERS = ['If-Match', 'If-None-Match', 'If-Modified-Since', 'If-Unmodified-Since']
+    # Option: (header, value sent)
+    OPTIONS = {
+        '--if-match 0x8DE0000000000AA': ('If-Match', '"0x8DE0000000000AA"'),
+        '--if-match *': ('If-Match', '*'),
+        '--if-none-match 0x8DE0000000000AA': ('If-None-Match', '"0x8DE0000000000AA"'),
+        '--if-modified-since 2026-01-01T00:00:00Z': ('If-Modified-Since', 'Thu, 01 Jan 2026 00:00:00 GMT'),
+        '--if-unmodified-since 2026-01-01T00:00:00Z': ('If-Unmodified-Since', 'Thu, 01 Jan 2026 00:00:00 GMT'),
+    }
+
+    def setUp(self):
+        # No Batch settings from AZURE_BATCH_* environment variables or the CLI config
+        environ = {name: value for name, value in os.environ.items() if not name.startswith('AZURE_BATCH_')}
+        environ_patch = mock.patch.dict(os.environ, environ, clear=True)
+        environ_patch.start()
+        self.addCleanup(environ_patch.stop)
+        self.cli = DummyCli(random_config_dir=True)
+        self.addCleanup(self.cli.env_patch.stop)
+        self.addCleanup(rmtree_with_retry, self.cli.config.config_dir)
+
+    def test_batch_conditional_headers(self):
+        for option, (header, value) in self.OPTIONS.items():
+            with self.subTest(option=option):
+                response = mock.Mock(status_code=200, headers={})
+                with mock.patch('azure.core.pipeline.Pipeline.run',
+                                return_value=mock.Mock(http_response=response)) as run:
+                    exit_code = self.cli.invoke(shlex.split(f'batch job set --job-id job1 --priority 1 {option}') +
+                                                self.ACCOUNT_ARGS, out_file=io.StringIO())
+
+                self.assertEqual(exit_code, 0)
+                run.assert_called_once()
+                headers = run.call_args.args[0].headers
+                self.assertEqual({name: headers.get(name) for name in self.CONDITIONAL_HEADERS if name in headers},
+                                 {header: value})

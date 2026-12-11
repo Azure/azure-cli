@@ -340,9 +340,9 @@ def load_arguments(self, _):
                         "the logged-in account has no permission or the machine has no network access to query "
                         "Microsoft Graph.")
         c.argument('ids', nargs='+', help='space-separated role assignment ids')
-        c.argument('description', is_preview=True, help='Description of role assignment.')
-        c.argument('condition', is_preview=True, help='Condition under which the user can be granted permission.')
-        c.argument('condition_version', is_preview=True, help='Version of the condition syntax. If --condition is specified without --condition-version, default to 2.0.')
+        c.argument('description', help='Description of role assignment.')
+        c.argument('condition', help='Condition under which the user can be granted permission.')
+        c.argument('condition_version', help='Version of the condition syntax. If --condition is specified without --condition-version, default to 2.0.')
         c.argument('assignment_name', name_arg_type,
                    help='A GUID for the role assignment. It must be unique and different for each role assignment. If omitted, a new GUID is generated.')
 

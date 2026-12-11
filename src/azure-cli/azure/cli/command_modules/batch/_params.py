@@ -42,7 +42,8 @@ from azure.cli.command_modules.batch._validators import (
     validate_client_parameters,
     validate_json_file,
     validate_pool_resize_parameters,
-    validate_retained_data_option)
+    validate_retained_data_option,
+    validate_true_false_option)
 
 
 class NetworkProfile(Enum):
@@ -86,7 +87,7 @@ def load_arguments(self, _):
         c.argument('encryption_key_identifier', help='Part of the encryption configuration for the Batch account. '
                                                      'Full path to the versioned secret. Example: `https://mykeyvault.vault.azure.net/keys/testkey/6e34a81fef704045975661e297a4c053`.')
         c.argument('mi_user_assigned', help='Resource ID of the user assigned identity for the batch services account.', arg_group='Identity')
-        c.argument('mi_system_assigned', help='Set the system managed identity on the batch services account.', arg_group='Identity')
+        c.argument('mi_system_assigned', help='Set the system managed identity on the batch services account.', arg_group='Identity', validator=validate_true_false_option)
         c.ignore('keyvault_url')
 
     with self.argument_context('batch account set') as c:
@@ -161,7 +162,7 @@ def load_arguments(self, _):
 
     with self.argument_context('batch application set') as c:
         c.argument('application_name', help="The name of the application.")
-        c.argument('allow_updates', help="Specify to indicate whether packages within the application may be overwritten using the same version string. Specify either 'true' or 'false' to update the property.")
+        c.argument('allow_updates', help="Specify to indicate whether packages within the application may be overwritten using the same version string. Specify either 'true' or 'false' to update the property.", validator=validate_true_false_option)
         c.argument('default_version', help="Specify which package to use if a client requests the application but does not specify a version.")
         c.argument('display_name', help="Specify the display name for the application.")
 
@@ -180,6 +181,13 @@ def load_arguments(self, _):
 
     with self.argument_context('batch location list-skus') as c:
         c.argument('location_name', get_location_type(self.cli_ctx), help='The region for which to display the available Batch VM SKUs.')
+        c.argument('filter', help='OData filter expression. Valid properties for filtering are "familyName". Default value is None.')
+
+    # azure-mgmt-batch 19.0.0 documents these as keyword arguments, which the help doesn't read
+    for command in ['application list', 'application package list', 'location list-skus',
+                    'private-endpoint-connection list', 'private-link-resource list']:
+        with self.argument_context(f'batch {command}') as c:
+            c.argument('maxresults', help='The maximum number of items to return in the response. Default value is None.')
 
     for command in ['list', 'show', 'create', 'set', 'delete', 'package']:
         with self.argument_context(f'batch application {command}') as c:
@@ -254,6 +262,11 @@ def load_arguments(self, _):
     with self.argument_context('batch private-link-resource show') as c:
         c.argument('private_link_resource_name', options_list=['--name', '-n'],
                    help='The private link resource name. This must be unique within the account.')
+
+    # azure-mgmt-batch 19.0.0 describes this as the name of a new account; keep the help it had
+    for command in ['private-endpoint-connection', 'private-link-resource']:
+        with self.argument_context(f'batch {command}') as c:
+            c.argument('account_name', help='The name of the Batch account. Required.')
 
     for command in [
         'pool delete', 'pool show', 'pool set', 'pool autoscale enable',
