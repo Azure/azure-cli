@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+from functools import partial
 
 from azure.cli.core._environment import get_config_dir
 from knack.log import get_logger
@@ -14,6 +15,8 @@ from knack.util import CLIError
 from msal import PublicClientApplication, ConfidentialClientApplication
 
 from .constants import AZURE_CLI_CLIENT_ID
+from .federated_credential import (
+    check_federated_credential_authority, check_federated_credential_provider, get_federated_id_token)
 from .msal_credentials import UserCredential, ServicePrincipalCredential
 from .persistence import load_persisted_token_cache, file_extensions, load_secret_store
 from .util import check_result
@@ -26,6 +29,9 @@ _CLIENT_SECRET = 'client_secret'
 _CERTIFICATE = 'certificate'
 _USE_CERT_SN_ISSUER = 'use_cert_sn_issuer'
 _CLIENT_ASSERTION = 'client_assertion'
+# az login --federated-credential-provider: get the OIDC ID token from this CI/CD provider on demand, instead of
+# storing one.
+_FEDERATED_CREDENTIAL_PROVIDER = 'federated_credential_provider'
 
 # For environment credential
 AZURE_AUTHORITY_HOST = "AZURE_AUTHORITY_HOST"
@@ -192,6 +198,10 @@ class Identity:  # pylint: disable=too-many-instance-attributes
         `credential` is a dict returned by ServicePrincipalAuth.build_credential
         """
         sp_auth = ServicePrincipalAuth.build_from_credential(self.tenant_id, client_id, credential)
+        if sp_auth.federated_credential_provider:
+            check_federated_credential_authority(self.authority)
+            # MSAL may return a cached token without calling the provider, so check its variables now.
+            check_federated_credential_provider(sp_auth.federated_credential_provider)
         client_credential = sp_auth.get_msal_client_credential()
         cred = ServicePrincipalCredential(client_id, client_credential, **self._msal_app_kwargs)
         cred.acquire_token(scopes)
@@ -243,6 +253,8 @@ class Identity:  # pylint: disable=too-many-instance-attributes
 
     def get_service_principal_credential(self, client_id):
         entry = self._service_principal_store.load_entry(client_id, self.tenant_id)
+        if entry.get(_FEDERATED_CREDENTIAL_PROVIDER):
+            check_federated_credential_authority(self.authority)
         client_credential = ServicePrincipalAuth(entry).get_msal_client_credential()
         return ServicePrincipalCredential(client_id, client_credential, **self._msal_app_kwargs)
 
@@ -259,6 +271,7 @@ class ServicePrincipalAuth:  # pylint: disable=too-many-instance-attributes
         self.use_cert_sn_issuer = None
         # federated identity credential
         self.client_assertion = None
+        self.federated_credential_provider = None
 
         # Internal attributes for certificate
         # They are computed at runtime and not persisted in the service principal entry.
@@ -296,12 +309,14 @@ class ServicePrincipalAuth:  # pylint: disable=too-many-instance-attributes
     @classmethod
     def build_credential(cls, client_secret=None,
                          certificate=None, use_cert_sn_issuer=None,
-                         client_assertion=None):
-        """Build credential from user input. The credential looks like below, but only one key can exist.
+                         client_assertion=None, federated_credential_provider=None):
+        """Build credential from user input. The credential looks like below, but only one of client_secret,
+        certificate, client_assertion or federated_credential_provider can exist.
         {
             'client_secret': 'my_secret',
             'certificate': '/path/to/cert.pem',
-            'client_assertion': 'my_federated_token'
+            'client_assertion': 'my_federated_token',
+            'federated_credential_provider': 'github'
         }
         """
         entry = {}
@@ -313,11 +328,14 @@ class ServicePrincipalAuth:  # pylint: disable=too-many-instance-attributes
                 entry[_USE_CERT_SN_ISSUER] = use_cert_sn_issuer
         elif client_assertion:
             entry[_CLIENT_ASSERTION] = client_assertion
+        elif federated_credential_provider:
+            entry[_FEDERATED_CREDENTIAL_PROVIDER] = federated_credential_provider
         return entry
 
     def get_entry_to_persist(self):
         """Get a service principal entry that can be persisted by ServicePrincipalStore."""
-        persisted_keys = [_CLIENT_ID, _TENANT, _CLIENT_SECRET, _CERTIFICATE, _USE_CERT_SN_ISSUER, _CLIENT_ASSERTION]
+        persisted_keys = [_CLIENT_ID, _TENANT, _CLIENT_SECRET, _CERTIFICATE, _USE_CERT_SN_ISSUER,
+                          _CLIENT_ASSERTION, _FEDERATED_CREDENTIAL_PROVIDER]
         # Only persist certain attributes whose values are not None
         return {k: v for k, v in self.__dict__.items() if k in persisted_keys and v}
 
@@ -350,6 +368,12 @@ class ServicePrincipalAuth:  # pylint: disable=too-many-instance-attributes
         # }
         if self.client_assertion:
             client_credential = {'client_assertion': self.client_assertion}
+
+        # federated credential provider
+        # MSAL invokes the callback when it needs an assertion, rather than persisting a static JWT.
+        if self.federated_credential_provider:
+            client_credential = {'client_assertion': partial(
+                get_federated_id_token, self.federated_credential_provider)}
 
         return client_credential
 
