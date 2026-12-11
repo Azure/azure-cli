@@ -35,7 +35,11 @@ from azure.mgmt.cognitiveservices.models import Account as CognitiveServicesAcco
     PrivateEndpointOutboundRule, PrivateEndpointOutboundRuleDestination, \
     ServiceTagOutboundRule, ServiceTagOutboundRuleDestination, \
     Compute, ClusterComputeProperties, Pool
-from azure.cli.command_modules.cognitiveservices._client_factory import cf_accounts, cf_resource_skus
+from azure.cli.command_modules.cognitiveservices._client_factory import (
+    cf_accounts,
+    cf_deleted_accounts,
+    cf_resource_skus,
+)
 from azure.cli.core.azclierror import (
     BadRequestError,
     MutuallyExclusiveArgumentError,
@@ -81,14 +85,60 @@ def list_resources(client, resource_group_name=None):
     return client.list()
 
 
-def recover(client, location, resource_group_name, account_name):
+def _build_restore_identity(deleted_account, account_name):
+    properties = getattr(deleted_account, "properties", None)
+    configurations = getattr(properties, "agent_hosting_configurations", None) or ()
+    if not any(getattr(cfg, "hosting_type", None) == "ManagedCluster" for cfg in configurations):
+        return None
+
+    deleted_identity = getattr(deleted_account, "identity", None)
+    identity_type = getattr(deleted_identity, "type", None)
+    existing_uamis = getattr(deleted_identity, "user_assigned_identities", None)
+    if not identity_type or not existing_uamis:
+        raise AzureResponseError(
+            f"Cannot recover agent-hosted account '{account_name}' because the soft-deleted account "
+            "response is missing user-assigned managed identity metadata."
+        )
+
+    return Identity(
+        type=identity_type,
+        user_assigned_identities={
+            resource_id: UserAssignedIdentity()
+            for resource_id in existing_uamis
+        },
+    )
+
+
+def recover(cmd, client, location, resource_group_name, account_name):
     """
     Recover a deleted Azure Cognitive Services account.
     """
+    from azure.core.exceptions import (
+        HttpResponseError,
+        ResourceNotFoundError as CoreResourceNotFoundError,
+    )
+
+    deleted_account = None
+    try:
+        deleted_account = cf_deleted_accounts(cmd.cli_ctx).get(
+            location, resource_group_name, account_name
+        )
+    except CoreResourceNotFoundError:
+        pass
+    except HttpResponseError as ex:
+        if ex.status_code != 403:
+            raise
+        logger.info(
+            "Skipping deleted-account metadata check for '%s' due to insufficient permissions.",
+            account_name,
+        )
+
     properties = CognitiveServicesAccountProperties()
     properties.restore = True
     params = CognitiveServicesAccount(properties=properties)
     params.location = location
+    if deleted_account is not None:
+        params.identity = _build_restore_identity(deleted_account, account_name)
 
     return client.begin_create(resource_group_name, account_name, params)
 
