@@ -384,12 +384,6 @@ def flexible_server_create(cmd, client,
                            geo_redundant_backup=None, byok_identity=None, backup_byok_identity=None, byok_key=None, backup_byok_key=None,
                            backup_interval=None, maintenance_policy_patch_strategy=None, yes=False,
                            private_outbound_subnet=None):
-    if private_outbound_subnet is not None:
-        _validate_private_outbound_subnet(private_outbound_subnet)
-        if any(value is not None for value in (
-                subnet, vnet, private_dns_zone_arguments, subnet_address_prefix, vnet_address_prefix)):
-            raise InvalidArgumentValueError(
-                '--private-outbound-subnet cannot be combined with private-access networking arguments.')
     # Generate missing parameters
     location, resource_group_name, server_name = generate_missing_parameters(cmd, location, resource_group_name, server_name)
     db_context = DbContext(
@@ -1046,13 +1040,9 @@ def flexible_server_update_custom_func(cmd, client, instance, sku_name=None, tie
                                        public_access=None, maintenance_policy_patch_strategy=None, backup_interval=None,
                                        maintenance_batch=None, private_outbound_subnet=None):
     if private_outbound_subnet is not None:
-        _validate_private_outbound_subnet(private_outbound_subnet)
         if instance.network and instance.network.delegated_subnet_resource_id:
             raise InvalidArgumentValueError(
                 '--private-outbound-subnet cannot be used on a VNet-integrated server.')
-        if maintenance_window is not None:
-            raise InvalidArgumentValueError(
-                'Update --private-outbound-subnet separately from --maintenance-window.')
     # validator
     location = ''.join(instance.location.lower().split())
     db_context = DbContext(
@@ -1512,19 +1502,6 @@ def flexible_list_skus(cmd, client, location):
     result = _get_list_from_paged_response(client.list(location))
     logger.warning('For prices please refer to https://aka.ms/mysql-pricing')
     return result
-
-
-def _validate_private_outbound_subnet(subnet):
-    if not subnet or not is_valid_resource_id(subnet):
-        raise InvalidArgumentValueError('--private-outbound-subnet must be a full subnet ARM resource ID.')
-    parts = parse_resource_id(subnet)
-    if not all(parts.get(key) for key in ('subscription', 'resource_group', 'child_name_1')):
-        raise InvalidArgumentValueError('--private-outbound-subnet must identify a Microsoft.Network subnet.')
-    if (parts.get('namespace', '').lower() != 'microsoft.network' or
-            parts.get('type', '').lower() != 'virtualnetworks' or
-            parts.get('child_type_1', '').lower() != 'subnets' or
-            'child_type_2' in parts):
-        raise InvalidArgumentValueError('--private-outbound-subnet must identify a Microsoft.Network subnet.')
 
 
 def _with_private_outbound_subnet(parameters, subnet):

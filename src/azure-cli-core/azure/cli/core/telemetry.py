@@ -27,6 +27,36 @@ CORRELATION_ID_PROP_NAME = 'Reserved.DataModel.CorrelationId'
 ALLOWED_CONFIG_SECTIONS_OR_KEYS = {'auto-upgrade', 'extension', 'core', 'logging.enable_log_file',
                                    'output.show_survey_link'}
 
+_CODING_AGENT_RULES = (
+    ('cowork', (('CLAUDE_CODE_IS_COWORK', None),)),
+    ('claude', (('CLAUDECODE', None), ('CLAUDE_CODE', None), ('CLAUDE_CODE_ENTRYPOINT', None))),
+    ('cursor', (('CURSOR_EDITOR', None), ('CURSOR_AI', None), ('CURSOR_TRACE_ID', None), ('CURSOR_AGENT', None))),
+    ('gemini', (('GEMINI_CLI', None),)),
+    ('copilot-cli', (('GITHUB_COPILOT_CLI_MODE', None), ('GH_COPILOT_WORKING_DIRECTORY', None),
+                     ('COPILOT_CLI', None), ('COPILOT_MODEL', None), ('COPILOT_ALLOW_ALL', None),
+                     ('COPILOT_GITHUB_TOKEN', None))),
+    ('copilot-app', (('AI_AGENT', 'github_copilot_app_agent'),)),
+    ('copilot-vscode', (('AI_AGENT', 'github_copilot_vscode_agent'), ('COPILOT_AGENT', None))),
+    ('codex', (('CODEX_CLI', None), ('CODEX_SANDBOX', None), ('CODEX_CI', None), ('CODEX_THREAD_ID', None))),
+    ('aider', (('OR_APP_NAME', 'aider'),)),
+    ('plandex', (('OR_APP_NAME', 'plandex'),)),
+    ('amp', (('AMP_HOME', None),)),
+    ('qwen', (('QWEN_CODE', None),)),
+    ('droid', (('DROID_CLI', None),)),
+    ('opencode', (('OPENCODE', None),)),
+    ('zed', (('ZED_ENVIRONMENT', None), ('ZED_TERM', None))),
+    ('kimi', (('KIMI_CLI', None),)),
+    ('openhands', (('OR_APP_NAME', 'openhands'),)),
+    ('goose', (('GOOSE_TERMINAL', None), ('GOOSE_PROVIDER', None))),
+    ('cline', (('CLINE_TASK_ID', None),)),
+    ('roo', (('ROO_CODE_TASK_ID', None),)),
+    ('windsurf', (('WINDSURF_SESSION', None),)),
+    ('replit', (('REPL_ID', None),)),
+    ('augment', (('AUGMENT_AGENT', None),)),
+    ('antigravity', (('ANTIGRAVITY_AGENT', None),)),
+    ('generic_agent', (('AGENT_CLI', None),)),
+)
+
 
 class TelemetrySession:  # pylint: disable=too-many-instance-attributes
     def __init__(self, correlation_id=None, application=None):
@@ -200,6 +230,7 @@ class TelemetrySession:  # pylint: disable=too-many-instance-attributes
         set_custom_properties(result, 'TelemetryVersion', "2.0")
         set_custom_properties(result, 'InstallationId', _get_installation_id)
         set_custom_properties(result, 'ShellType', _get_shell_type)
+        set_custom_properties(result, 'CodingAgent', _get_coding_agents)
         set_custom_properties(result, 'UserAzureId', _get_user_azure_id)
         set_custom_properties(result, 'UserAzureSubscriptionId', _get_azure_subscription_id)
         set_custom_properties(result, 'DefaultOutputType',
@@ -588,6 +619,20 @@ def _get_secrets_warning_config():
 
 
 # internal utility functions
+
+def _get_coding_agents(environment=None):
+    environment = os.environ if environment is None else environment
+    agents = []
+    for label, conditions in _CODING_AGENT_RULES:
+        if label in agents:
+            continue
+        for variable, expected in conditions:
+            value = environment.get(variable)
+            if value and (expected is None or (value.isascii() and value.lower() == expected)):
+                agents.append(label)
+                break
+    return ', '.join(agents)
+
 
 @decorators.suppress_all_exceptions(fallback_return=None)
 def _get_core_version():
