@@ -19,6 +19,8 @@ from azure.cli.core.mock import DummyCli
 from azure.cli.core.util import rmtree_with_retry
 from azure.mgmt.batch.models import Application
 
+from .batch_preparers import mock_auto_storage_check
+
 # Printed when '--allow-updates' or '--mi-system-assigned' gets a value other than 'true'
 TRUE_FALSE_MESSAGES = {
     'batch application set':
@@ -202,12 +204,7 @@ class TestBatchTrueFalseWarning(unittest.TestCase):
             factory_patch.start()
             self.addCleanup(factory_patch.stop)
         # The application commands' validator reads the account to check that it has auto-storage
-        validator_client = mock.Mock()
-        validator_client.batch_account.get.return_value = mock.Mock(auto_storage=mock.Mock(storage_account_id='sa'))
-        validator_patch = mock.patch('azure.cli.core.commands.client_factory.get_mgmt_service_client',
-                                     return_value=validator_client)
-        validator_patch.start()
-        self.addCleanup(validator_patch.stop)
+        mock_auto_storage_check(self)
 
     def _sent(self, args, operation):
         """Run the command and return the body it sends with the given client operation."""
