@@ -370,20 +370,20 @@ def parse_env_var_flags(env_list, is_update_containerapp=False):
             raise ValidationError("Environment variables must be in the format \"<key>=<value> <key>=secretref:<value> ...\".")
         if key_val[0] in env_pairs:
             raise ValidationError("Duplicate environment variable {env} found, environment variable names must be unique.".format(env=key_val[0]))
-        value = key_val[1].split('secretref:')
-        env_pairs[key_val[0]] = value
+        env_pairs[key_val[0]] = key_val[1]
 
+    secret_ref_prefix = 'secretref:'
     env_var_def = []
     for key, value in env_pairs.items():
-        if len(value) == 2:
+        if value.startswith(secret_ref_prefix):
             env_var_def.append({
                 "name": key,
-                "secretRef": value[1]
+                "secretRef": value[len(secret_ref_prefix):]
             })
         else:
             env_var_def.append({
                 "name": key,
-                "value": value[0]
+                "value": value
             })
 
     return env_var_def
