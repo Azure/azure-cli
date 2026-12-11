@@ -4,7 +4,7 @@
 # --------------------------------------------------------------------------------------------
 
 from azure.cli.core import AzCommandsLoader
-from azure.cli.core.auth.federated_credential import PROVIDERS as FEDERATED_CREDENTIAL_PROVIDERS
+from azure.cli.core.auth.constants import FEDERATED_CREDENTIAL_PROVIDERS
 from azure.cli.core.commands import CliCommandType
 from azure.cli.core.commands.parameters import get_enum_type
 

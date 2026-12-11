@@ -19,10 +19,10 @@ from azure.cli.core.azclierror import (
     ArgumentUsageError, AzCLIError, AzureConnectionError, AzureResponseError, ClientRequestError,
     InvalidArgumentValueError, ValidationError)
 
-logger = get_logger(__name__)
+from .constants import FEDERATED_CREDENTIAL_PROVIDER_GITHUB as PROVIDER_GITHUB
+from .constants import FEDERATED_CREDENTIAL_PROVIDERS as PROVIDERS
 
-PROVIDER_GITHUB = 'github'
-PROVIDERS = (PROVIDER_GITHUB,)
+logger = get_logger(__name__)
 
 # MSAL may invoke the client_assertion callback from multiple threads, so token requests are serialized.
 _federated_id_token_lock = threading.Lock()

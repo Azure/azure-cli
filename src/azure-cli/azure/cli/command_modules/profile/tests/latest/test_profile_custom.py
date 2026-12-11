@@ -495,13 +495,29 @@ class TestLoginFederatedCredentialProvider(unittest.TestCase):
 
         base_args = ['login', '--service-principal', '--username', 'app-id',
                      '--tenant', 'contoso.onmicrosoft.com', '-o', 'none']
-        for credential_args in (['--password', 'secret'], ['--federated-credential-provider', 'github']):
+        cases = [
+            (['--password', 'secret'], {'client_secret': 'secret'}),
+            (['--federated-credential-provider', 'github'], {'federated_credential_provider': 'github'}),
+            (['--fed-cred-provider', 'github'], {'federated_credential_provider': 'github'}),
+        ]
+        for credential_args, credential in cases:
             with self.subTest(args=credential_args):
                 profile_mock.reset_mock()
                 exit_code = DummyCli().invoke(base_args + credential_args)
 
                 assert exit_code == 0
+                assert profile_mock.return_value.login.call_args.args[2] == credential
                 assert profile_mock.return_value.login.call_args.args[4] == tenant_id
+
+    def test_loading_profile_commands_does_not_import_requests(self):
+        # The provider names are argument choices, so they're needed whenever the profile module loads, for example
+        # for 'az account show --help'. The token request code, which imports Requests, is only needed to log in.
+        import subprocess
+        import sys
+        code = ('import sys; import azure.cli.command_modules.profile; '
+                'print("requests" in sys.modules)')
+        result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, check=True)
+        assert result.stdout.strip() == 'False'
 
     @mock.patch('azure.cli.command_modules.profile.custom.Profile', autospec=True)
     def test_static_federated_token_still_supports_sovereign_cloud(self, profile_mock):
