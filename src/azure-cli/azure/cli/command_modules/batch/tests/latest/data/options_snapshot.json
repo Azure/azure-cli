@@ -7,16 +7,16 @@
   },
   "batch account create": {
     "options": {
-      "--__KEYVAULT_URL": {"nargs": "?", "hidden": true},
+      "--__KEYVAULT_URL": {"nargs": "?", "kind": "IgnoreAction", "hidden": true},
       "--encryption-key-identifier": {},
-      "--encryption-key-source": {"choices": ["Microsoft.Batch", "Microsoft.KeyVault"]},
+      "--encryption-key-source": {"choices": ["Microsoft.Batch", "Microsoft.KeyVault"], "kind": "DefaultAction"},
       "--keyvault": {},
       "--location -l": {"required": true, "type": "location_name_type"},
       "--mi-system-assigned": {},
       "--mi-user-assigned": {},
       "--name -n": {"required": true},
-      "--no-wait": {"default": false, "nargs": 0},
-      "--public-network-access": {"choices": ["Enabled", "Disabled", "SecuredByPerimeter"]},
+      "--no-wait": {"default": false, "nargs": 0, "kind": "store_true", "const": true},
+      "--public-network-access": {"choices": ["Enabled", "Disabled", "SecuredByPerimeter"], "kind": "DefaultAction"},
       "--resource-group -g": {"required": true},
       "--storage-account": {},
       "--tags": {"nargs": "*"}
@@ -25,16 +25,16 @@
   "batch account delete": {
     "options": {
       "--name -n": {"required": true},
-      "--no-wait": {"default": false, "nargs": 0},
+      "--no-wait": {"default": false, "nargs": 0, "kind": "store_true", "const": true},
       "--resource-group -g": {"required": true},
-      "--yes -y": {"default": false, "nargs": 0}
+      "--yes -y": {"default": false, "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch account identity assign": {
     "options": {
       "--name -n": {"required": true},
       "--resource-group -g": {"required": true},
-      "--system-assigned": {"nargs": 0},
+      "--system-assigned": {"nargs": 0, "kind": "store_true", "const": true},
       "--user-assigned": {}
     }
   },
@@ -42,9 +42,9 @@
     "options": {
       "--name -n": {"required": true},
       "--resource-group -g": {"required": true},
-      "--system-assigned": {"nargs": 0},
+      "--system-assigned": {"nargs": 0, "kind": "store_true", "const": true},
       "--user-assigned": {"nargs": "*"},
-      "--yes -y": {"default": false, "nargs": 0}
+      "--yes -y": {"default": false, "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch account identity show": {
@@ -61,7 +61,7 @@
   },
   "batch account keys renew": {
     "options": {
-      "--key-name": {"choices": ["Primary", "Secondary"]},
+      "--key-name": {"choices": ["Primary", "Secondary"], "kind": "DefaultAction"},
       "--name -n": {},
       "--resource-group -g": {}
     }
@@ -75,15 +75,15 @@
     "options": {
       "--name -n": {"required": true},
       "--resource-group -g": {"required": true},
-      "--shared-key-auth": {"default": false, "nargs": 0},
-      "--show": {"default": false, "nargs": 0}
+      "--shared-key-auth": {"default": false, "nargs": 0, "kind": "store_true", "const": true},
+      "--show": {"default": false, "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch account network-profile network-rule add": {
     "options": {
       "--ip-address": {},
       "--name -n": {},
-      "--profile": {"choices": ["BatchAccount", "NodeManagement"]},
+      "--profile": {"choices": ["BatchAccount", "NodeManagement"], "kind": "DefaultAction"},
       "--resource-group -g": {"required": true}
     }
   },
@@ -91,9 +91,9 @@
     "options": {
       "--ip-address": {},
       "--name -n": {},
-      "--profile": {"choices": ["BatchAccount", "NodeManagement"]},
+      "--profile": {"choices": ["BatchAccount", "NodeManagement"], "kind": "DefaultAction"},
       "--resource-group -g": {"required": true},
-      "--yes -y": {"default": false, "nargs": 0}
+      "--yes -y": {"default": false, "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch account network-profile network-rule list": {
@@ -104,9 +104,9 @@
   },
   "batch account network-profile set": {
     "options": {
-      "--default-action": {"choices": ["Allow", "Deny"]},
+      "--default-action": {"choices": ["Allow", "Deny"], "kind": "DefaultAction"},
       "--name -n": {},
-      "--profile": {"choices": ["BatchAccount", "NodeManagement"]},
+      "--profile": {"choices": ["BatchAccount", "NodeManagement"], "kind": "DefaultAction"},
       "--resource-group -g": {"required": true}
     }
   },
@@ -127,7 +127,7 @@
       "--encryption-key-identifier": {},
       "--encryption-key-source": {},
       "--name -n": {"required": true},
-      "--public-network-access": {"choices": ["Enabled", "Disabled", "SecuredByPerimeter"]},
+      "--public-network-access": {"choices": ["Enabled", "Disabled", "SecuredByPerimeter"], "kind": "DefaultAction"},
       "--resource-group -g": {"required": true},
       "--storage-account": {},
       "--tags": {"nargs": "*"}
@@ -152,7 +152,7 @@
       "--application-name": {"required": true},
       "--name -n": {"required": true},
       "--resource-group -g": {"required": true},
-      "--yes -y": {"default": false, "nargs": 0}
+      "--yes -y": {"default": false, "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch application list": {
@@ -186,7 +186,7 @@
       "--name -n": {"required": true},
       "--resource-group -g": {"required": true},
       "--version-name": {"required": true},
-      "--yes -y": {"default": false, "nargs": 0}
+      "--yes -y": {"default": false, "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch application package list": {
@@ -242,7 +242,7 @@
       "--account-endpoint": {},
       "--account-key": {},
       "--account-name": {},
-      "--allow-task-preemption": {"nargs": 0},
+      "--allow-task-preemption": {"nargs": 0, "kind": "store_true", "const": true},
       "--id": {"sdk_required": true},
       "--job-manager-task-application-package-references": {"requires": ["--job-manager-task-command-line", "--job-manager-task-id"], "nargs": "+", "type": "batch_application_package_reference_format"},
       "--job-manager-task-command-line": {"requires": ["--job-manager-task-id"]},
@@ -258,7 +258,7 @@
       "--pool-id": {},
       "--priority": {},
       "--required-slots": {"requires": ["--job-manager-task-command-line", "--job-manager-task-id"]},
-      "--uses-task-dependencies": {"nargs": 0}
+      "--uses-task-dependencies": {"nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch job delete": {
@@ -271,7 +271,7 @@
       "--if-none-match": {},
       "--if-unmodified-since": {"type": "datetime_format"},
       "--job-id": {"required": true},
-      "--yes -y": {"default": false, "nargs": 0}
+      "--yes -y": {"default": false, "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch job disable": {
@@ -326,7 +326,7 @@
       "--account-endpoint": {},
       "--account-key": {},
       "--account-name": {},
-      "--allow-task-preemption": {"nargs": 0},
+      "--allow-task-preemption": {"nargs": 0, "kind": "store_true", "const": true},
       "--if-match": {},
       "--if-modified-since": {"type": "datetime_format"},
       "--if-none-match": {},
@@ -347,7 +347,7 @@
       "--account-endpoint": {},
       "--account-key": {},
       "--account-name": {},
-      "--allow-task-preemption": {"nargs": 0},
+      "--allow-task-preemption": {"nargs": 0, "kind": "store_true", "const": true},
       "--if-match": {},
       "--if-modified-since": {"type": "datetime_format"},
       "--if-none-match": {},
@@ -403,7 +403,7 @@
       "--account-endpoint": {},
       "--account-key": {},
       "--account-name": {},
-      "--allow-task-preemption": {"nargs": 0},
+      "--allow-task-preemption": {"nargs": 0, "kind": "store_true", "const": true},
       "--do-not-run-after": {"type": "datetime_format"},
       "--do-not-run-until": {"type": "datetime_format"},
       "--id": {},
@@ -424,7 +424,7 @@
       "--recurrence-interval": {"type": "duration_format"},
       "--required-slots": {"requires": ["--job-manager-task-command-line", "--job-manager-task-id"]},
       "--start-window": {"type": "duration_format"},
-      "--uses-task-dependencies": {"nargs": 0}
+      "--uses-task-dependencies": {"nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch job-schedule delete": {
@@ -437,7 +437,7 @@
       "--if-none-match": {},
       "--if-unmodified-since": {"type": "datetime_format"},
       "--job-schedule-id": {"required": true},
-      "--yes -y": {"default": false, "nargs": 0}
+      "--yes -y": {"default": false, "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch job-schedule disable": {
@@ -479,7 +479,7 @@
       "--account-endpoint": {},
       "--account-key": {},
       "--account-name": {},
-      "--allow-task-preemption": {"nargs": 0},
+      "--allow-task-preemption": {"nargs": 0, "kind": "store_true", "const": true},
       "--do-not-run-after": {"type": "datetime_format"},
       "--do-not-run-until": {"type": "datetime_format"},
       "--if-match": {},
@@ -504,7 +504,7 @@
       "--recurrence-interval": {"type": "duration_format"},
       "--required-slots": {"requires": ["--job-manager-task-command-line", "--job-manager-task-id"]},
       "--start-window": {"type": "duration_format"},
-      "--uses-task-dependencies": {"nargs": 0}
+      "--uses-task-dependencies": {"nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch job-schedule set": {
@@ -512,7 +512,7 @@
       "--account-endpoint": {},
       "--account-key": {},
       "--account-name": {},
-      "--allow-task-preemption": {"nargs": 0},
+      "--allow-task-preemption": {"nargs": 0, "kind": "store_true", "const": true},
       "--do-not-run-after": {"type": "datetime_format"},
       "--do-not-run-until": {"type": "datetime_format"},
       "--if-match": {},
@@ -537,7 +537,7 @@
       "--recurrence-interval": {"type": "duration_format"},
       "--required-slots": {"requires": ["--job-manager-task-command-line", "--job-manager-task-id"]},
       "--start-window": {"type": "duration_format"},
-      "--uses-task-dependencies": {"nargs": 0}
+      "--uses-task-dependencies": {"nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch job-schedule show": {
@@ -602,8 +602,8 @@
       "--file-path": {"required": true},
       "--node-id": {"required": true},
       "--pool-id": {"required": true},
-      "--recursive": {"choices": ["true", "false"], "nargs": "?"},
-      "--yes -y": {"default": false, "nargs": 0}
+      "--recursive": {"choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
+      "--yes -y": {"default": false, "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch node file download": {
@@ -629,7 +629,7 @@
       "--filter": {},
       "--node-id": {"required": true},
       "--pool-id": {"required": true},
-      "--recursive": {"choices": ["true", "false"], "nargs": "?"}
+      "--recursive": {"choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"}
     }
   },
   "batch node file show": {
@@ -724,7 +724,7 @@
       "--account-key": {},
       "--account-name": {},
       "--expiry-time": {"type": "datetime_format"},
-      "--is-admin": {"nargs": 0},
+      "--is-admin": {"nargs": 0, "kind": "store_true", "const": true},
       "--json-file": {"type": "file_type"},
       "--name": {"sdk_required": true},
       "--node-id": {"required": true},
@@ -741,7 +741,7 @@
       "--node-id": {"required": true},
       "--pool-id": {"required": true},
       "--user-name": {"required": true},
-      "--yes -y": {"default": false, "nargs": 0}
+      "--yes -y": {"default": false, "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch node user reset": {
@@ -792,22 +792,22 @@
   },
   "batch pool create": {
     "options": {
-      "--accelerated-networking": {"choices": ["true", "false"], "nargs": "?"},
+      "--accelerated-networking": {"choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
       "--account-endpoint": {},
       "--account-key": {},
       "--account-name": {},
       "--application-package-references": {"nargs": "+", "type": "batch_application_package_reference_format"},
       "--auto-scale-formula": {},
-      "--defer-os-rolling-upgrade": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?"},
-      "--disable-auto-rollback": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?"},
+      "--defer-os-rolling-upgrade": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
+      "--disable-auto-rollback": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
       "--disk-encryption-targets": {"type": "disk_encryption_configuration_format"},
-      "--enable-auto-os-upgrade": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?"},
-      "--enable-cross-zone-upgrade": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?"},
-      "--enable-inter-node-communication": {"nargs": 0},
-      "--enable-secure-boot": {"requires": ["--encryption-at-host", "--node-agent-sku-id", "--security-type"], "choices": ["true", "false"], "nargs": "?"},
-      "--enable-vtpm": {"requires": ["--encryption-at-host", "--node-agent-sku-id", "--security-type"], "choices": ["true", "false"], "nargs": "?"},
-      "--enable-write-accel": {"requires": ["--node-agent-sku-id"], "choices": ["true", "false"], "nargs": "?"},
-      "--encryption-at-host": {"requires": ["--node-agent-sku-id", "--security-type"], "choices": ["true", "false"], "nargs": "?"},
+      "--enable-auto-os-upgrade": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
+      "--enable-cross-zone-upgrade": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
+      "--enable-inter-node-communication": {"nargs": 0, "kind": "store_true", "const": true},
+      "--enable-secure-boot": {"requires": ["--encryption-at-host", "--node-agent-sku-id", "--security-type"], "choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
+      "--enable-vtpm": {"requires": ["--encryption-at-host", "--node-agent-sku-id", "--security-type"], "choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
+      "--enable-write-accel": {"requires": ["--node-agent-sku-id"], "choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
+      "--encryption-at-host": {"requires": ["--node-agent-sku-id", "--security-type"], "choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
       "--id": {"sdk_required": true},
       "--image": {},
       "--json-file": {"type": "file_type"},
@@ -816,32 +816,32 @@
       "--max-unhealthy-upgraded-instance-percent": {"requires": ["--upgrade-policy-mode"]},
       "--metadata": {"nargs": "+", "type": "metadata_item_format"},
       "--node-agent-sku-id": {},
-      "--offer": {"requires_when_filled": ["--node-agent-sku-id"], "nargs": "?", "hidden": true},
-      "--os-disk-caching": {"requires": ["--node-agent-sku-id"], "choices": ["none", "readonly", "readwrite"]},
+      "--offer": {"requires_when_filled": ["--node-agent-sku-id"], "nargs": "?", "kind": "IgnoreAction", "hidden": true},
+      "--os-disk-caching": {"requires": ["--node-agent-sku-id"], "choices": ["none", "readonly", "readwrite"], "kind": "DefaultAction"},
       "--os-disk-size": {"requires": ["--node-agent-sku-id"]},
       "--pause-time-between-batches": {"requires": ["--upgrade-policy-mode"], "type": "duration_format"},
       "--placement": {"requires": ["--node-agent-sku-id"]},
       "--policy": {"requires": ["--node-agent-sku-id"], "known_values": ["regional", "zonal"]},
-      "--prioritize-unhealthy-instances": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?"},
-      "--publisher": {"requires_when_filled": ["--node-agent-sku-id"], "nargs": "?", "hidden": true},
+      "--prioritize-unhealthy-instances": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
+      "--publisher": {"requires_when_filled": ["--node-agent-sku-id"], "nargs": "?", "kind": "IgnoreAction", "hidden": true},
       "--resize-timeout": {"type": "duration_format"},
-      "--rollback-failed-instances-on-policy-breach": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?"},
+      "--rollback-failed-instances-on-policy-breach": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
       "--security-type": {"requires": ["--encryption-at-host", "--node-agent-sku-id"]},
-      "--sku": {"requires_when_filled": ["--node-agent-sku-id"], "nargs": "?", "hidden": true},
+      "--sku": {"requires_when_filled": ["--node-agent-sku-id"], "nargs": "?", "kind": "IgnoreAction", "hidden": true},
       "--start-task-command-line": {},
       "--start-task-environment-settings": {"requires": ["--start-task-command-line"], "nargs": "+", "type": "environment_setting_format"},
       "--start-task-max-task-retry-count": {"requires": ["--start-task-command-line"]},
       "--start-task-resource-files": {"requires": ["--start-task-command-line"], "nargs": "+", "type": "resource_file_format"},
-      "--start-task-wait-for-success": {"requires": ["--start-task-command-line"], "nargs": 0},
-      "--storage-account-type": {"requires": ["--node-agent-sku-id"], "choices": ["standard_lrs", "premium_lrs", "standardssd_lrs"]},
+      "--start-task-wait-for-success": {"requires": ["--start-task-command-line"], "nargs": 0, "kind": "store_true", "const": true},
+      "--storage-account-type": {"requires": ["--node-agent-sku-id"], "choices": ["standard_lrs", "premium_lrs", "standardssd_lrs"], "kind": "DefaultAction"},
       "--target-dedicated-nodes": {},
       "--target-low-priority-nodes": {},
       "--targets": {"requires": ["--node-agent-sku-id"], "nargs": "+", "type": "disk_encryption_target_format"},
       "--task-slots-per-node": {},
       "--upgrade-policy-mode": {},
-      "--use-rolling-upgrade-policy": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?"},
-      "--version": {"requires_when_filled": ["--node-agent-sku-id"], "nargs": "?", "hidden": true},
-      "--virtual-machine-image-id": {"requires_when_filled": ["--node-agent-sku-id"], "nargs": "?", "hidden": true},
+      "--use-rolling-upgrade-policy": {"requires": ["--upgrade-policy-mode"], "choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
+      "--version": {"requires_when_filled": ["--node-agent-sku-id"], "nargs": "?", "kind": "IgnoreAction", "hidden": true},
+      "--virtual-machine-image-id": {"requires_when_filled": ["--node-agent-sku-id"], "nargs": "?", "kind": "IgnoreAction", "hidden": true},
       "--vm-size": {"sdk_required": true}
     }
   },
@@ -855,7 +855,7 @@
       "--if-none-match": {},
       "--if-unmodified-since": {"type": "datetime_format"},
       "--pool-id": {"required": true},
-      "--yes -y": {"default": false, "nargs": 0}
+      "--yes -y": {"default": false, "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch pool list": {
@@ -889,12 +889,12 @@
       "--start-task-environment-settings": {"nargs": "+", "type": "environment_setting_format"},
       "--start-task-max-task-retry-count": {},
       "--start-task-resource-files": {"nargs": "+", "type": "resource_file_format"},
-      "--start-task-wait-for-success": {"nargs": 0}
+      "--start-task-wait-for-success": {"nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch pool resize": {
     "options": {
-      "--abort": {"default": false, "nargs": 0},
+      "--abort": {"default": false, "nargs": 0, "kind": "store_true", "const": true},
       "--account-endpoint": {},
       "--account-key": {},
       "--account-name": {},
@@ -902,7 +902,7 @@
       "--if-modified-since": {"type": "datetime_format"},
       "--if-none-match": {},
       "--if-unmodified-since": {"type": "datetime_format"},
-      "--node-deallocation-option": {"choices": ["requeue", "terminate", "taskcompletion", "retaineddata"]},
+      "--node-deallocation-option": {"choices": ["requeue", "terminate", "taskcompletion", "retaineddata"], "kind": "DefaultAction"},
       "--pool-id": {"required": true},
       "--resize-timeout": {"type": "duration_format"},
       "--target-dedicated-nodes": {},
@@ -926,7 +926,7 @@
       "--start-task-environment-settings": {"requires": ["--start-task-command-line"], "nargs": "+", "type": "environment_setting_format"},
       "--start-task-max-task-retry-count": {"requires": ["--start-task-command-line"]},
       "--start-task-resource-files": {"requires": ["--start-task-command-line"], "nargs": "+", "type": "resource_file_format"},
-      "--start-task-wait-for-success": {"requires": ["--start-task-command-line"], "nargs": 0}
+      "--start-task-wait-for-success": {"requires": ["--start-task-command-line"], "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch pool show": {
@@ -1019,7 +1019,7 @@
       "--if-unmodified-since": {"type": "datetime_format"},
       "--job-id": {"required": true},
       "--task-id": {"required": true},
-      "--yes -y": {"default": false, "nargs": 0}
+      "--yes -y": {"default": false, "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch task file delete": {
@@ -1029,9 +1029,9 @@
       "--account-name": {},
       "--file-path": {"required": true},
       "--job-id": {"required": true},
-      "--recursive": {"choices": ["true", "false"], "nargs": "?"},
+      "--recursive": {"choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
       "--task-id": {"required": true},
-      "--yes -y": {"default": false, "nargs": 0}
+      "--yes -y": {"default": false, "nargs": 0, "kind": "store_true", "const": true}
     }
   },
   "batch task file download": {
@@ -1056,7 +1056,7 @@
       "--account-name": {},
       "--filter": {},
       "--job-id": {"required": true},
-      "--recursive": {"choices": ["true", "false"], "nargs": "?"},
+      "--recursive": {"choices": ["true", "false"], "nargs": "?", "kind": "ThreeStateAction"},
       "--task-id": {"required": true}
     }
   },

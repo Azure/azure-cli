@@ -4,12 +4,13 @@
 # --------------------------------------------------------------------------------------------
 """The options of every `az batch` command, compared with a list saved in data/options_snapshot.json.
 
-Customers notice when an option is added, removed or renamed, becomes required, takes other values or gets another
-default, and when a command or option is deprecated or its help announces a breaking change. The data-plane options
-are generated from the azure-batch SDK (_command_type.py), so an SDK update can change them without any change in
-this module. This test builds each command's parser with the same steps as `az <command>`
-(AzCliCommandInvoker.execute) and compares what it would accept with the saved list. Options that azure-cli adds to
-every command (--debug, --output, --query, --subscription, ...) are left out.
+Customers notice when an option is added, removed or renamed, becomes required, takes other values, gets another
+default or does something else with its value (a flag that sets false instead of true), and when a command or option
+is deprecated or its help announces a breaking change. Most data-plane options are generated from the azure-batch SDK
+(_command_type.py), so an SDK update can change them without any change in this module. This test builds each
+command's parser with the same steps as `az <command>` (AzCliCommandInvoker.execute) and compares what it would accept
+with the saved list. Options that azure-cli adds to every command (--debug, --output, --query, --subscription, ...)
+are left out.
 
 The data-plane commands check what the SDK requires when they run, not in argparse (BatchArgumentTree in
 _command_type.py; --json-file skips the check). "sdk_required" marks the options a command asks for when none is
@@ -28,11 +29,13 @@ import re
 import unittest
 from unittest import mock
 
-from knack.arguments import IgnoreAction
+from knack.arguments import ArgumentsContext, IgnoreAction
 from knack.deprecation import Deprecated
 from knack.events import (EVENT_INVOKER_CMD_TBL_LOADED, EVENT_INVOKER_POST_CMD_TBL_CREATE,
                           EVENT_INVOKER_PRE_CMD_TBL_CREATE)
-from azure.cli.core.breaking_change import MergedStatusTag, UpcomingBreakingChangeTag
+from knack.parser import CLICommandParser
+from azure.cli.core.breaking_change import (MergedStatusTag, UpcomingBreakingChangeTag,
+                                            _argument_breaking_change_action)
 from azure.cli.core.commands.events import (EVENT_INVOKER_POST_LOAD_ARGUMENTS, EVENT_INVOKER_PRE_CMD_TBL_TRUNCATE,
                                             EVENT_INVOKER_PRE_LOAD_ARGUMENTS)
 from azure.cli.core.mock import DummyCli
@@ -45,6 +48,15 @@ UPDATE_SNAPSHOT = os.environ.get('BATCH_UPDATE_OPTIONS_SNAPSHOT') == '1'
 CORE_OPTIONS = {'help', 'cmd', '_subscription', '_change_reference', '_acquire_policy_token'}
 # Data-plane options list the SDK's enum values in their help, for example 'Known values are: "a", "b", and "c".'
 KNOWN_VALUES = re.compile(r'Known values are: (.*?)\.(?:\s|$)')
+# argparse's actions by exact class ('extend' subclasses 'append'), and the bare Action that a notice wrapper gets when
+# no action is given: its wrapper stores the value
+ARGPARSE_ACTIONS = argparse.ArgumentParser()._registries['action']  # pylint: disable=protected-access
+ARGPARSE_KINDS = {argparse.Action: 'store', **{cls: name for name, cls in ARGPARSE_ACTIONS.items() if name}}
+# Subclasses of an option's own action that knack (deprecated, preview and experimental arguments and options) and
+# azure-cli core (breaking changes) make to show their notices; they can be stacked
+NOTICE_WRAPPERS = {('knack.arguments', 'DeprecatedArgumentAction'), ('knack.arguments', 'DeprecatedOptionAction'),
+                   ('knack.arguments', 'PreviewArgumentAction'), ('knack.arguments', 'ExperimentalArgumentAction'),
+                   ('azure.cli.core.breaking_change', 'ArgumentBreakingChangeAction')}
 
 
 def _status(info):
@@ -60,6 +72,23 @@ def _status(info):
                       if getattr(tag, name, None)})
         status.append(entry)
     return sorted(status, key=lambda entry: json.dumps(entry, sort_keys=True))
+
+
+def _kind(action):
+    """The option's own action, under any notice wrappers: argparse's name for it (store_true, append, ...) or the
+    class name of a custom action."""
+    cls = type(action)
+    while (cls.__module__, cls.__name__) in NOTICE_WRAPPERS:
+        cls = cls.__bases__[0]
+    return ARGPARSE_KINDS.get(cls, cls.__name__)
+
+
+def _json(value):
+    """The value as it reads in JSON, or its repr if it isn't JSON."""
+    try:
+        return json.loads(json.dumps(value))
+    except TypeError:
+        return repr(value)
 
 
 def _argument_tree(command):
@@ -103,19 +132,23 @@ def _option(action, sdk_required, requires):
         option['known_values'] = re.findall(r'"([^"]*)"', known_values.group(1))
     # A flag's default matters too: the data-plane commands send False, but leave out None
     if action.default is not None:
-        try:
-            option['default'] = json.loads(json.dumps(action.default))
-        except TypeError:
-            option['default'] = repr(action.default)
+        option['default'] = _json(action.default)
     if action.nargs is not None:
         option['nargs'] = action.nargs
+    kind = _kind(action)
+    if kind != 'store':
+        option['kind'] = kind
+    # Kept when it's 0 or False too: store_true and store_false differ in it
+    if action.const is not None:
+        option['const'] = _json(action.const)
     if action.type is not None:
         option['type'] = getattr(action.type, '__name__', repr(action.type))
     if action.help == argparse.SUPPRESS:
         option['hidden'] = True
     if getattr(action, 'deprecate_info', None):
         option['status'] = _status(action.deprecate_info)
-    deprecated_names = [name for name in action.option_strings if getattr(name, 'deprecate_info', None)]
+    deprecated_names = {str(name): _status(name.deprecate_info) for name in action.option_strings
+                        if getattr(name, 'deprecate_info', None)}
     if deprecated_names:
         option['deprecated_names'] = deprecated_names
     return option
@@ -181,6 +214,11 @@ def _dumps(snapshot):
     return '{\n' + ',\n'.join(commands) + '\n}\n'
 
 
+def _same(old, new):
+    """Equal as JSON, which tells 0 and 1 from false and true (Python's == doesn't)."""
+    return json.dumps(old, sort_keys=True) == json.dumps(new, sort_keys=True)
+
+
 def _differences(saved, current):
     differences = []
     for name in sorted(set(saved) | set(current)):
@@ -191,12 +229,12 @@ def _differences(saved, current):
             differences.append(f'added command: {name} {json.dumps(current[name])}')
             continue
         before, after = saved[name], current[name]
-        if before.get('status') != after.get('status'):
+        if not _same(before.get('status'), after.get('status')):
             differences.append(f'{name}: status {json.dumps(before.get("status"))} -> '
                                f'{json.dumps(after.get("status"))}')
         for option in sorted(set(before['options']) | set(after['options'])):
             old, new = before['options'].get(option), after['options'].get(option)
-            if old == new:
+            if _same(old, new):
                 continue
             if new is None:
                 differences.append(f'{name}: removed {option} {json.dumps(old)}')
@@ -253,13 +291,20 @@ class TestBatchOptionsSnapshot(unittest.TestCase):
             'batch pool show: added --expand {"nargs": "+"}',
             'batch pool show: changed --pool-id {"required": true} -> {}',
             'batch pool show: removed --select {"nargs": "+"}'])
+        # Compared as JSON: a const or default that changes from 0 to False is a change
+        self.assertEqual(_differences({'batch pool list': {'options': {'--a': {'const': 0}}}},
+                                      {'batch pool list': {'options': {'--a': {'const': False}}}}),
+                         ['batch pool list: changed --a {"const": 0} -> {"const": false}'])
 
-        # A flag that defaults to False (sent in a request body) is recorded, unlike one that defaults to None
+        # A flag that defaults to False (sent in a request body) is recorded, unlike one that defaults to None; its
+        # action and const tell store_true from store_false
         parser = argparse.ArgumentParser()
         self.assertEqual(_option(parser.add_argument('--a', action='store_true'), set(), []),
-                         {'default': False, 'nargs': 0})
+                         {'default': False, 'nargs': 0, 'kind': 'store_true', 'const': True})
         self.assertEqual(_option(parser.add_argument('--b', action='store_true', default=None), set(), []),
-                         {'nargs': 0})
+                         {'nargs': 0, 'kind': 'store_true', 'const': True})
+        store_false = parser.add_argument('--c', action='store_false', default=None)
+        self.assertEqual(_option(store_false, set(), []), {'nargs': 0, 'kind': 'store_false', 'const': False})
 
         # Notices merged into one tag are listed in a fixed order
         cli = mock.Mock(enable_color=False)
@@ -278,6 +323,30 @@ class TestBatchOptionsSnapshot(unittest.TestCase):
                          [{'tag': '[Deprecated]', 'message': 'Old.', 'redirect': '--b', 'hide': '2.99.0'}])
         self.assertEqual(_status(notices[1]),
                          [{'tag': '[Breaking Change]', 'message': 'New.', 'always_display': True}])
+
+        # The kind is the option's own action: 'extend' isn't 'append', a custom class keeps its name, and the notice
+        # wrappers that knack and azure-cli core stack on it are looked through (a bare Action under them stores)
+        # pylint: disable=protected-access
+        context = ArgumentsContext(mock.Mock(cli_ctx=cli), 'batch pool create')
+        wrapped = context._handle_deprecations('d', action=type(store_false),
+                                               deprecate_info=Deprecated(cli, 'argument', '--d'))
+        wrapped = context._handle_previews('d', is_preview=True, action=wrapped)['action']
+        wrapped = _argument_breaking_change_action(cli, UpcomingBreakingChangeTag(cli, 'argument', '--d'), wrapped)
+        bare = context._handle_deprecations('e', deprecate_info=Deprecated(cli, 'argument', '--e'))
+        self.assertEqual([_kind(parser.add_argument(name, **kwargs)) for name, kwargs in [
+            ('--d', {'action': wrapped}), ('--e', {'action': bare}), ('--f', {'action': 'extend', 'nargs': '+'}),
+            ('--g', {'action': IgnoreAction})]], ['store_false', 'store', 'extend', 'IgnoreAction'])
+
+        # A deprecated alias keeps its notice, so a changed setting shows (here an expiration not reached yet)
+        def alias_option(expiration):
+            argument = mock.Mock(options={'dest': 'h'}, options_list=[
+                '--h', Deprecated(cli, 'option', '--old-h', redirect='--h', expiration=expiration)])
+            return _option(CLICommandParser._add_argument(argparse.ArgumentParser(), argument), set(), [])
+
+        message = "This option has been deprecated and will be removed in version '3.0.0'. Use '--h' instead."
+        self.assertEqual(alias_option('3.0.0'), {'deprecated_names': {'--old-h': [
+            {'tag': '[Deprecated]', 'message': message, 'redirect': '--h', 'expiration': '3.0.0'}]}})
+        self.assertNotEqual(alias_option('3.1.0'), alias_option('3.0.0'))
 
         # A command whose deprecation has expired isn't in the parser (knack): the snapshot leaves it out, as a removed
         # command, instead of failing
