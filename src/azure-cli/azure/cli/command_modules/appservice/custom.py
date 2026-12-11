@@ -370,7 +370,7 @@ def create_webapp(cmd, resource_group_name, name, plan, runtime=None, startup_fi
 
     if site_config.app_settings:
         for setting in site_config.app_settings:
-            logger.info('Will set appsetting %s', setting)
+            logger.info('Will set appsetting %s', setting.name)
     if using_webapp_up:  # when the routine is invoked as a help method for webapp up
         if name_validation.name_available:
             logger.info("will set appsetting for enabling build")
