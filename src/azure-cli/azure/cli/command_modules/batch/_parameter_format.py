@@ -23,10 +23,13 @@ BASIC_TYPES = {
     'datetime.timedelta'
 }
 
-# Parameters that we want to be present in the namespace, but not exposed to the user as arguments
+# Parameters that we want to be present in the namespace, but not exposed to the user as arguments. A parameter listed
+# by its own full path is hidden whatever its type, and spelled --__NAME; under a listed object, only parameters
+# without a special type (bool, list, date and time, duration) are hidden.
 SILENT_PARAMETERS = [
     'pool.virtual_machine_configuration.image_reference',
-    'pool.virtual_machine_configuration.disk_encryption_configuration'
+    'pool.virtual_machine_configuration.disk_encryption_configuration',
+    'pool.enable_auto_scale'  # set by validate_pool_settings when --auto-scale-formula is given
 ]
 
 # Common argument names the should always be prefixed by their context
@@ -85,7 +88,6 @@ IGNORE_PARAMETERS = [
     'network_configuration.dynamic_v_net_assignment_scope',
     'network_configuration.public_ip_address_configuration',
     'network_configuration.subnet_id',
-    'enable_auto_scale',
     'pool.auto_scale_evaluation_interval',
     # 'pool.start_task.environment_settings',
     # 'pool.start_task.max_task_retry_count',

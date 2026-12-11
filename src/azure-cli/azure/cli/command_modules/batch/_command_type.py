@@ -363,7 +363,12 @@ class BatchArgumentTree:
         objects.
         """
         for name, details in self._arg_tree.items():
-            if self._is_bool(name):
+            if full_name(details) in pformat.SILENT_PARAMETERS:
+                # Listed by its own path: hidden whatever its type, and spelled --__NAME like az's other ignored
+                # arguments, so it can't make an abbreviation of another option ambiguous
+                self._silence(details)
+                details['options']['options_list'] = ['--__{}'.format(name.upper())]
+            elif self._is_bool(name):
                 if self._request_param['name'].endswith('patch_parameter'):
                     self._help(name, "Specify either 'true' or 'false' to update the property.")
                 else:
@@ -378,12 +383,17 @@ class BatchArgumentTree:
                 details['options']['type'] = validators.duration_format
                 self._help(name, "Expected format is an ISO-8601 duration.")
             elif self._is_silent(name):
-                import argparse
-                details['options']['nargs'] = '?'
-                details['options']['help'] = argparse.SUPPRESS
-                details['options']['required'] = False
-                details['options']['action'] = IgnoreAction
+                self._silence(details)
             yield (name, CLICommandArgument(dest=name, **details['options']))
+
+    @staticmethod
+    def _silence(details):
+        """Keep the argument in the namespace for validators to set, but not on the command line or in the help"""
+        import argparse
+        details['options']['nargs'] = '?'
+        details['options']['help'] = argparse.SUPPRESS
+        details['options']['required'] = False
+        details['options']['action'] = IgnoreAction
 
     def existing(self, name):
         """Whether the argument name is already used by a pending
@@ -507,6 +517,11 @@ class AzureBatchDataPlaneCommand:
                     except KeyError:
                         continue
                 self.parser.check_request_body(kwargs, _get_operation())
+                # azure-batch's disable_node_scheduling builds the request body itself and takes only the option's
+                # value as 'parameters' (its docstring says the whole body), so pass just the value of
+                # --node-disable-scheduling-option. A --json-file body is passed on as before.
+                if operation.endswith('.disable_node_scheduling') and isinstance(kwargs.get('parameters'), dict):
+                    kwargs['parameters'] = kwargs['parameters'].get('nodeDisableSchedulingOption')
             self.filter_args(kwargs)
             # Make request
             result = _get_operation()(client, **kwargs)
