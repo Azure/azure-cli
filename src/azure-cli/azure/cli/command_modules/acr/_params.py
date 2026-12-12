@@ -464,8 +464,8 @@ def load_arguments(self, _):  # pylint: disable=too-many-statements
         c.argument('yes', help='Agree to the license of Helm, and do not prompt for confirmation.')
 
     with self.argument_context('acr network-rule') as c:
-        c.argument('subnet', help='Name or ID of subnet. If name is supplied, `--vnet-name` must be supplied.', deprecate_info=c.deprecate(hide=True))
-        c.argument('vnet_name', help='Name of a virtual network.', deprecate_info=c.deprecate(hide=True))
+        c.argument('subnet', help='Name or ID of subnet. If name is supplied, `--vnet-name` must be supplied.')
+        c.argument('vnet_name', help='Name of a virtual network.')
         c.argument('ip_address', help='IPv4/IPv6 address or CIDR range.')
 
     with self.argument_context('acr check-health') as c:
