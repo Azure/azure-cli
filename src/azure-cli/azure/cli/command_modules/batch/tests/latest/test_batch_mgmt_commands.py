@@ -19,7 +19,7 @@ from azure.cli.command_modules.batch import _client_factory
 from azure.cli.testsdk import (
     ScenarioTest, ResourceGroupPreparer, StorageAccountPreparer)
 from azure.cli.testsdk.scenario_tests import AllowLargeResponse
-from .batch_preparers import BatchMgmtScenarioMixin
+from .batch_preparers import BatchMgmtScenarioMixin, mock_auto_storage_check
 from .batch_request_matcher import register_batch_body_matcher
 
 from .recording_processors import BatchAccountKeyReplacer, StorageSASReplacer
@@ -623,12 +623,7 @@ class TestBatchApplicationRequestBodies(unittest.TestCase):
         factory_patch.start()
         self.addCleanup(factory_patch.stop)
         # The commands' validator reads the account to check that it has auto-storage
-        validator_client = mock.Mock()
-        validator_client.batch_account.get.return_value = mock.Mock(auto_storage=mock.Mock(storage_account_id='sa'))
-        validator_patch = mock.patch('azure.cli.core.commands.client_factory.get_mgmt_service_client',
-                                     return_value=validator_client)
-        validator_patch.start()
-        self.addCleanup(validator_patch.stop)
+        mock_auto_storage_check(self)
 
     def _sent(self, options):
         """Run `batch application set` with the given options and return the body it sends."""
