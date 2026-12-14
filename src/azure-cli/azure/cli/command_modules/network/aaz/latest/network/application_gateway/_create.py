@@ -155,6 +155,7 @@ class Create(AAZCommand):
         _args_schema.deployment_tier = AAZStrArg(
             options=["--deployment-tier"],
             arg_group="Properties",
+            help="Deployment tier of the application gateway resource. Only valid on Standard_v2 and WAF_v2 SKUs.",
             enum={"Accelerated": "Accelerated", "Elastic": "Elastic", "NetworkIsolated": "NetworkIsolated", "Standard": "Standard"},
         )
         _args_schema.enable_confidential_compute = AAZBoolArg(
