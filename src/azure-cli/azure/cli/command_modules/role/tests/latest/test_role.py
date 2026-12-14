@@ -78,7 +78,7 @@ class CreateForRbacScenarioTest(RoleScenarioTestBase):
             os.remove(result['fileWithCertAndPrivateKey'])
 
     @ResourceGroupPreparer(name_prefix='cli_test_sp_with_kv_new_cert')
-    @KeyVaultPreparer(name_prefix='test-rbac-new-kv')
+    @KeyVaultPreparer(name_prefix='test-rbac-new-kv', additional_params='--enable-rbac-authorization false')
     def test_create_for_rbac_create_cert_keyvault(self, resource_group, key_vault):
         from azure.core.exceptions import HttpResponseError
         subscription_id = self.get_subscription_id()

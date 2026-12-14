@@ -1749,8 +1749,18 @@ def _create_self_signed_cert(start_date, end_date):  # pylint: disable=too-many-
     return cert_string, creds_file, cert_start_date, cert_end_date
 
 
+def _cert_matches_csr_public_key(cert_der, csr_der):
+    from cryptography import x509
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    cert_key = x509.load_der_x509_certificate(bytes(cert_der)).public_key()
+    csr_key = x509.load_der_x509_csr(bytes(csr_der)).public_key()
+    return (cert_key.public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo) ==
+            csr_key.public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo))
+
+
 def _create_self_signed_cert_with_keyvault(cli_ctx, years, keyvault, keyvault_cert_name):  # pylint: disable=too-many-locals
     from azure.cli.command_modules.keyvault._validators import build_certificate_policy
+    from azure.keyvault.certificates import KeyVaultCertificate
     vault_base_url = 'https://{}{}/'.format(keyvault, cli_ctx.cloud.suffixes.keyvault_dns)
     kv_client = _get_keyvault_cert_client(cli_ctx, vault_base_url)
     cert_policy = {
@@ -1761,7 +1771,8 @@ def _create_self_signed_cert_with_keyvault(cli_ctx, years, keyvault, keyvault_ce
             'exportable': True,
             'key_size': 2048,
             'key_type': 'RSA',
-            'reuse_key': True
+            # Always generate a new key; never reuse the key of an existing certificate version
+            'reuse_key': False
         },
         'lifetime_actions': [{
             'action': {
@@ -1788,9 +1799,18 @@ def _create_self_signed_cert_with_keyvault(cli_ctx, years, keyvault, keyvault_ce
         }
     }
     policyObj = build_certificate_policy(cli_ctx, cert_policy)
-    kv_client.begin_create_certificate(keyvault_cert_name, policyObj).result()
+    cert = kv_client.begin_create_certificate(keyvault_cert_name, policyObj).result()
+    if not isinstance(cert, KeyVaultCertificate):
+        raise CLIError("Failed to create certificate '{}' in Key Vault '{}'. Operation status: {}. {}".format(
+            keyvault_cert_name, keyvault, getattr(cert, 'status', None), getattr(cert, 'status_details', None) or ''))
 
-    cert = kv_client.get_certificate(keyvault_cert_name)
+    # The poller returns the latest version by name, so verify it holds the key Key Vault generated for this request
+    operation = kv_client.get_certificate_operation(keyvault_cert_name)
+    if not operation.csr or not _cert_matches_csr_public_key(cert.cer, operation.csr):
+        raise CLIError("The latest version of certificate '{}' in Key Vault '{}' does not contain the key generated "
+                       "by this request. The certificate may have been modified concurrently. The application "
+                       "credential was not updated.".format(keyvault_cert_name, keyvault))
+
     cert_string = base64.b64encode(cert.cer).decode('utf-8')  # pylint: disable=no-member
     cert_start_date = cert.properties.not_before  # pylint: disable=no-member
     cert_end_date = cert.properties.expires_on  # pylint: disable=no-member
