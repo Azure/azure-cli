@@ -148,10 +148,12 @@ class VaultUriValidationTest(unittest.TestCase):
 
     def test_does_not_echo_credentials_in_error(self):
         cli_ctx = _CliCtx()
-        with self.assertRaises(InvalidArgumentValueError) as ctx:
-            validate_vault_uri(cli_ctx, 'https://user:sup3rs3cret@attacker.example')
-        self.assertNotIn('sup3rs3cret', str(ctx.exception))
-        self.assertIn('***@', str(ctx.exception))
+        for password in ('test-prefix', 'test-prefix@test-suffix'):
+            with self.subTest(password=password), self.assertRaisesRegex(
+                    InvalidArgumentValueError, 'must not contain credentials') as ctx:
+                validate_vault_uri(cli_ctx, f'https://test-user:{password}@example.invalid')
+            for part in ('test-user', *password.split('@')):
+                self.assertNotIn(part, str(ctx.exception))
 
     def test_trailing_dots(self):
         cli_ctx = _CliCtx()
