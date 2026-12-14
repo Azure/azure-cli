@@ -196,17 +196,30 @@ class VaultUriValidationTest(unittest.TestCase):
         with self.assertRaises(InvalidArgumentValueError):
             validate_vault_uri(cli_ctx, 'https://myvault.vault.azure.net')
 
-    def test_configured_suffix_allow_list(self):
+    @mock.patch('azure.cli.command_modules.keyvault._validators.logger.warning')
+    def test_configured_suffix_allow_list(self, warning):
         cloud = Cloud('PrivateCloud', suffixes=CloudSuffixes())
         cli_ctx = _CliCtx(cloud=cloud, allowed_dns_suffixes='.vault.contoso.local,managedhsm.contoso.local')
-        self.assertEqual(
-            validate_vault_uri(cli_ctx, 'https://myvault.vault.contoso.local'),
-            'https://myvault.vault.contoso.local')
-        self.assertEqual(
-            validate_vault_uri(cli_ctx, 'https://myhsm.managedhsm.contoso.local'),
-            'https://myhsm.managedhsm.contoso.local')
+        for host in ('myvault.vault.contoso.local', 'myhsm.managedhsm.contoso.local'):
+            with self.subTest(host=host):
+                origin = 'https://' + host
+                self.assertEqual(validate_vault_uri(cli_ctx, origin + '/keys/sample'), origin)
+                warning.assert_called_once()
+                message = warning.call_args.args[0] % warning.call_args.args[1:]
+                self.assertIn(host, message)
+                self.assertIn('keyvault.allowed_dns_suffixes', message)
+                self.assertNotIn('/keys/sample', message)
+                warning.reset_mock()
         with self.assertRaises(InvalidArgumentValueError):
             validate_vault_uri(cli_ctx, 'https://attacker.example')
+        warning.assert_not_called()
+
+    @mock.patch('azure.cli.command_modules.keyvault._validators.logger.warning')
+    def test_cloud_suffix_takes_precedence_over_configured_suffix(self, warning):
+        cli_ctx = _CliCtx(allowed_dns_suffixes='.vault.azure.net')
+        uri = 'https://myvault.vault.azure.net'
+        self.assertEqual(validate_vault_uri(cli_ctx, uri), uri)
+        warning.assert_not_called()
 
     def test_cloud_without_suffixes_rejects_everything(self):
         cloud = Cloud('PrivateCloud', suffixes=CloudSuffixes())

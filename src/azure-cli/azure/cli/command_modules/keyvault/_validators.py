@@ -558,6 +558,15 @@ def get_hsm_base_url_type(cli_ctx):
     return _get_base_url_type(cli_ctx, service='hsm')
 
 
+def _normalize_vault_dns_suffixes(suffixes):
+    normalized = []
+    for suffix in suffixes:
+        suffix = (suffix or '').strip().rstrip('.').lower()
+        if suffix:
+            normalized.append(suffix if suffix.startswith('.') else '.' + suffix)
+    return tuple(normalized)
+
+
 def _get_allowed_vault_dns_suffixes(cli_ctx):
     from azure.cli.core.cloud import CloudSuffixNotSetException
 
@@ -568,17 +577,8 @@ def _get_allowed_vault_dns_suffixes(cli_ctx):
         except CloudSuffixNotSetException:  # Not every cloud publishes both suffixes
             pass
 
-    # Escape hatch for private/disconnected footprints whose suffixes aren't in the cloud metadata.
-    configured = cli_ctx.config.get('keyvault', 'allowed_dns_suffixes', None)
-    if configured:
-        suffixes.extend(configured.split(','))
-
-    normalized = []
-    for suffix in suffixes:
-        suffix = (suffix or '').strip().rstrip('.').lower()
-        if suffix:
-            normalized.append(suffix if suffix.startswith('.') else '.' + suffix)
-    return normalized
+    configured = cli_ctx.config.get('keyvault', 'allowed_dns_suffixes', None) or ''
+    return _normalize_vault_dns_suffixes(suffixes), _normalize_vault_dns_suffixes(configured.split(','))
 
 
 def validate_vault_uri(cli_ctx, uri):
@@ -619,14 +619,18 @@ def validate_vault_uri(cli_ctx, uri):
     # name validated here identical to the one actually dialled.
     if not all(re.fullmatch(r'[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?', label) for label in hostname.split('.')):
         raise _invalid('the host is not a valid DNS name')
-    allowed = _get_allowed_vault_dns_suffixes(cli_ctx)
-    if not any(len(hostname) > len(suffix) and hostname.endswith(suffix) for suffix in allowed):
+    cloud_suffixes, custom_suffixes = _get_allowed_vault_dns_suffixes(cli_ctx)
+    allowed = cloud_suffixes + custom_suffixes
+    if not hostname.endswith(allowed):
         raise InvalidArgumentValueError(
             "'{}' is not a recognized Key Vault or Managed HSM host in cloud '{}'. Azure CLI will not "
             "send an access token to it. Expected a host ending in: {}. For a private or disconnected "
             "deployment, pass the full vault URI with --id and register its suffix with "
             "'az config set keyvault.allowed_dns_suffixes=<suffix>[,<suffix>]'.".format(
                 hostname, cli_ctx.cloud.name, ', '.join(allowed) or '<none configured>'))
+    if not hostname.endswith(cloud_suffixes):
+        logger.warning("Vault host '%s' is outside the DNS suffixes for cloud '%s'. "
+                       "Continuing because it matches keyvault.allowed_dns_suffixes.", hostname, cli_ctx.cloud.name)
 
     # Rebuild from the validated host so that nothing else in the authority survives into the URL.
     return 'https://{}{}'.format(hostname, ':{}'.format(port) if port else '')
