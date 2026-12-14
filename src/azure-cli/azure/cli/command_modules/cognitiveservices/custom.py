@@ -31,6 +31,7 @@ from azure.cli.command_modules.cognitiveservices._client_factory import (
     cf_resource_skus,
 )
 from azure.cli.core.azclierror import (
+    AzureResponseError,
     BadRequestError,
     RequiredArgumentMissingError,
     InvalidArgumentValueError,
