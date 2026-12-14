@@ -8,14 +8,66 @@
 import json
 import os
 import time
+import unittest
+from copy import copy
+from unittest.mock import Mock, patch
 
+from azure.appconfiguration import ConfigurationSetting
+from knack.util import CLIError
 from azure.cli.testsdk import (ResourceGroupPreparer, ScenarioTest, KeyVaultPreparer, live_only)
+from azure.cli.command_modules.appconfig import keyvalue
 from azure.cli.command_modules.appconfig._constants import KeyVaultConstants
 from azure.cli.core.azclierror import RequiredArgumentMissingError, InvalidArgumentValueError, MutuallyExclusiveArgumentError
+from azure.cli.core.cloud import AZURE_CHINA_CLOUD
 from azure.cli.testsdk.scenario_tests import AllowLargeResponse
 from azure.cli.command_modules.appconfig.tests.latest._test_utils import AppConfigResourceGroupPreparer, create_config_store, CredentialResponseSanitizer, register_appconfig_query_matcher, register_appconfig_recording_processors
 
 TEST_DIR = os.path.abspath(os.path.join(os.path.abspath(__file__), '..'))
+
+
+@patch('azure.keyvault.secrets.SecretClient', autospec=True)
+@patch('azure.cli.command_modules.keyvault._client_factory.Profile', autospec=True)
+class AppConfigVaultReferenceTest(unittest.TestCase):
+
+    @staticmethod
+    def _list_reference(uri, *, resolve):
+        setting = ConfigurationSetting(key='database-password', value=json.dumps({'uri': uri}),
+                                       content_type=KeyVaultConstants.KEYVAULT_CONTENT_TYPE)
+        cmd = Mock()
+        cmd.cli_ctx.cloud = copy(AZURE_CHINA_CLOUD)
+        cmd.cli_ctx.cloud.profile = 'latest'
+        cmd.cli_ctx.config.get.return_value = None
+        cmd.cli_ctx.data = {'headers': {}, 'command': 'appconfig kv list', 'completer_active': False}
+        with patch.object(keyvalue, 'get_appconfig_data_client') as get_store:
+            get_store.return_value.list_configuration_settings.return_value = [setting]
+            return keyvalue.list_key(cmd, resolve_keyvault=resolve)
+
+    def test_rejects_reference_outside_active_cloud_before_vault_access(self, profile, secret_client):
+        with self.assertRaisesRegex(CLIError, 'AzureChinaCloud'):
+            self._list_reference('https://example.invalid/secrets/password', resolve=True)
+        profile.assert_not_called()
+        secret_client.assert_not_called()
+
+    def test_resolves_reference_in_active_cloud(self, profile, secret_client):
+        credential = Mock()
+        profile.return_value.get_login_credentials.return_value = (credential, None, None)
+        secret_client.return_value.get_secret.return_value.value = 'resolved value'
+        origin = 'https://test-vault.vault.azure.cn'
+
+        result = self._list_reference(origin + '/secrets/password/version1', resolve=True)
+
+        self.assertEqual(result[0].value, 'resolved value')
+        self.assertEqual(secret_client.call_args.kwargs['vault_url'], origin)
+        self.assertIs(secret_client.call_args.kwargs['credential'], credential)
+        secret_client.return_value.get_secret.assert_called_once_with(name='password', version='version1')
+
+    def test_leaves_reference_untouched_when_resolution_is_off(self, profile, secret_client):
+        uri = 'https://example.invalid/secrets/password'
+        result = self._list_reference(uri, resolve=False)
+        self.assertEqual(result[0].value, json.dumps({'uri': uri}))
+        profile.assert_not_called()
+        secret_client.assert_not_called()
+
 
 class AppConfigKVScenarioTest(ScenarioTest):
 
