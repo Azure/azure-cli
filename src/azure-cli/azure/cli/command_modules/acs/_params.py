@@ -146,6 +146,7 @@ from azure.cli.command_modules.acs._validators import (
     validate_system_node_subnet_id, validate_node_subnet_id,
     validate_azure_service_mesh_revision,
     validate_message_of_the_day,
+    validate_install_azure_plugin,
     validate_custom_ca_trust_certificates,
     validate_bootstrap_container_registry_resource_id,
     validate_gateway_prefix_size,
@@ -1133,7 +1134,7 @@ def load_arguments(self, _):
         c.argument('gh_token', help='GitHub authentication token used when downloading kubelogin binaries from GitHub releases. Supplying a token helps avoid GitHub API rate limits.')
 
     with self.argument_context('aks install-cli', arg_group='Azure Plugin') as c:
-        c.argument('install_azure_plugin', arg_type=get_three_state_flag(),
+        c.argument('install_azure_plugin', arg_type=get_three_state_flag(), validator=validate_install_azure_plugin,
                    help='Install Azure plugin skills, MCP configuration and hooks in native user/global scope. '
                    'True requires --plugin-hosts and authorizes setup without prompts after both binaries install. '
                    'Omission only allows an opt-in hint; false suppresses it. See command help for prerequisites '

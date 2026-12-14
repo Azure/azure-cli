@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 
+from functools import wraps
 import io
 import json
 import os
@@ -139,6 +140,7 @@ def _run_cli_scenario(mode):
         assert 'ARM_CLOUD_METADATA_URL' not in os.environ
         assert not any(key.startswith('SUDO_') for key in os.environ)
 
+        case = unittest.TestCase()
         if mode == 'guards':
             # Prove attempts are counted even when a caller swallows the error.
             probes = [
@@ -149,28 +151,44 @@ def _run_cli_scenario(mode):
             with socket.socket() as connection:
                 probes.append(lambda: connection.connect(('127.0.0.1', 443)))
                 for probe in probes:
-                    try:
+                    with case.assertRaises(AssertionError):
                         probe()
-                    except AssertionError:
-                        pass
             assert blocked == ['socket.getaddrinfo', 'subprocess.Popen', 'open', 'socket.connect'], blocked
             # Failure during the actual constructor must propagate, while the
             # parent still removes all disposable config and executable files.
             failure = RuntimeError('injected active-cloud constructor failure')
-            with mock.patch.object(cloud, 'get_active_cloud', side_effect=failure):
-                try:
-                    DummyCli()
-                except RuntimeError as ex:
-                    assert ex is failure, 'Unexpected constructor failure'
-                    print('Caught intended constructor failure after four blocked probes')
-                    sys.exit(23)
-            raise AssertionError('Startup failure was not propagated')
+            with mock.patch.object(cloud, 'get_active_cloud', side_effect=failure), \
+                    case.assertRaises(RuntimeError) as caught:
+                DummyCli()
+            case.assertIs(caught.exception, failure, 'Unexpected constructor failure')
+            print('Caught intended constructor failure after four blocked probes')
+            sys.exit(23)
 
         cli = DummyCli()
         assert connectivity.called, 'Cold startup connectivity was not isolated'
         assert cli.cloud.name == 'AzureCloud'
         assert cli.config.config_dir == str(root / 'azure_config_dir')
         from azure.cli.command_modules.acs import custom
+
+        if mode == 'invalid-options':
+            invalid = [
+                ['--install-azure-plugin', 'true'],
+                ['--install-azure-plugin', 'false', '--plugin-hosts', 'codex'],
+            ]
+            handler = mock.Mock()
+
+            @wraps(custom.k8s_install_cli)
+            def forbidden_handler(*args, **kwargs):
+                handler(*args, **kwargs)
+                raise AssertionError('install-cli handler ran for invalid plugin options')
+
+            for arguments in invalid:
+                with mock.patch.object(custom, 'k8s_install_cli', forbidden_handler):
+                    result = cli.invoke(['aks', 'install-cli', *arguments])
+                case.assertNotEqual(result, 0)
+            handler.assert_not_called()
+            print('Invalid plugin option combinations failed before the handler')
+            return
 
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, 'w') as stream:
@@ -332,6 +350,14 @@ class AKSInstallPluginScenarioTest(unittest.TestCase):
         self.assertEqual(result.returncode, 23, result.stdout + result.stderr)
         self.assertIn('Caught intended constructor failure after four blocked probes', result.stdout)
         self.assertNotIn('Startup failure was not propagated', result.stderr)
+
+    def test_install_plugin_invalid_options_fail_with_usage_before_handler(self):
+        result = self.invoke_isolated('invalid-options')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('Invalid plugin option combinations failed before the handler', result.stdout)
+        self.assertIn('--plugin-hosts', result.stderr)
+        self.assertIn('--install-azure-plugin true', result.stderr)
+        self.assertNotIn('Traceback', result.stderr)
 
 
 if __name__ == '__main__':
