@@ -339,6 +339,18 @@ class EnvVarAndSecretFlagsTest(unittest.TestCase):
         with self.assertRaises(ValidationError):
             parse_env_var_flags(['{"A": "1"}', "A=2"])
 
+    def test_env_vars_json_duplicate_keys(self):
+        duplicates = {'{"A": "1", "A": "2"}': "A",
+                      '{"A": "1", "B": "2", "A": "1"}': "A",
+                      '[{"name": "A", "value": "1", "value": "2"}]': "value",
+                      '[{"name": "A", "name": "B", "value": "1"}]': "name"}
+        for env, key in duplicates.items():
+            with self.assertRaisesRegex(ValidationError, f'Duplicate key "{key}"', msg=env):
+                parse_env_var_flags([env])
+        # keys are case sensitive, like the names of inline values
+        self.assertEqual([{"name": "A", "value": "1"}, {"name": "a", "value": "2"}],
+                         parse_env_var_flags(['{"A": "1", "a": "2"}']))
+
     def test_env_vars_json_invalid(self):
         invalid = ['{"A": 1}',
                    '[{"value": "1"}]',
@@ -383,6 +395,13 @@ class EnvVarAndSecretFlagsTest(unittest.TestCase):
     def test_secrets_json_list_duplicates(self):
         with self.assertRaises(ValidationError):
             parse_secret_flags(['[{"name": "a", "value": "1"}]', "a=2"])
+
+    def test_secrets_json_duplicate_keys(self):
+        duplicates = {'{"a": "1", "a": "2"}': "a",
+                      '[{"name": "a", "value": "1", "value": "2"}]': "value"}
+        for secret, key in duplicates.items():
+            with self.assertRaisesRegex(ValidationError, f'Duplicate key "{key}"', msg=secret):
+                parse_secret_flags([secret])
 
     def test_secrets_json_invalid(self):
         # `az containerapp show` lists secret names without values: they can't be set back as they are

@@ -359,6 +359,16 @@ def _ensure_location_allowed(cmd, location, resource_provider, resource_type):
             raise ValidationError(f"Location '{location}' is not currently supported. To get list of supported locations, run `az provider show -n {resource_provider} --query \"resourceTypes[?resourceType=='{resource_type}'].locations\"`")
 
 
+def _dict_without_duplicate_keys(pairs):
+    """`object_pairs_hook` for json.loads, which by default silently keeps only the last value of a repeated key."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValidationError(f"Duplicate key \"{key}\" found in JSON object, keys must be unique.")
+        result[key] = value
+    return result
+
+
 def _load_json_flag_value(value):
     """Return `value` parsed as a JSON object or array, or None if it is not one.
 
@@ -369,7 +379,7 @@ def _load_json_flag_value(value):
     if not stripped.startswith(('{', '[')):
         return None
     try:
-        parsed = json.loads(stripped)
+        parsed = json.loads(stripped, object_pairs_hook=_dict_without_duplicate_keys)
     except ValueError:
         return None
     return parsed if isinstance(parsed, (dict, list)) else None
