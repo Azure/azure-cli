@@ -4,6 +4,7 @@
 # --------------------------------------------------------------------------------------------
 
 from azure.cli.core import AzCommandsLoader
+from azure.cli.core.auth.constants import FEDERATED_CREDENTIAL_PROVIDERS
 from azure.cli.core.commands import CliCommandType
 from azure.cli.core.commands.parameters import get_enum_type
 
@@ -86,6 +87,11 @@ class ProfileCommandsLoader(AzCommandsLoader):
                             'certificate rolls.')
             c.argument('client_assertion', options_list=['--federated-token'],
                        help='Federated token that can be used for OIDC token exchange.')
+            c.argument('federated_credential_provider',
+                       options_list=['--federated-credential-provider', '--fed-cred-provider'],
+                       arg_type=get_enum_type(FEDERATED_CREDENTIAL_PROVIDERS),
+                       help='Request GitHub Actions ID tokens on demand. Use with --service-principal. '
+                            'Public Azure (AzureCloud) only.')
 
             # Managed identity
             c.argument('identity', options_list=('-i', '--identity'), action='store_true',

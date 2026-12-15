@@ -109,7 +109,13 @@ def handle_template_based_exception(ex):
         raise CLIError(ex.inner_exception.error.message)
     except AttributeError:
         if hasattr(ex, 'response'):
-            raise_subdivision_deployment_error(ex.response.internal_response.text, ex.error.code if ex.error else None)
+            try:
+                # Read the body via the azure-core response, which caches it once loaded. The SDK may have already
+                # consumed the underlying `internal_response` stream, so reading from it raises RuntimeError.
+                error_message = ex.response.text()
+            except Exception:  # pylint: disable=broad-except
+                error_message = str(ex)
+            raise_subdivision_deployment_error(error_message, ex.error.code if ex.error else None)
         else:
             raise CLIError(ex)
 

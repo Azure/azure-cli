@@ -12,7 +12,7 @@ properties) and the `--no-wait` behaviour of `create`/`delete`.
 `CognitiveServicesComputeScenarioTests` are `@live_only()` scenario tests — they
 exercise the four commands end-to-end against a real Azure subscription. They
 are skipped in normal CI runs and executed only when `AZURE_TEST_RUN_LIVE=True`
-is set. This matches the pattern used by `test_agent.py` in this same module.
+is set.
 
 Live prerequisites:
   * Logged in via `az login` with access to a subscription that has
@@ -160,8 +160,6 @@ class CognitiveServicesComputeScenarioTests(ScenarioTest):
 
     Decorated with @live_only() at the class level: these tests are automatically
     skipped in normal CI runs and only execute when `AZURE_TEST_RUN_LIVE=True`.
-    Matches the live-only pattern in this same module (see test_agent.py's
-    `CognitiveServicesAgentTests`).
 
     When run live they create a fresh Cognitive Services account per test, exercise
     the compute commands, and tear the account down. No persistent resources.

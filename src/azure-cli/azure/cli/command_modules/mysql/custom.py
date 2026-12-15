@@ -382,7 +382,8 @@ def flexible_server_create(cmd, client,
                            high_availability=None, zone=None, standby_availability_zone=None,
                            iops=None, auto_grow=None, auto_scale_iops=None, accelerated_logs=None,
                            geo_redundant_backup=None, byok_identity=None, backup_byok_identity=None, byok_key=None, backup_byok_key=None,
-                           backup_interval=None, maintenance_policy_patch_strategy=None, yes=False):
+                           backup_interval=None, maintenance_policy_patch_strategy=None, yes=False,
+                           private_outbound_subnet=None):
     # Generate missing parameters
     location, resource_group_name, server_name = generate_missing_parameters(cmd, location, resource_group_name, server_name)
     db_context = DbContext(
@@ -484,7 +485,8 @@ def flexible_server_create(cmd, client,
                                    availability_zone=zone,
                                    data_encryption=data_encryption,
                                    database_port=database_port,
-                                   maintenance_policy=maintenance_policy)
+                                   maintenance_policy=maintenance_policy,
+                                   private_outbound_subnet=private_outbound_subnet)
 
     # Adding firewall rule
     if start_ip != -1 and end_ip != -1:
@@ -1036,7 +1038,11 @@ def flexible_server_update_custom_func(cmd, client, instance, sku_name=None, tie
                                        tags=None, replication_role=None, byok_identity=None, backup_byok_identity=None,
                                        byok_key=None, backup_byok_key=None, disable_data_encryption=False,
                                        public_access=None, maintenance_policy_patch_strategy=None, backup_interval=None,
-                                       maintenance_batch=None):
+                                       maintenance_batch=None, private_outbound_subnet=None):
+    if private_outbound_subnet is not None:
+        if instance.network and instance.network.delegated_subnet_resource_id:
+            raise InvalidArgumentValueError(
+                '--private-outbound-subnet cannot be used on a VNet-integrated server.')
     # validator
     location = ''.join(instance.location.lower().split())
     db_context = DbContext(
@@ -1190,7 +1196,7 @@ def flexible_server_update_custom_func(cmd, client, instance, sku_name=None, tie
                              network=instance.network,
                              maintenance_policy=instance.maintenance_policy)
 
-    return params
+    return _with_private_outbound_subnet(params, private_outbound_subnet)
 
 
 def server_delete_func(cmd, client, resource_group_name, server_name, yes=None):
@@ -1498,8 +1504,17 @@ def flexible_list_skus(cmd, client, location):
     return result
 
 
+def _with_private_outbound_subnet(parameters, subnet):
+    if subnet is None:
+        return parameters
+    # Retain this unmodeled RP property through the SDK's JSON mapping.
+    parameters['properties']['privateOutboundSubnetResourceId'] = subnet
+    return parameters
+
+
 def _create_server(db_context, cmd, resource_group_name, server_name, tags, location, sku, administrator_login, administrator_login_password,
-                   storage, backup, network, version, high_availability, availability_zone, identity, data_encryption, database_port, maintenance_policy):
+                   storage, backup, network, version, high_availability, availability_zone, identity, data_encryption, database_port, maintenance_policy,
+                   private_outbound_subnet=None):
     logging_name, server_client = db_context.logging_name, db_context.server_client
     logger.warning('Creating %s Server \'%s\' in group \'%s\'...', logging_name, server_name, resource_group_name)
 
@@ -1526,7 +1541,8 @@ def _create_server(db_context, cmd, resource_group_name, server_name, tags, loca
         create_mode="Create")
 
     return resolve_poller(
-        server_client.begin_create(resource_group_name, server_name, parameters), cmd.cli_ctx,
+        server_client.begin_create(resource_group_name, server_name,
+                                   _with_private_outbound_subnet(parameters, private_outbound_subnet)), cmd.cli_ctx,
         '{} Server Create'.format(logging_name))
 
 

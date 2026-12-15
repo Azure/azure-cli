@@ -39,6 +39,24 @@ JOB = {
 TASK = {
     'constraints': {'maxWallClockTime': 'PT1H', 'retentionTime': 'P7D'},
     'stats': {'readIOps': 10, 'writeIOps': 3000000000}}
+# A subtask of a multi-instance task, with every field filled in
+SUBTASK = {
+    'id': 1,
+    'nodeInfo': {'affinityId': 'TVM:tvmps_1', 'nodeUrl': 'https://test1.westus.batch.azure.com/pools/pool1/nodes/node1',
+                 'poolId': 'pool1', 'nodeId': 'node1', 'taskRootDirectory': 'workitems/job1/job-1/task1/wd',
+                 'taskRootDirectoryUrl': 'https://test1.westus.batch.azure.com/pools/pool1/nodes/node1/files/'
+                                         'workitems/job1/job-1/task1/wd'},
+    'startTime': '2026-11-29T00:00:00Z',
+    'endTime': '2026-11-29T00:01:00Z',
+    'exitCode': 1,
+    'containerInfo': {'containerId': 'container1', 'state': 'exited', 'error': 'none'},
+    'failureInfo': {'category': 'usererror', 'code': 'FailureExitCode', 'message': 'The task exited with code 1',
+                    'details': [{'name': 'Message', 'value': 'exit code 1'}]},
+    'state': 'completed',
+    'stateTransitionTime': '2026-11-29T00:01:00Z',
+    'previousState': 'running',
+    'previousStateTransitionTime': '2026-11-29T00:00:00Z',
+    'result': 'failure'}
 
 
 class TestBatchOutput(unittest.TestCase):
@@ -135,3 +153,11 @@ class TestBatchOutput(unittest.TestCase):
 
         self.assertEqual(task['stats'], {'readIops': 10, 'writeIops': 3000000000})
         self.assertEqual(task['constraints'], {'maxWallClockTime': 'PT1H', 'retentionTime': 'P7D'})
+
+    def test_batch_task_subtask_list_output(self):
+        # Subtasks need a multi-instance task on two or more nodes, so this command has no recorded test
+        subtasks = self._invoke('batch task subtask list --job-id job1 --task-id task1', {
+            ('GET', '/jobs/job1/tasks/task1/subtasksinfo'): (200, {'value': [SUBTASK]})})
+
+        # The output keeps the service's keys and values
+        self.assertEqual(subtasks, [SUBTASK])

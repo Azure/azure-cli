@@ -58,7 +58,7 @@ class CognitiveServicesDeleteTests(ScenarioTest):
         self.cmd('az cognitiveservices account delete -n {sname} -g {rg}')
         self.cmd('az cognitiveservices account purge --location {location} -n {sname} -g {rg}')
 
-    # Live-only, without recording: we do not want to record "az cognitiveservices account list-deleted", 
+    # Live-only, without recording: we do not want to record "az cognitiveservices account list-deleted",
     # because it is common for a subscription to have a huge number of deleted accounts that have not yet been purged.
     @live_only()
     @ResourceGroupPreparer()
