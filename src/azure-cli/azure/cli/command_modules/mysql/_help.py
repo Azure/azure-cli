@@ -54,6 +54,10 @@ long-summary: >
     https://learn.microsoft.com/en-us/azure/mysql/flexible-server/how-to-manage-virtual-network-cli
 
 examples:
+  - name: Create a server with private outbound connectivity using an existing delegated subnet.
+    text: >
+      az mysql flexible-server create --resource-group testGroup --name testserver --public-access None
+      --private-outbound-subnet /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/testGroup/providers/Microsoft.Network/virtualNetworks/outboundVnet/subnets/outboundSubnet
   - name: >
       Create a MySQL flexible server with custom parameters
     text: >
@@ -327,6 +331,10 @@ long-summary: |
     > [!WARNING]
     > Enabling High-availability may result in a short downtime for the server based on your server configuration.
 examples:
+  - name: Configure private outbound connectivity without changing inbound network access.
+    text: >
+      az mysql flexible-server update --resource-group testGroup --name testserver
+      --private-outbound-subnet /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/testGroup/providers/Microsoft.Network/virtualNetworks/outboundVnet/subnets/outboundSubnet
   - name: Update a flexible server's sku, using local context for server and resource group.
     text: az mysql flexible-server update --sku-name Standard_D4ds_v4 --tier GeneralPurpose
   - name: Update a flexible server's tags.

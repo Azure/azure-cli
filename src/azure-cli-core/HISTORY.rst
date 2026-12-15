@@ -3,6 +3,10 @@
 Release History
 ===============
 
+2.94.1
+++++++
+* Upgrade Cryptography + Urllib3 + Oauthlib + pyOpenSSL versions and retire win32 platform (#34504)
+
 2.94.0
 ++++++
 * Fix empty `REQUESTS_CA_BUNDLE` values causing invalid-file-path errors (#34459)

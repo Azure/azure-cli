@@ -1505,6 +1505,48 @@ class TestWebappMocked(unittest.TestCase):
     @mock.patch('azure.cli.command_modules.appservice.custom.web_client_factory', autospec=True)
     @mock.patch('azure.cli.command_modules.appservice.custom._StackRuntimeHelper', autospec=True)
     @mock.patch('azure.cli.command_modules.appservice.custom.get_site_availability', autospec=True)
+    def test_webapp_create_logs_setting_names_without_values(self, get_site_avail_mock,
+                                                             stack_helper_mock, web_client_mock):
+        settings = {
+            'APPLICATION_SECRET': 'FAKE_SENTINEL_app_7f83',
+            'DOCKER_REGISTRY_SERVER_PASSWORD': 'FAKE_SENTINEL_registry_9b24',
+        }
+        for level in ('INFO', 'DEBUG'):
+            for error in (None, RuntimeError('Create failed')):
+                with self.subTest(level=level, error=error), mock.patch.multiple(
+                        'azure.cli.command_modules.appservice.custom',
+                        get_app_details=mock.DEFAULT, _generic_site_operation=mock.DEFAULT,
+                        LongRunningOperation=mock.DEFAULT, _set_remote_or_local_git=mock.DEFAULT,
+                        _fill_ftp_publishing_url=mock.DEFAULT) as operations:
+                    cmd_mock = self._configure_webapp_create_failure(
+                        get_site_avail_mock, stack_helper_mock, web_client_mock, False, error)
+                    get_site_avail_mock.return_value.name_available = False
+                    operations['get_app_details'].return_value.resource_group = 'test-rg'
+                    operations['_generic_site_operation'].return_value.properties = settings
+
+                    with self.assertLogs('cli.azure.cli.command_modules.appservice.custom', level=level) as logs:
+                        if error is None:
+                            result = create_webapp(cmd_mock, 'test-rg', 'test-app', 'test-plan')
+                            self.assertIs(result, operations['LongRunningOperation'].return_value.return_value)
+                        else:
+                            with self.assertRaises(RuntimeError) as context:
+                                create_webapp(cmd_mock, 'test-rg', 'test-app', 'test-plan')
+                            self.assertIs(context.exception, error)
+
+                    output = '\n'.join(logs.output)
+                    for name, value in settings.items():
+                        self.assertNotIn(value, output)
+                        self.assertIn('Will set appsetting {}'.format(name), output)
+                    operations['_generic_site_operation'].assert_called_once_with(
+                        cmd_mock.cli_ctx, 'test-rg', 'test-app', 'list_application_settings')
+                    request = web_client_mock.return_value.web_apps.begin_create_or_update.call_args.args[2]
+                    self.assertEqual(
+                        {setting.name: setting.value for setting in request.site_config.app_settings},
+                        settings)
+
+    @mock.patch('azure.cli.command_modules.appservice.custom.web_client_factory', autospec=True)
+    @mock.patch('azure.cli.command_modules.appservice.custom._StackRuntimeHelper', autospec=True)
+    @mock.patch('azure.cli.command_modules.appservice.custom.get_site_availability', autospec=True)
     def test_linux_webapp_create_enriches_control_plane_failure(self, get_site_avail_mock,
                                                                 stack_helper_mock, web_client_mock):
         error = RuntimeError('Status Code: 400 Linux workers are unavailable due to capacity')
@@ -4649,6 +4691,61 @@ class TestStackRuntimeJavaSELinux(unittest.TestCase):
         self.assertEqual({name for name, _, _ in runtimes}, self.EXPECTED)
         self.assertTrue(all(is_auto for _, _, is_auto in runtimes))
 
+class TestSlotConfigurationFromSourceStorageMounts(unittest.TestCase):
+ 
+     @staticmethod
+     def _mount(access_key=None):
+         from azure.mgmt.web.models import AzureStorageInfoValue
+         return AzureStorageInfoValue(type='AzureFiles', account_name='myaccount', share_name='myshare',
+                                      access_key=access_key, mount_path='/mnt/data')
+ 
+     def _run(self, configuration_source, stored_mounts):
+         from azure.mgmt.web.models import SiteConfig
+         from azure.cli.command_modules.appservice.custom import update_slot_configuration_from_source
+ 
+         site_config = SiteConfig(azure_storage_accounts={'data': self._mount()})
+         calls = []
+ 
+         def site_operation(cli_ctx, resource_group_name, name, operation_name, slot=None, *args, **kwargs):
+             calls.append((operation_name, slot))
+             if operation_name == 'list_azure_storage_accounts':
+                 return mock.MagicMock(properties=stored_mounts)
+             if operation_name in ('list_application_settings', 'list_connection_strings'):
+                 return mock.MagicMock(properties={})
+             return None
+ 
+         client = mock.MagicMock()
+         client.web_apps.list_slot_configuration_names.return_value = mock.MagicMock(
+             app_setting_names=[], connection_string_names=[])
+ 
+         with mock.patch('azure.cli.command_modules.appservice.custom.get_site_configs',
+                         return_value=site_config), \
+                 mock.patch('azure.cli.command_modules.appservice.custom._generic_site_operation',
+                            side_effect=site_operation), \
+                 mock.patch('azure.cli.command_modules.appservice.custom._generic_settings_operation'), \
+                 mock.patch('azure.cli.command_modules.storage._client_factory.cf_sa_for_keys',
+                            side_effect=AssertionError('storage account keys must not be queried')):
+             update_slot_configuration_from_source(_get_test_cmd(), client, 'myRG', 'myApp', 'newslot',
+                                                   configuration_source=configuration_source)
+         return site_config, calls
+ 
+     def test_copies_stored_mount_key_from_production(self):
+         site_config, calls = self._run('myApp', {'data': self._mount(access_key='stored-key')})
+ 
+         self.assertEqual(site_config.azure_storage_accounts['data'].access_key, 'stored-key')
+         self.assertIn(('list_azure_storage_accounts', None), calls)
+         self.assertIn(('update_configuration', 'newslot'), calls)
+ 
+     def test_copies_stored_mount_key_from_source_slot(self):
+         site_config, calls = self._run('staging', {'data': self._mount(access_key='stored-key')})
+ 
+         self.assertEqual(site_config.azure_storage_accounts['data'].access_key, 'stored-key')
+         self.assertIn(('list_azure_storage_accounts', 'staging'), calls)
+ 
+     def test_leaves_key_unset_when_source_has_no_stored_mount(self):
+         site_config, _ = self._run('myApp', {})
+ 
+         self.assertIsNone(site_config.azure_storage_accounts['data'].access_key)
 
 if __name__ == '__main__':
     unittest.main()
