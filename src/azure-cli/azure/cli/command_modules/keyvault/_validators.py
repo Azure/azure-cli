@@ -558,27 +558,19 @@ def get_hsm_base_url_type(cli_ctx):
     return _get_base_url_type(cli_ctx, service='hsm')
 
 
-def _normalize_vault_dns_suffixes(suffixes):
-    normalized = []
-    for suffix in suffixes:
-        suffix = (suffix or '').strip().rstrip('.').lower()
-        if suffix:
-            normalized.append(suffix if suffix.startswith('.') else '.' + suffix)
-    return tuple(normalized)
-
-
-def _get_allowed_vault_dns_suffixes(cli_ctx):
+def _get_cloud_vault_dns_suffixes(cli_ctx):
     from azure.cli.core.cloud import CloudSuffixNotSetException
 
     suffixes = []
     for suffix_name in ('keyvault_dns', 'mhsm_dns'):
         try:
-            suffixes.append(getattr(cli_ctx.cloud.suffixes, suffix_name))
+            suffix = getattr(cli_ctx.cloud.suffixes, suffix_name)
         except CloudSuffixNotSetException:  # Not every cloud publishes both suffixes
-            pass
-
-    configured = cli_ctx.config.get('keyvault', 'allowed_dns_suffixes', None) or ''
-    return _normalize_vault_dns_suffixes(suffixes), _normalize_vault_dns_suffixes(configured.split(','))
+            continue
+        suffix = (suffix or '').strip().rstrip('.').lower()
+        if suffix:
+            suffixes.append(suffix if suffix.startswith('.') else '.' + suffix)
+    return tuple(suffixes)
 
 
 def _arm_confirms_vault_endpoint(cli_ctx, hostname, port):
@@ -645,19 +637,15 @@ def validate_vault_uri(cli_ctx, uri):
     # name validated here identical to the one actually dialled.
     if not all(re.fullmatch(r'[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?', label) for label in hostname.split('.')):
         raise _invalid('the host is not a valid DNS name')
-    cloud_suffixes, custom_suffixes = _get_allowed_vault_dns_suffixes(cli_ctx)
-    if not hostname.endswith(cloud_suffixes):
-        if hostname.endswith(custom_suffixes):
-            logger.warning("Vault host '%s' is outside the DNS suffixes for cloud '%s'. "
-                           "Continuing because it matches keyvault.allowed_dns_suffixes.", hostname, cli_ctx.cloud.name)
-        else:
-            logger.warning("Vault host '%s' does not match the configured DNS suffixes for cloud '%s'. "
-                           "Checking Azure Resource Manager for this endpoint.", hostname, cli_ctx.cloud.name)
-            if not _arm_confirms_vault_endpoint(cli_ctx, hostname, port):
-                raise InvalidArgumentValueError(
-                    f"Cannot verify '{hostname}' as a Key Vault or Managed HSM endpoint in cloud '{cli_ctx.cloud.name}'. "
-                    "Check the active subscription and your access to list vaults or managed HSMs. For a private "
-                    "deployment, configure its trusted DNS suffix with keyvault.allowed_dns_suffixes.")
+    if not hostname.endswith(_get_cloud_vault_dns_suffixes(cli_ctx)):
+        logger.warning("Vault host '%s' does not match the Key Vault or Managed HSM DNS suffixes for cloud '%s'. "
+                       "Endpoints outside these suffixes will be blocked in a future release. "
+                       "Please report your use case if you rely on this endpoint. "
+                       "Checking Azure Resource Manager before continuing.", hostname, cli_ctx.cloud.name)
+        if not _arm_confirms_vault_endpoint(cli_ctx, hostname, port):
+            raise InvalidArgumentValueError(
+                f"Cannot verify '{hostname}' as a Key Vault or Managed HSM endpoint in cloud '{cli_ctx.cloud.name}'. "
+                "Check the active cloud, subscription, and your access to list vaults or managed HSMs.")
 
     # Rebuild from the validated host so that nothing else in the authority survives into the URL.
     return 'https://{}{}'.format(hostname, ':{}'.format(port) if port is not None else '')

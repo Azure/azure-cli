@@ -30,20 +30,9 @@ from azure.cli.command_modules.keyvault._validators import (
 )
 
 
-class _Config:
-    def __init__(self, allowed_dns_suffixes=None):
-        self._allowed_dns_suffixes = allowed_dns_suffixes
-
-    def get(self, section, option, fallback=None):
-        if section == 'keyvault' and option == 'allowed_dns_suffixes':
-            return self._allowed_dns_suffixes or fallback
-        return fallback
-
-
 class _CliCtx:  # pylint: disable=too-few-public-methods
-    def __init__(self, cloud=AZURE_PUBLIC_CLOUD, allowed_dns_suffixes=None):
+    def __init__(self, cloud=AZURE_PUBLIC_CLOUD):
         self.cloud = cloud
-        self.config = _Config(allowed_dns_suffixes)
         self.data = {}
 
 
@@ -200,33 +189,21 @@ class VaultUriValidationTest(unittest.TestCase):
 
     def test_rejects_other_clouds_suffix(self):
         cli_ctx = _CliCtx(cloud=AZURE_CHINA_CLOUD)
-        with self.assertRaises(InvalidArgumentValueError):
-            validate_vault_uri(cli_ctx, 'https://myvault.vault.azure.net')
+        with self.assertLogs(_validators.logger, level='WARNING') as logs:
+            with self.assertRaises(InvalidArgumentValueError):
+                validate_vault_uri(cli_ctx, 'https://myvault.vault.azure.net')
+        self.assertIn('AzureChinaCloud', logs.records[0].getMessage())
+        self.arm_lookup.assert_called_once_with(cli_ctx, 'myvault.vault.azure.net', None)
 
     @mock.patch('azure.cli.command_modules.keyvault._validators.logger.warning')
-    def test_configured_suffix_allow_list(self, warning):
-        cloud = Cloud('PrivateCloud', suffixes=CloudSuffixes())
-        cli_ctx = _CliCtx(cloud=cloud, allowed_dns_suffixes='.vault.contoso.local,managedhsm.contoso.local')
+    def test_private_cloud_uses_its_own_suffixes(self, warning):
+        cloud = Cloud('PrivateCloud', suffixes=CloudSuffixes(keyvault_dns='.vault.contoso.local',
+                                                             mhsm_dns='managedhsm.contoso.local'))
+        cli_ctx = _CliCtx(cloud=cloud)
         for host in ('myvault.vault.contoso.local', 'myhsm.managedhsm.contoso.local'):
             with self.subTest(host=host):
                 origin = 'https://' + host
                 self.assertEqual(validate_vault_uri(cli_ctx, origin + '/keys/sample'), origin)
-                warning.assert_called_once()
-                message = warning.call_args.args[0] % warning.call_args.args[1:]
-                self.assertIn(host, message)
-                self.assertIn('keyvault.allowed_dns_suffixes', message)
-                self.assertNotIn('/keys/sample', message)
-                warning.reset_mock()
-        with self.assertRaises(InvalidArgumentValueError):
-            validate_vault_uri(cli_ctx, 'https://attacker.example')
-        warning.assert_called_once()
-        self.arm_lookup.assert_called_once_with(cli_ctx, 'attacker.example', None)
-
-    @mock.patch('azure.cli.command_modules.keyvault._validators.logger.warning')
-    def test_cloud_suffix_takes_precedence_over_configured_suffix(self, warning):
-        cli_ctx = _CliCtx(allowed_dns_suffixes='.vault.azure.net')
-        uri = 'https://myvault.vault.azure.net'
-        self.assertEqual(validate_vault_uri(cli_ctx, uri), uri)
         warning.assert_not_called()
         self.arm_lookup.assert_not_called()
 
@@ -249,7 +226,11 @@ class ArmVaultEndpointTest(unittest.TestCase):
         with self.assertLogs(_validators.logger, level='WARNING') as logs:
             origin = validate_vault_uri(cli_ctx, 'https://privatevault.example/secrets/not-for-logs')
         self.assertEqual(origin, 'https://privatevault.example')
-        self.assertNotIn('not-for-logs', ' '.join(logs.output))
+        self.assertEqual(len(logs.records), 1)
+        message = logs.records[0].getMessage()
+        self.assertIn('will be blocked in a future release', message)
+        self.assertIn('report your use case', message)
+        self.assertNotIn('not-for-logs', message)
         get_client.assert_called_once_with(cli_ctx, ResourceType.MGMT_KEYVAULT, subscription_id='test-subscription')
         client.managed_hsms.list_by_subscription.assert_not_called()
 
@@ -276,8 +257,8 @@ class ArmVaultEndpointTest(unittest.TestCase):
             validate_vault_uri(_CliCtx(), 'https://privatevault.example')
 
     def test_no_arm_lookup_for_trusted_or_malformed_urls(self, get_client):
-        cli_ctx = _CliCtx(allowed_dns_suffixes='.custom.example')
-        for origin in ('https://test.vault.azure.net', 'https://test.custom.example'):
+        cli_ctx = _CliCtx()
+        for origin in ('https://test.vault.azure.net', 'https://test.managedhsm.azure.net'):
             self.assertEqual(validate_vault_uri(cli_ctx, origin), origin)
         with self.assertRaises(InvalidArgumentValueError):
             validate_vault_uri(cli_ctx, 'http://vault.example')
