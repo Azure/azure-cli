@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -44,11 +45,12 @@ def load_pipeline(name):
     return yaml.safe_load((ROOT / ".azure-pipelines" / f"sync-{name}.yml").read_bytes())
 
 
+@pytest.mark.skipif(PWSH is None, reason="PowerShell 7 (pwsh) is required")
 @pytest.mark.parametrize("name, script, cron", [
     ("squad-mapping", "ParseSquadMappingList.ps1", "20 16 * * 0"),
     ("alias", "ParseServiceContactsList.ps1", "50 15 * * 0"),
 ])
-def test_sync_pipeline_keeps_schedule_and_reads_job_input_in_powershell_74(name, script, cron):
+def test_sync_pipeline_reads_job_input_inside_powershell(tmp_path, name, script, cron):
     pipeline = load_pipeline(name)
     schedule, = pipeline["schedules"]
     assert schedule["cron"] == cron
@@ -58,32 +60,83 @@ def test_sync_pipeline_keeps_schedule_and_reads_job_input_in_powershell_74(name,
     install, sync = (step for step in steps if "dotnet tool " in step.get("pwsh", ""))
     assert "dotnet tool install powershell --version 7.4.*" in install["pwsh"].splitlines()
     assert sync["env"]["SYSTEM_ACCESSTOKEN"] == "$(System.AccessToken)"
-    command, = (line for line in sync["pwsh"].splitlines() if line.startswith("dotnet tool run pwsh "))
-    assert command.endswith(f"-Command '& ./tools/Github/{script} -AccessToken $env:SYSTEM_ACCESSTOKEN'")
-
     azure, = (step for step in steps if step.get("task") == "AzurePowerShell@5")
     assert azure["inputs"]["azureSubscription"] == "$(AZURE_SDK_INFRA_SUB_CONNECTED_SERVICE)"
 
+    tools = tmp_path / "tools" / "Github"
+    tools.mkdir(parents=True)
+    (tools / script).write_text("param($AccessToken)\n$AccessToken -ceq $env:SYSTEM_ACCESSTOKEN\n", encoding="utf-8")
+    result = subprocess.run(
+        [PWSH, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", r"""
+            $ErrorActionPreference = 'Stop'
+            $env:SYSTEM_ACCESSTOKEN = 'offline-marker'
+            function dotnet {
+                if (($args -join ' ').Contains($env:SYSTEM_ACCESSTOKEN)) { throw 'Job input in command line' }
+                & ([scriptblock]::Create($args[-1]))
+            }
+            & ([scriptblock]::Create([Console]::In.ReadToEnd()))
+        """],
+        cwd=tmp_path, input=sync["pwsh"], capture_output=True, encoding="utf-8", timeout=30, check=True,
+    )
+    assert result.stdout.strip() == "True"
 
-def test_squad_pipeline_publishes_only_changed_policy_to_dev():
-    commit, publish = load_pipeline("squad-mapping")["jobs"][0]["steps"][-2:]
+
+@pytest.mark.skipif(PWSH is None, reason="PowerShell 7 (pwsh) is required")
+@pytest.mark.parametrize("name, push_status, branch", [
+    ("squad-mapping", 0, "sync_squad_mapping_123"),
+    ("squad-mapping", 1, "sync_squad_mapping_123"),
+    ("alias", 0, "sync_alias_123"),
+])
+def test_pipeline_opens_pr_only_for_the_pushed_branch(tmp_path, name, push_status, branch):
+    commit, publish = load_pipeline(name)["jobs"][0]["steps"][-2:]
     assert commit["condition"] == publish["condition"] == "and(succeeded(), eq(variables['ChangesDetected'], 'true'))"
-    branch = "sync_squad_mapping_$env:Build_BuildId"
-    assert f'git checkout -b "{branch}"' in commit["pwsh"]
-    assert "git add -- .github/policies/resourceManagement.yml &&" in commit["pwsh"]
-    inline = publish["inputs"]["Inline"]
-    assert f'$branch = "{branch}"' in inline
-    assert 'head = "azclibot:$branch"' in inline
-    assert "base = 'dev'" in inline
-
-
-def test_alias_pipeline_keeps_publish_branch_and_pr_target():
-    push, pr = load_pipeline("alias")["jobs"][0]["steps"][-2:]
-    branch = "sync_alias_$env:Build_BuildId"
-    assert f'git checkout -b "{branch}"' in push["pwsh"]
-    assert f'git push azclibot "{branch}" --force' in push["pwsh"]
-    assert f'$HeadBranch = "azclibot:{branch}"' in pr["pwsh"]
-    assert '$BaseBranch = "dev"' in pr["pwsh"]
+    scripts = {
+        "commit": commit["pwsh"].replace("$(GithubToken)", "offline"),
+        "publish": publish.get("pwsh") or publish["inputs"]["Inline"],
+        "status": push_status,
+    }
+    scripts["publish"] = scripts["publish"].replace("$(GithubToken)", "offline")
+    result = subprocess.run(
+        [PWSH, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", r"""
+            $ErrorActionPreference = 'Stop'
+            $data = [Console]::In.ReadToEnd() | ConvertFrom-Json
+            $env:Build_BuildId = '123'
+            $calls = @{}
+            function Get-AzKeyVaultSecret {
+                @{ SecretValue = ConvertTo-SecureString 'offline' -AsPlainText -Force }
+            }
+            function git {
+                if ($args[0] -eq 'checkout') { $calls.branch = $args[-1] }
+                if ($args[0] -eq 'add') { $calls.path = $args[-1] }
+                if ($args -contains 'push') {
+                    $calls.pushed = $args[$args.IndexOf('push') + 2]
+                    $global:LASTEXITCODE = $data.status
+                }
+            }
+            function Invoke-WebRequest {
+                param($Method, $Body)
+                $calls.method = $Method
+                $calls.pr = $Body | ConvertFrom-Json
+            }
+            & ([scriptblock]::Create($data.commit))
+            try { & ([scriptblock]::Create($data.publish)) }
+            catch { $calls.error = $_.Exception.Message }
+            $calls | ConvertTo-Json -Compress
+        """],
+        cwd=tmp_path,
+        input=json.dumps(scripts),
+        capture_output=True, encoding="utf-8", timeout=30, check=True,
+    )
+    calls = json.loads(result.stdout)
+    if name == "squad-mapping":
+        assert calls["path"] == ".github/policies/resourceManagement.yml"
+    assert calls["branch"] == calls["pushed"] == branch
+    if push_status:
+        assert "error" in calls and "pr" not in calls
+    else:
+        assert calls["method"] == "POST"
+        assert calls["pr"]["head"] == "azclibot:" + calls["pushed"]
+        assert calls["pr"]["base"] == "dev"
 
 
 def synchronize(root, rows):
@@ -146,3 +199,24 @@ def test_normalizes_equivalent_mapping_and_updates_only_squad_values(tmp_path, p
     result = synchronize(tmp_path, rows)
     assert result.returncode == 0, result.stderr
     assert policy.read_bytes() == updated
+
+
+def test_services_moving_to_one_squad_drop_only_the_obsolete_team(tmp_path, policy):
+    rules = yaml.safe_load(POLICY)
+    rules[0]["then"] = rules[0]["then"][:2] + [{"requestReview": {"reviewer": "owner"}}]
+    rules[1]["if"].append({"hasLabel": {"label": "Compute - VM"}})
+    policy.write_text(yaml.safe_dump(rules, sort_keys=False), encoding="utf-8")
+
+    first = "| Compute | act-identity-squad |\n| Compute - VM | Azure/act-observability-squad |"
+    result = synchronize(tmp_path, first)
+    assert result.returncode == 0, result.stderr
+    split = yaml.safe_load(policy.read_bytes())
+    assert {"addLabel": {"label": "act-observability-squad"}} in split[0]["then"]
+    assert {"requestReview": {"reviewer": "Azure/act-observability-squad"}} in split[0]["then"]
+    assert "Azure/act-observability-squad" in split[1]["then"][0]["mentionUsers"]["mentionees"]
+
+    result = synchronize(tmp_path, first.replace("observability", "identity"))
+    assert result.returncode == 0, result.stderr
+    rules[0]["then"].insert(2, {"addLabel": {"label": "act-identity-squad"}})
+    rules[0]["then"].append({"requestReview": {"reviewer": "Azure/act-identity-squad"}})
+    assert yaml.safe_load(policy.read_bytes()) == rules
