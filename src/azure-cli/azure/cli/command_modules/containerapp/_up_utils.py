@@ -437,8 +437,13 @@ class ContainerApp(Resource):  # pylint: disable=too-many-instance-attributes
     def _docker_push_to_container_registry(self, image_name, forced_acr_login=False):
         from azure.cli.command_modules.acr.custom import acr_login
         from azure.cli.core.profiles import ResourceType
+        from azure.cli.core.util import get_safe_executable_path
 
-        command = ['docker', 'push', image_name]
+        # Resolve to an absolute path so a docker executable in the current directory is never run.
+        docker_path = get_safe_executable_path('docker')
+        if not docker_path:
+            raise ValidationError("Could not find the 'docker' executable on PATH. Please install Docker.")
+        command = [docker_path, 'push', image_name]
         logger.debug(f"Calling '{' '.join(command)}'")
         logger.warning(f"Built image {image_name} locally using buildpacks, attempting to push to registry...")
         try:

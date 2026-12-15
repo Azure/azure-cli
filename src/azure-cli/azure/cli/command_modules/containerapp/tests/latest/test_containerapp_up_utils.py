@@ -75,3 +75,28 @@ class ContainerAppRegistryDetailsTest(unittest.TestCase):
                 get_rg.assert_called_once_with(app)
                 self.assertEqual(app.acr.name, server.split(".")[0])
                 self.assertEqual(app.registry_server, server)
+
+
+class ContainerAppDockerPathTest(unittest.TestCase):
+    docker_path = "/usr/local/bin/docker"
+
+    def _resolve(self, path):
+        return patch("azure.cli.core.util.get_safe_executable_path", return_value=path)
+
+    def test_is_docker_running_uses_resolved_path(self):
+        from azure.cli.command_modules.containerapp._utils import is_docker_running
+        process = Mock(returncode=0)
+        process.communicate.return_value = (b"", b"")
+        process.__enter__ = Mock(return_value=process)
+        process.__exit__ = Mock(return_value=False)
+        with self._resolve(self.docker_path), patch("subprocess.Popen", return_value=process) as popen:
+            self.assertTrue(is_docker_running())
+        self.assertEqual(popen.call_args.args[0], [self.docker_path, "stats", "--no-stream"])
+
+    def test_docker_bare_name_is_never_run(self):
+        from azure.cli.command_modules.containerapp._utils import is_docker_running
+        with self._resolve(None), patch("subprocess.Popen") as popen:
+            self.assertFalse(is_docker_running())
+            with self.assertRaisesRegex(ValidationError, "docker"):
+                _up_utils.ContainerApp._docker_push_to_container_registry(Mock(), "myacr.azurecr.io/app:v1")
+        popen.assert_not_called()

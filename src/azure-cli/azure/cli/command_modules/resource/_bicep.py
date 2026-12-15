@@ -31,7 +31,7 @@ from azure.cli.core.azclierror import (
     ClientRequestError,
     InvalidTemplateError,
 )
-from azure.cli.core.util import should_disable_connection_verify
+from azure.cli.core.util import get_safe_executable_path, should_disable_connection_verify
 
 from ._bicep_config import (
     get_check_version_config,
@@ -272,18 +272,13 @@ def run_bicep_command(cli_ctx, args, auto_install=True, custom_env=None,
         return _run_command(installation.executable_path, args, custom_env)
 
     if _use_binary_from_path(cli_ctx):
-        from shutil import which
+        bicep_path = _get_bicep_path_from_env()
 
-        if which("bicep") is None:
-            raise ValidationError(
-                'Could not find the "bicep" executable on PATH. To install Bicep via Azure CLI, set the "bicep.use_binary_from_path" configuration to False and run "az bicep install".'  # pylint: disable=line-too-long
-            )
-
-        bicep_version_message = _run_command("bicep", ["--version"])
+        bicep_version_message = _run_command(bicep_path, ["--version"])
 
         _logger.debug("Using Bicep CLI from PATH. %s", bicep_version_message)
 
-        return _run_command("bicep", args, custom_env)
+        return _run_command(bicep_path, args, custom_env)
 
     installation_path = _get_bicep_installation_path(platform.system())
     _logger.debug("Bicep CLI installation path: %s", installation_path)
@@ -329,12 +324,7 @@ def ensure_bicep_installation(cli_ctx, release_tag=None, target_platform=None, s
 
     if _use_binary_from_path(cli_ctx) and release_tag is None:
         # Only use the Bicep executable from PATH when no specific version is requested.
-        from shutil import which
-
-        if which("bicep") is None:
-            raise ValidationError(
-                'Could not find the "bicep" executable on PATH. To install Bicep via Azure CLI, set the "bicep.use_binary_from_path" configuration to False and run "az bicep install".'  # pylint: disable=line-too-long
-            )
+        _get_bicep_path_from_env()
 
         _logger.debug("Using Bicep CLI from PATH.")
 
@@ -457,7 +447,7 @@ def bicep_version_greater_than_or_equal_to(cli_ctx, version, installation: Optio
     if installation is not None:
         installed_version = installation.version
     elif _use_binary_from_path(cli_ctx):
-        installed_version = _get_bicep_installed_version("bicep")
+        installed_version = _get_bicep_installed_version(_get_bicep_path_from_env())
     else:
         system = platform.system()
         installation_path = _get_bicep_installation_path(system)
@@ -469,13 +459,22 @@ def bicep_version_greater_than_or_equal_to(cli_ctx, version, installation: Optio
 
 def _bicep_installed_in_ci():
     if "GITHUB_ACTIONS" in os.environ or "TF_BUILD" in os.environ:
-        from shutil import which
-        installed = which("bicep") is not None
+        installed = get_safe_executable_path("bicep") is not None
 
         _logger.debug("Running in a CI environment. Bicep CLI available on PATH: %s.", installed)
 
         return installed
     return False
+
+
+def _get_bicep_path_from_env():
+    # Resolve to an absolute path so a "bicep" executable in the current directory is never run.
+    bicep_path = get_safe_executable_path("bicep")
+    if bicep_path is None:
+        raise ValidationError(
+            'Could not find the "bicep" executable on PATH. To install Bicep via Azure CLI, set the "bicep.use_binary_from_path" configuration to False and run "az bicep install".'  # pylint: disable=line-too-long
+        )
+    return bicep_path
 
 
 def _use_binary_from_path(cli_ctx):
