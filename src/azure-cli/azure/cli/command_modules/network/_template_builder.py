@@ -81,7 +81,8 @@ def build_application_gateway_resource(cmd, name, location, tags, sku_name, sku_
                                        trusted_client_certificates=None,
                                        ssl_profile=None,
                                        ssl_profile_id=None,
-                                       ssl_cert_name=None):
+                                       ssl_cert_name=None,
+                                       enable_confidential_compute=None):
 
     # set the default names
     frontend_public_ip_name = 'appGatewayFrontendIP'
@@ -272,6 +273,8 @@ def build_application_gateway_resource(cmd, name, location, tags, sku_name, sku_
         ag_properties.update({'enableHttp2': enable_http2})
     if enable_fips is not None:
         ag_properties.update({'enableFips': enable_fips})
+    if enable_confidential_compute is not None:
+        ag_properties.update({'enableConfidentialCompute': enable_confidential_compute})
     if min_capacity:
         if 'autoscaleConfiguration' not in ag_properties:
             ag_properties['autoscaleConfiguration'] = {}
@@ -335,7 +338,8 @@ def build_application_gateway_resource(cmd, name, location, tags, sku_name, sku_
         'name': name,
         'location': location,
         'tags': tags,
-        'apiVersion': AG_VERSION,
+        # enableConfidentialCompute requires 2026-05-01
+        'apiVersion': '2026-05-01' if enable_confidential_compute is not None else AG_VERSION,
         'dependsOn': [],
         'properties': ag_properties
     }
