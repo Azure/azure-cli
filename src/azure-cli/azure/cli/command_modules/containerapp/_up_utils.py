@@ -436,8 +436,7 @@ class ContainerApp(Resource):  # pylint: disable=too-many-instance-attributes
         )
 
     def _docker_push_to_container_registry(self, image_name, forced_acr_login=False):
-        import os
-        from azure.cli.command_modules.acr.custom import acr_login
+        from azure.cli.command_modules.acr.custom import _acr_login
         from azure.cli.core.profiles import ResourceType
 
         docker_exec_path = _resolve_docker_executable()
@@ -450,15 +449,19 @@ class ContainerApp(Resource):  # pylint: disable=too-many-instance-attributes
         logger.debug(f"Calling '{' '.join(command)}'")
         logger.warning(f"Built image {image_name} locally using buildpacks, attempting to push to registry...")
         try:
-            with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
-                _, stderr = process.communicate()
-                if process.returncode != 0:
+            for attempt in range(2):
+                with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+                    _, stderr = process.communicate()
+                    if process.returncode == 0:
+                        logger.debug(f"Successfully pushed image {image_name} to the container registry.")
+                        return
+
                     docker_push_error = stderr.decode('utf-8')
                     authentication_required = any(message in docker_push_error for message in (
                         "unauthorized: authentication required",
                         "error from registry: authentication required",
                     ))
-                    if not forced_acr_login and ".azurecr.io/" in image_name and authentication_required:
+                    if not forced_acr_login and attempt == 0 and ".azurecr.io/" in image_name and authentication_required:
                         # Couldn't push to ACR because the user isn't authenticated. Let's try to login to ACR and retrigger the docker push
                         logger.warning(
                             f"The current user isn't authenticated to the {self.acr.name} ACR instance. Triggering an ACR login and retrying to push the image...")
@@ -470,26 +473,18 @@ class ContainerApp(Resource):  # pylint: disable=too-many-instance-attributes
                         for k, v in task_command_kwargs.items():
                             old_command_kwargs[k] = self.cmd.command_kwargs.get(k, missing)
                             self.cmd.command_kwargs[k] = v
-                        old_docker_command = os.environ.get("DOCKER_COMMAND")
                         try:
-                            os.environ["DOCKER_COMMAND"] = docker_exec_path
                             if self.acr and self.acr.name is not None:
-                                acr_login(self.cmd, self.acr.name)
+                                _acr_login(self.cmd, self.acr.name, docker_command=docker_exec_path)
                         finally:
-                            if old_docker_command is None:
-                                os.environ.pop("DOCKER_COMMAND", None)
-                            else:
-                                os.environ["DOCKER_COMMAND"] = old_docker_command
                             for k, v in old_command_kwargs.items():
                                 if v is missing:
                                     self.cmd.command_kwargs.pop(k, None)
                                 else:
                                     self.cmd.command_kwargs[k] = v
 
-                        self._docker_push_to_container_registry(image_name, True)
                     else:
                         raise CLIError(f"Error thrown when running 'docker push': {docker_push_error}")
-                logger.debug(f"Successfully pushed image {image_name} to the container registry.")
         except Exception as ex:
             raise CLIError(f"Unable to run 'docker push' command to push image to the container registry: {ex}") from ex
 

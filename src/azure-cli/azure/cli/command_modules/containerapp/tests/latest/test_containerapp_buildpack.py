@@ -184,7 +184,7 @@ class ContainerAppBuildpackTests(unittest.TestCase):
     @patch.object(_up_utils, "get_pack_exec_path", return_value="pack")
     @patch.object(_up_utils, "get_latest_buildpack_run_tag", return_value=None)
     @patch.object(_up_utils.subprocess, "Popen")
-    @patch("azure.cli.command_modules.acr.custom.acr_login")
+    @patch("azure.cli.command_modules.acr.custom._acr_login")
     def test_missing_docker_after_build_does_not_use_acr_task(
             self, login, popen, run_tag, pack_path, docker, resolve):
         process = popen.return_value.__enter__.return_value
@@ -222,7 +222,7 @@ class ContainerAppBuildpackTests(unittest.TestCase):
 
     @patch.object(_up_utils, "_resolve_docker_executable", return_value=None)
     @patch.object(_up_utils.subprocess, "Popen")
-    @patch("azure.cli.command_modules.acr.custom.acr_login")
+    @patch("azure.cli.command_modules.acr.custom._acr_login")
     def test_push_missing_safe_path_does_not_launch(self, login, popen, resolve):
         app = ContainerApp.__new__(ContainerApp)
 
@@ -234,13 +234,42 @@ class ContainerAppBuildpackTests(unittest.TestCase):
         popen.assert_not_called()
         login.assert_not_called()
 
+    @patch.object(_up_utils, "_resolve_docker_executable")
+    @patch("azure.cli.command_modules.acr.custom._acr_login")
+    @patch.object(_up_utils.subprocess, "Popen")
+    def test_push_retry_keeps_safe_executable(self, popen, login, resolve):
+        trusted_path = r"C:\Program Files\Docker\docker.exe"
+        resolve.side_effect = [trusted_path, r"C:\OtherTools\docker.exe"]
+        denied = MagicMock()
+        denied.returncode = 1
+        denied.communicate.return_value = (b"", b"unauthorized: authentication required")
+        pushed = MagicMock()
+        pushed.returncode = 0
+        pushed.communicate.return_value = (b"", b"")
+        popen.side_effect = [
+            MagicMock(__enter__=Mock(return_value=denied)),
+            MagicMock(__enter__=Mock(return_value=pushed)),
+        ]
+        app = ContainerApp.__new__(ContainerApp)
+        app.cmd = Mock()
+        app.cmd.command_kwargs = {}
+        app.acr = Mock()
+        app.acr.name = "registry"
+
+        app._docker_push_to_container_registry("registry.azurecr.io/app:tag")
+
+        resolve.assert_called_once_with()
+        for invocation in popen.call_args_list:
+            self.assertEqual(invocation.args[0][0], trusted_path)
+
     @patch.dict(os.environ, {"DOCKER_COMMAND": "original-docker"})
     @patch.object(_up_utils, "_resolve_docker_executable", return_value=r"C:\Program Files\Docker\docker.exe")
-    @patch("azure.cli.command_modules.acr.custom.acr_login")
+    @patch("azure.cli.command_modules.acr.custom._acr_login")
     @patch("azure.cli.command_modules.containerapp._up_utils.subprocess.Popen")
     def test_push_authentication_retry(self, popen, login, resolve):
-        def check_login(cmd, registry):
-            self.assertEqual(os.environ["DOCKER_COMMAND"], resolve.return_value)
+        def check_login(cmd, registry, *, docker_command):
+            self.assertEqual(docker_command, resolve.return_value)
+            self.assertEqual(os.environ["DOCKER_COMMAND"], "original-docker")
 
         login.side_effect = check_login
         for error in (
@@ -272,7 +301,7 @@ class ContainerAppBuildpackTests(unittest.TestCase):
                         with self.assertRaisesRegex(CLIError, "authentication required"):
                             app._docker_push_to_container_registry("registry.azurecr.io/app:tag")
 
-                    login.assert_called_once_with(app.cmd, "registry")
+                    login.assert_called_once_with(app.cmd, "registry", docker_command=resolve.return_value)
                     self.assertEqual(popen.call_count, 2)
                     for invocation in popen.call_args_list:
                         self.assertEqual(invocation.args[0], [
@@ -282,11 +311,12 @@ class ContainerAppBuildpackTests(unittest.TestCase):
                         "resource_type": "original-type", "operation_group": "original-group"})
 
     @patch.object(_up_utils, "_resolve_docker_executable", return_value=r"C:\Docker\docker.exe")
-    @patch("azure.cli.command_modules.acr.custom.acr_login")
+    @patch("azure.cli.command_modules.acr.custom._acr_login")
     @patch.object(_up_utils.subprocess, "Popen")
     def test_push_restores_login_state(self, popen, login, resolve):
         for original_command, original_kwargs in (
                 (None, {"unrelated": "preserved"}),
+                ("", {"resource_type": None, "operation_group": None}),
                 ("original-docker", {"resource_type": "original-type", "operation_group": "original-group"})):
             for login_fails in (False, True):
                 with self.subTest(original_command=original_command, login_fails=login_fails), \
@@ -313,9 +343,10 @@ class ContainerAppBuildpackTests(unittest.TestCase):
                     ]
                     login.reset_mock()
 
-                    def check_login(cmd, registry):
+                    def check_login(cmd, registry, *, docker_command):
                         from azure.cli.core.profiles import ResourceType
-                        self.assertEqual(os.environ["DOCKER_COMMAND"], resolve.return_value)
+                        self.assertEqual(docker_command, resolve.return_value)
+                        self.assertEqual(os.environ.get("DOCKER_COMMAND"), original_command)
                         self.assertEqual(cmd.command_kwargs["resource_type"], ResourceType.MGMT_CONTAINERREGISTRY)
                         self.assertEqual(cmd.command_kwargs["operation_group"], "webhooks")
                         if login_fails:
@@ -328,7 +359,7 @@ class ContainerAppBuildpackTests(unittest.TestCase):
                     else:
                         app._docker_push_to_container_registry("registry.azurecr.io/app:tag")
 
-                    login.assert_called_once_with(app.cmd, "registry")
+                    login.assert_called_once_with(app.cmd, "registry", docker_command=resolve.return_value)
                     self.assertEqual(popen.call_count, 1 if login_fails else 2)
                     self.assertEqual(app.cmd.command_kwargs, original_kwargs)
                     if original_command is None:
@@ -337,7 +368,7 @@ class ContainerAppBuildpackTests(unittest.TestCase):
                         self.assertEqual(os.environ["DOCKER_COMMAND"], original_command)
 
     @patch.object(_up_utils, "_resolve_docker_executable", return_value=r"C:\Docker\docker.exe")
-    @patch("azure.cli.command_modules.acr.custom.acr_login")
+    @patch("azure.cli.command_modules.acr.custom._acr_login")
     @patch("azure.cli.command_modules.containerapp._up_utils.subprocess.Popen")
     def test_push_other_failures_do_not_login(self, popen, login, resolve):
         for image, error in (
