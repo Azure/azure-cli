@@ -152,8 +152,9 @@ def upgrade_version(cmd, update_all=None, yes=None, allow_preview=None):  # pyli
                 logger.debug("Update azure cli with '%s'", " ".join(update_cmd))
                 exit_code = subprocess.call(update_cmd)
         elif installer == 'PIP':
-            pip_args = [sys.executable, '-m', 'pip', 'install', '--upgrade', 'azure-cli', '-vv',
-                        '--disable-pip-version-check', '--no-cache-dir']
+            from azure.cli.core.util import get_python_module_cmd
+            pip_args = get_python_module_cmd('pip') + ['install', '--upgrade', 'azure-cli', '-vv',
+                                                       '--disable-pip-version-check', '--no-cache-dir']
             logger.debug("Update azure cli with '%s'", " ".join(pip_args))
             exit_code = subprocess.call(pip_args, shell=platform.system() == 'Windows')
         elif installer == 'DOCKER':
@@ -212,8 +213,7 @@ def _get_az_cmd_prefix():
     On Windows, az.cmd runs through cmd.exe. Fall back to the current interpreter if either can't be resolved.
     """
     import platform
-    import sys
-    from azure.cli.core.util import get_safe_executable_path
+    from azure.cli.core.util import get_safe_executable_path, get_python_module_cmd
 
     az_path = get_safe_executable_path('az')
     if platform.system() == 'Windows':
@@ -222,7 +222,7 @@ def _get_az_cmd_prefix():
             return [cmd_path, '/c', az_path]
     elif az_path:
         return [az_path]
-    return [sys.executable, '-m', 'azure.cli']
+    return get_python_module_cmd('azure.cli')
 
 
 def _upgrade_on_windows():
