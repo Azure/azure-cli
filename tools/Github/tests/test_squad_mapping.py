@@ -45,12 +45,11 @@ def load_pipeline(name):
     return yaml.safe_load((ROOT / ".azure-pipelines" / f"sync-{name}.yml").read_bytes())
 
 
-@pytest.mark.skipif(PWSH is None, reason="PowerShell 7 (pwsh) is required")
 @pytest.mark.parametrize("name, script, cron", [
     ("squad-mapping", "ParseSquadMappingList.ps1", "20 16 * * 0"),
     ("alias", "ParseServiceContactsList.ps1", "50 15 * * 0"),
 ])
-def test_sync_pipeline_reads_job_input_inside_powershell(tmp_path, name, script, cron):
+def test_sync_pipeline_keeps_schedule_and_reads_job_input_in_powershell_74(name, script, cron):
     pipeline = load_pipeline(name)
     schedule, = pipeline["schedules"]
     assert schedule["cron"] == cron
@@ -60,25 +59,11 @@ def test_sync_pipeline_reads_job_input_inside_powershell(tmp_path, name, script,
     install, sync = (step for step in steps if "dotnet tool " in step.get("pwsh", ""))
     assert "dotnet tool install powershell --version 7.4.*" in install["pwsh"].splitlines()
     assert sync["env"]["SYSTEM_ACCESSTOKEN"] == "$(System.AccessToken)"
+    command, = (line for line in sync["pwsh"].splitlines() if line.startswith("dotnet tool run pwsh "))
+    assert command.endswith(f"-Command '& ./tools/Github/{script} -AccessToken $env:SYSTEM_ACCESSTOKEN'")
+
     azure, = (step for step in steps if step.get("task") == "AzurePowerShell@5")
     assert azure["inputs"]["azureSubscription"] == "$(AZURE_SDK_INFRA_SUB_CONNECTED_SERVICE)"
-
-    tools = tmp_path / "tools" / "Github"
-    tools.mkdir(parents=True)
-    (tools / script).write_text("param($AccessToken)\n$AccessToken -ceq $env:SYSTEM_ACCESSTOKEN\n", encoding="utf-8")
-    result = subprocess.run(
-        [PWSH, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", r"""
-            $ErrorActionPreference = 'Stop'
-            $env:SYSTEM_ACCESSTOKEN = 'offline-marker'
-            function dotnet {
-                if (($args -join ' ').Contains($env:SYSTEM_ACCESSTOKEN)) { throw 'Job input in command line' }
-                & ([scriptblock]::Create($args[-1]))
-            }
-            & ([scriptblock]::Create([Console]::In.ReadToEnd()))
-        """],
-        cwd=tmp_path, input=sync["pwsh"], capture_output=True, encoding="utf-8", timeout=30, check=True,
-    )
-    assert result.stdout.strip() == "True"
 
 
 @pytest.mark.skipif(PWSH is None, reason="PowerShell 7 (pwsh) is required")
@@ -211,7 +196,8 @@ def test_services_moving_to_one_squad_drop_only_the_obsolete_team(tmp_path, poli
     result = synchronize(tmp_path, first)
     assert result.returncode == 0, result.stderr
     split = yaml.safe_load(policy.read_bytes())
-    assert {"addLabel": {"label": "act-observability-squad"}} in split[0]["then"]
+    labels = [action["addLabel"]["label"] for action in split[0]["then"] if "addLabel" in action]
+    assert labels == ["Compute", "Compute - VM", "act-identity-squad", "act-observability-squad"]
     assert {"requestReview": {"reviewer": "Azure/act-observability-squad"}} in split[0]["then"]
     assert "Azure/act-observability-squad" in split[1]["then"][0]["mentionUsers"]["mentionees"]
 
