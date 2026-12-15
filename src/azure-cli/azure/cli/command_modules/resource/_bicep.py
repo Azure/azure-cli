@@ -225,7 +225,7 @@ def _download_bicep_version(installation, release_tag, system, machine, target_p
     try:
         os.makedirs(directory, exist_ok=True)
         suffix = ".exe" if target_platform.startswith("win-") else ""
-        with tempfile.NamedTemporaryFile(dir=directory, prefix=".bicep-download-", suffix=suffix, delete=False) as file:
+        with tempfile.NamedTemporaryFile(dir=directory, prefix="bicep-download-", suffix=suffix, delete=False) as file:
             temporary_path = file.name
             with requests.get(download_url, stream=True, verify=_requests_verify) as response:
                 response.raise_for_status()
