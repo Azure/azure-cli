@@ -49,6 +49,7 @@ from ._utils import (
     validate_environment_location,
     list_environment_locations,
     format_location,
+    _resolve_docker_executable,
     is_docker_running,
     get_pack_exec_path,
     get_latest_buildpack_run_tag,
@@ -435,10 +436,17 @@ class ContainerApp(Resource):  # pylint: disable=too-many-instance-attributes
         )
 
     def _docker_push_to_container_registry(self, image_name, forced_acr_login=False):
+        import os
         from azure.cli.command_modules.acr.custom import acr_login
         from azure.cli.core.profiles import ResourceType
 
-        command = ['docker', 'push', image_name]
+        docker_exec_path = _resolve_docker_executable()
+        if not docker_exec_path:
+            raise CLIError(
+                "Docker executable could not be found in a safe location. "
+                "Install Docker and add its directory to PATH outside the current working directory.")
+
+        command = [docker_exec_path, 'push', image_name]
         logger.debug(f"Calling '{' '.join(command)}'")
         logger.warning(f"Built image {image_name} locally using buildpacks, attempting to push to registry...")
         try:
@@ -457,14 +465,26 @@ class ContainerApp(Resource):  # pylint: disable=too-many-instance-attributes
                         # Logic to login to ACR
                         task_command_kwargs = {"resource_type": ResourceType.MGMT_CONTAINERREGISTRY,
                                                'operation_group': 'webhooks'}
+                        missing = object()
                         old_command_kwargs = {}
                         for k, v in task_command_kwargs.items():
-                            old_command_kwargs[k] = self.cmd.command_kwargs.get(k)
+                            old_command_kwargs[k] = self.cmd.command_kwargs.get(k, missing)
                             self.cmd.command_kwargs[k] = v
-                        if self.acr and self.acr.name is not None:
-                            acr_login(self.cmd, self.acr.name)
-                        for k, v in old_command_kwargs.items():
-                            self.cmd.command_kwargs[k] = v
+                        old_docker_command = os.environ.get("DOCKER_COMMAND")
+                        try:
+                            os.environ["DOCKER_COMMAND"] = docker_exec_path
+                            if self.acr and self.acr.name is not None:
+                                acr_login(self.cmd, self.acr.name)
+                        finally:
+                            if old_docker_command is None:
+                                os.environ.pop("DOCKER_COMMAND", None)
+                            else:
+                                os.environ["DOCKER_COMMAND"] = old_docker_command
+                            for k, v in old_command_kwargs.items():
+                                if v is missing:
+                                    self.cmd.command_kwargs.pop(k, None)
+                                else:
+                                    self.cmd.command_kwargs[k] = v
 
                         self._docker_push_to_container_registry(image_name, True)
                     else:
