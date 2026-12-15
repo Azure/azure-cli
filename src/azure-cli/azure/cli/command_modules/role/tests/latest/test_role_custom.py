@@ -49,15 +49,36 @@ class TestRoleCustomCommands(unittest.TestCase):
                 .not_valid_after(now + datetime.timedelta(days=365)).sign(cert_key, hashes.SHA256()))
         return cert.public_bytes(Encoding.DER), csr.public_bytes(Encoding.DER)
 
-    def _run_create_cert_with_keyvault(self, poller_result, csr):
+    @staticmethod
+    def _pipeline_response(method, status_code, csr):
+        import base64
+        import json
+        pipeline_response = mock.Mock()
+        pipeline_response.http_request.method = method
+        pipeline_response.http_response.status_code = status_code
+        body = {'csr': base64.b64encode(csr).decode('utf-8')} if csr else {}
+        pipeline_response.http_response.text.return_value = json.dumps(body)
+        return pipeline_response
+
+    def _run_create_cert_with_keyvault(self, poller_result, create_csr, later_csr=None):
         from azure.cli.command_modules.role.custom import _create_self_signed_cert_with_keyvault
         cli_ctx = mock.Mock()
         cli_ctx.cloud.suffixes.keyvault_dns = '.vault.azure.net'
+
+        def begin_create_certificate(_name, _policy, raw_response_hook=lambda _: None):
+            # Simulate the SDK: a key vault challenge, this request's create response, then polling reads by name
+            raw_response_hook(self._pipeline_response('POST', 401, None))
+            raw_response_hook(self._pipeline_response('POST', 202, create_csr))
+            raw_response_hook(self._pipeline_response('GET', 200, later_csr))
+            poller = mock.Mock()
+            poller.result.return_value = poller_result
+            return poller
+
         with mock.patch('azure.cli.command_modules.role.custom._get_keyvault_cert_client') as get_client_mock, \
                 mock.patch('azure.cli.command_modules.keyvault._validators.build_certificate_policy') as policy_mock:
             kv_client = get_client_mock.return_value
-            kv_client.begin_create_certificate.return_value.result.return_value = poller_result
-            kv_client.get_certificate_operation.return_value.csr = csr
+            kv_client.begin_create_certificate.side_effect = begin_create_certificate
+            kv_client.get_certificate_operation.return_value.csr = later_csr
             result = _create_self_signed_cert_with_keyvault(cli_ctx, 1, 'myvault', 'mycert')
         return result, policy_mock, kv_client
 
@@ -75,7 +96,8 @@ class TestRoleCustomCommands(unittest.TestCase):
 
         policy = policy_mock.call_args[0][1]
         self.assertIs(policy['key_properties']['reuse_key'], False)
-        kv_client.begin_create_certificate.assert_called_once_with('mycert', policy_mock.return_value)
+        kv_client.begin_create_certificate.assert_called_once_with('mycert', policy_mock.return_value,
+                                                                   raw_response_hook=mock.ANY)
         kv_client.get_certificate.assert_not_called()
         self.assertEqual(base64.b64encode(cer).decode('utf-8'), result[0])
 
@@ -85,11 +107,20 @@ class TestRoleCustomCommands(unittest.TestCase):
         with self.assertRaisesRegex(AzureResponseError, 'does not match the certificate created by this request'):
             self._run_create_cert_with_keyvault(self._kv_certificate(cer), csr)
 
+    def test_create_self_signed_cert_with_keyvault_rejects_other_request_certificate(self):
+        # Another create for the same name completes before the poller reads the latest version, so the latest
+        # version and the pending operation both belong to that other request and match each other.
+        from azure.cli.core.azclierror import AzureResponseError
+        _, own_csr = self._make_cert_and_csr()
+        other_cer, other_csr = self._make_cert_and_csr()
+        with self.assertRaisesRegex(AzureResponseError, 'does not match the certificate created by this request'):
+            self._run_create_cert_with_keyvault(self._kv_certificate(other_cer), own_csr, later_csr=other_csr)
+
     def test_create_self_signed_cert_with_keyvault_rejects_missing_csr(self):
         from azure.cli.core.azclierror import AzureResponseError
-        cer, _ = self._make_cert_and_csr()
+        cer, csr = self._make_cert_and_csr()
         with self.assertRaisesRegex(AzureResponseError, 'does not match the certificate created by this request'):
-            self._run_create_cert_with_keyvault(self._kv_certificate(cer), None)
+            self._run_create_cert_with_keyvault(self._kv_certificate(cer), None, later_csr=csr)
 
     def test_create_self_signed_cert_with_keyvault_rejects_failed_operation(self):
         from azure.keyvault.certificates import CertificateOperation

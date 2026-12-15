@@ -1799,16 +1799,26 @@ def _create_self_signed_cert_with_keyvault(cli_ctx, years, keyvault, keyvault_ce
         }
     }
     policyObj = build_certificate_policy(cli_ctx, cert_policy)
-    cert = kv_client.begin_create_certificate(keyvault_cert_name, policyObj).result()
+
+    # Capture the CSR from this request's create response. Later reads of the pending operation or the latest
+    # version are by name only, so they could belong to a different request for the same certificate name.
+    create_response = {}
+
+    def _capture_create_response(pipeline_response):
+        if (pipeline_response.http_request.method == 'POST' and
+                pipeline_response.http_response.status_code == 202):
+            create_response['csr'] = json.loads(pipeline_response.http_response.text()).get('csr')
+
+    cert = kv_client.begin_create_certificate(keyvault_cert_name, policyObj,
+                                              raw_response_hook=_capture_create_response).result()
     if not isinstance(cert, KeyVaultCertificate):
         raise AzureResponseError(
             "Failed to create certificate '{}' in Key Vault '{}'. Operation status: {}. {}".format(
                 keyvault_cert_name, keyvault, getattr(cert, 'status', None),
                 getattr(cert, 'status_details', None) or ''))
 
-    # The poller returns the latest version by name, so verify it holds the key Key Vault generated for this request
-    operation = kv_client.get_certificate_operation(keyvault_cert_name)
-    if not operation.csr or not _cert_matches_csr_public_key(cert.cer, operation.csr):
+    created_csr = create_response.get('csr')
+    if not created_csr or not _cert_matches_csr_public_key(cert.cer, base64.b64decode(created_csr)):
         raise AzureResponseError(
             "The latest version of certificate '{}' in Key Vault '{}' does not match the certificate created by "
             "this request. The application credential was not updated.".format(keyvault_cert_name, keyvault))
