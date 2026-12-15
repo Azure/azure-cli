@@ -312,7 +312,7 @@ function AddSquadLabelsToYaml {
     $work = [System.Collections.Generic.List[string]]::new()
     $work.AddRange($Lines)
 
-    $edits = [System.Collections.Generic.List[object]]::new()
+    $insertions = [System.Collections.Generic.List[object]]::new()
 
     for ($i = 0; $i -lt $work.Count; $i++) {
         $line = $work[$i]
@@ -349,7 +349,6 @@ function AddSquadLabelsToYaml {
         }
 
         $componentLabels = [System.Collections.Generic.List[string]]::new()
-        $actionHeaders = @{}
         $addLabelSquadLines = [System.Collections.Generic.List[int]]::new()
         $lastAddLabelLine = -1
         $reviewerSquadLines = [System.Collections.Generic.List[int]]::new()
@@ -374,7 +373,6 @@ function AddSquadLabelsToYaml {
                         $lastAddLabelLine = $c
                         if (IsSquadValue -Value $labelValue) {
                             $addLabelSquadLines.Add($c)
-                            $actionHeaders[$c] = $b
                         } elseif (-not [string]::IsNullOrWhiteSpace($labelValue) -and -not $componentLabels.Contains($labelValue)) {
                             $componentLabels.Add($labelValue)
                         }
@@ -398,7 +396,6 @@ function AddSquadLabelsToYaml {
                         $lastReviewerLine = $c
                         if (IsSquadValue -Value $reviewerValue) {
                             $reviewerSquadLines.Add($c)
-                            $actionHeaders[$c] = $b
                         }
                         break
                     }
@@ -434,12 +431,10 @@ function AddSquadLabelsToYaml {
         }
 
         $targets = [System.Collections.Generic.List[string]]::new()
-        $mappedLabels = 0
         foreach ($componentLabel in $componentLabels) {
             if ($LabelToSquad.ContainsKey($componentLabel)) {
-                $mappedLabels++
                 $squad = $LabelToSquad[$componentLabel]
-                if ($targets -notcontains $squad) {
+                if (-not [string]::IsNullOrWhiteSpace($squad) -and -not $targets.Contains($squad)) {
                     $targets.Add($squad)
                 }
             }
@@ -447,18 +442,6 @@ function AddSquadLabelsToYaml {
 
         if ($targets.Count -eq 0) {
             continue
-        }
-
-        # When services converge on one squad, retire the redundant slots for those services.
-        foreach ($slots in ($addLabelSquadLines, $reviewerSquadLines, $mentioneeSquadLines)) {
-            $limit = [Math]::Min($mappedLabels, $slots.Count)
-            for ($t = $targets.Count; $t -lt $limit; $t++) {
-                $index = $slots[$t]
-                $edits.Add([PSCustomObject]@{ Index = $index; Lines = $null })
-                if ($actionHeaders.ContainsKey($index)) {
-                    $edits.Add([PSCustomObject]@{ Index = $actionHeaders[$index]; Lines = $null })
-                }
-            }
         }
 
         $isPR = $false
@@ -476,12 +459,12 @@ function AddSquadLabelsToYaml {
                 $work[$lineIndex] = FormatSquadYamlLine -Prefix "${indent}label: " -Value $squadLabel -ExistingLine $work[$lineIndex]
             } elseif ($lastAddLabelLine -ge 0) {
                 $indent = " " * $listIndentLength
-                $labelExtraLines.Add("${indent}- addLabel:")
+                $labelExtraLines.Add((" " * $listIndentLength) + "- addLabel:")
                 $labelExtraLines.Add((FormatSquadYamlLine -Prefix "${indent}    label: " -Value $squadLabel))
             }
         }
         if ($labelExtraLines.Count -gt 0) {
-            $edits.Add([PSCustomObject]@{ Index = $lastAddLabelLine + 1; Lines = $labelExtraLines })
+            $insertions.Add([PSCustomObject]@{ Index = $lastAddLabelLine + 1; Lines = $labelExtraLines })
         }
 
         $reviewerAnchor = if ($lastReviewerLine -ge 0) { $lastReviewerLine } else { $lastAddLabelLine }
@@ -499,7 +482,7 @@ function AddSquadLabelsToYaml {
             }
         }
         if ($reviewerExtraLines.Count -gt 0) {
-            $edits.Add([PSCustomObject]@{ Index = $reviewerAnchor + 1; Lines = $reviewerExtraLines })
+            $insertions.Add([PSCustomObject]@{ Index = $reviewerAnchor + 1; Lines = $reviewerExtraLines })
         }
 
         $mentionIndent = if ($mentionItemIndent -ge 0) { $mentionItemIndent } else { $listIndentLength + 4 }
@@ -516,17 +499,17 @@ function AddSquadLabelsToYaml {
             }
         }
         if ($mentionExtraLines.Count -gt 0) {
-            $edits.Add([PSCustomObject]@{ Index = $lastMentionLine + 1; Lines = $mentionExtraLines })
+            $insertions.Add([PSCustomObject]@{ Index = $lastMentionLine + 1; Lines = $mentionExtraLines })
         }
     }
 
-    # Keep the original indexes valid and remove a replaced line before inserting at its index.
-    foreach ($edit in ($edits | Sort-Object Index -Descending -Stable)) {
-        if ($null -eq $edit.Lines) {
-            $work.RemoveAt($edit.Index)
-        } else {
-            $work.InsertRange($edit.Index, $edit.Lines)
-        }
+    if ($insertions.Count -eq 0) {
+        return $work.ToArray()
+    }
+
+    $sortedInsertions = $insertions | Sort-Object Index -Descending
+    foreach ($insertion in $sortedInsertions) {
+        $work.InsertRange($insertion.Index, $insertion.Lines)
     }
 
     return $work.ToArray()

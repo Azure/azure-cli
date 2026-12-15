@@ -186,23 +186,43 @@ def test_normalizes_equivalent_mapping_and_updates_only_squad_values(tmp_path, p
     assert policy.read_bytes() == updated
 
 
-def test_services_moving_to_one_squad_drop_only_the_obsolete_team(tmp_path, policy):
+def test_inserts_each_new_squad_once(tmp_path, policy):
     rules = yaml.safe_load(POLICY)
     rules[0]["then"] = rules[0]["then"][:2] + [{"requestReview": {"reviewer": "owner"}}]
     rules[1]["if"].append({"hasLabel": {"label": "Compute - VM"}})
     policy.write_text(yaml.safe_dump(rules, sort_keys=False), encoding="utf-8")
 
-    first = "| Compute | act-identity-squad |\n| Compute - VM | Azure/act-observability-squad |"
-    result = synchronize(tmp_path, first)
+    rows = "| Compute | act-identity-squad |\n| Compute - VM | Azure/act-observability-squad |"
+    result = synchronize(tmp_path, rows)
     assert result.returncode == 0, result.stderr
-    split = yaml.safe_load(policy.read_bytes())
+    updated = policy.read_bytes()
+    split = yaml.safe_load(updated)
     labels = [action["addLabel"]["label"] for action in split[0]["then"] if "addLabel" in action]
     assert labels == ["Compute", "Compute - VM", "act-identity-squad", "act-observability-squad"]
-    assert {"requestReview": {"reviewer": "Azure/act-observability-squad"}} in split[0]["then"]
-    assert "Azure/act-observability-squad" in split[1]["then"][0]["mentionUsers"]["mentionees"]
+    reviewers = [action["requestReview"]["reviewer"] for action in split[0]["then"] if "requestReview" in action]
+    assert reviewers == ["owner", "Azure/act-identity-squad", "Azure/act-observability-squad"]
+    mentionees = split[1]["then"][0]["mentionUsers"]["mentionees"]
+    assert mentionees == ["owner", "Azure/act-identity-squad", "Azure/act-observability-squad"]
 
-    result = synchronize(tmp_path, first.replace("observability", "identity"))
+    result = synchronize(tmp_path, rows)
     assert result.returncode == 0, result.stderr
-    rules[0]["then"].insert(2, {"addLabel": {"label": "act-identity-squad"}})
-    rules[0]["then"].append({"requestReview": {"reviewer": "Azure/act-identity-squad"}})
-    assert yaml.safe_load(policy.read_bytes()) == rules
+    assert policy.read_bytes() == updated
+
+
+def test_partial_mapping_keeps_squads_of_unmapped_services(tmp_path, policy):
+    rules = yaml.safe_load(POLICY)
+    rules[0]["then"][2:2] = [{"addLabel": {"label": "Network"}}]
+    rules[0]["then"] += [
+        {"addLabel": {"label": "act-observability-squad"}},
+        {"addLabel": {"label": "act-platform-engineering-squad"}},
+        {"requestReview": {"reviewer": "Azure/act-observability-squad"}},
+        {"requestReview": {"reviewer": "Azure/act-platform-engineering-squad"}},
+    ]
+    policy.write_text(yaml.safe_dump(rules, sort_keys=False), encoding="utf-8")
+    original = policy.read_bytes()
+
+    rows = "| Compute | act-identity-squad |\n| Compute - VM | act-identity-squad |"
+    for _ in range(2):
+        result = synchronize(tmp_path, rows)
+        assert result.returncode == 0, result.stderr
+        assert policy.read_bytes() == original
