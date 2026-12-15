@@ -46,22 +46,9 @@ class AppConfigVaultReferenceTest(unittest.TestCase):
     def test_rejects_reference_outside_active_cloud_before_vault_access(self, get_arm_client, profile, secret_client):
         with self.assertRaisesRegex(CLIError, 'AzureChinaCloud'):
             self._list_reference('https://example.invalid/secrets/password', resolve=True)
-        get_arm_client.assert_called_once()
+        get_arm_client.assert_not_called()
         profile.assert_not_called()
         secret_client.assert_not_called()
-
-    @patch('azure.cli.command_modules.keyvault._validators.get_mgmt_service_client', autospec=True)
-    def test_resolves_arm_confirmed_reference(self, get_arm_client, profile, secret_client):
-        origin = 'https://privatevault.example'
-        get_arm_client.return_value.vaults.list_by_subscription.return_value = [
-            Mock(properties=Mock(vault_uri=origin + '/'))]
-        profile.return_value.get_login_credentials.return_value = (Mock(), None, None)
-        secret_client.return_value.get_secret.return_value.value = 'resolved value'
-
-        result = self._list_reference(origin + '/secrets/password', resolve=True)
-
-        self.assertEqual(result[0].value, 'resolved value')
-        self.assertEqual(secret_client.call_args.kwargs['vault_url'], origin)
 
     def test_resolves_reference_in_active_cloud(self, profile, secret_client):
         credential = Mock()

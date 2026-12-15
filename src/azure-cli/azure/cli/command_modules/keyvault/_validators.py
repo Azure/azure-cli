@@ -573,32 +573,6 @@ def _get_cloud_vault_dns_suffixes(cli_ctx):
     return tuple(suffixes)
 
 
-def _arm_confirms_vault_endpoint(cli_ctx, hostname, port):
-    from azure.core.exceptions import AzureError
-
-    origins = {f'https://{hostname}:{443 if port is None else port}'}
-    if port in (None, 443):
-        origins.add(f'https://{hostname}')
-    try:
-        client = get_mgmt_service_client(cli_ctx, ResourceType.MGMT_KEYVAULT,
-                                         subscription_id=cli_ctx.data.get('subscription_id'))
-    except (AzureError, CLIError):
-        return False
-
-    for group, field in (('vaults', 'vault_uri'), ('managed_hsms', 'hsm_uri')):
-        operations = getattr(client, group, None)
-        if operations is None:
-            continue
-        try:
-            for resource in operations.list_by_subscription():
-                endpoint = getattr(resource.properties, field, None)
-                if endpoint and endpoint.lower().removesuffix('/') in origins:
-                    return True
-        except (AzureError, CLIError):
-            continue
-    return False
-
-
 def validate_vault_uri(cli_ctx, uri):
     """Validate a vault URI before it is used as an authentication target, and return its origin.
 
@@ -638,14 +612,9 @@ def validate_vault_uri(cli_ctx, uri):
     if not all(re.fullmatch(r'[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?', label) for label in hostname.split('.')):
         raise _invalid('the host is not a valid DNS name')
     if not hostname.endswith(_get_cloud_vault_dns_suffixes(cli_ctx)):
-        logger.warning("Vault host '%s' does not match the Key Vault or Managed HSM DNS suffixes for cloud '%s'. "
-                       "Endpoints outside these suffixes will be blocked in a future release. "
-                       "Please report your use case if you rely on this endpoint. "
-                       "Checking Azure Resource Manager before continuing.", hostname, cli_ctx.cloud.name)
-        if not _arm_confirms_vault_endpoint(cli_ctx, hostname, port):
-            raise InvalidArgumentValueError(
-                f"Cannot verify '{hostname}' as a Key Vault or Managed HSM endpoint in cloud '{cli_ctx.cloud.name}'. "
-                "Check the active cloud, subscription, and your access to list vaults or managed HSMs.")
+        raise InvalidArgumentValueError(
+            f"Vault host '{hostname}' does not match the Key Vault or Managed HSM DNS suffixes for "
+            f"cloud '{cli_ctx.cloud.name}'. Check the vault URL and the active cloud with 'az cloud show'.")
 
     # Rebuild from the validated host so that nothing else in the authority survives into the URL.
     return 'https://{}{}'.format(hostname, ':{}'.format(port) if port is not None else '')

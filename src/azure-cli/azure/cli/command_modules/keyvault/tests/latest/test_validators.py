@@ -11,7 +11,6 @@ from urllib.parse import parse_qs, urlparse
 from knack.arguments import CLICommandArgument
 from knack.util import CLIError
 
-from azure.core.exceptions import HttpResponseError
 from azure.cli.command_modules.keyvault import _validators
 from azure.cli.core.azclierror import InvalidArgumentValueError
 from azure.cli.core.cloud import (
@@ -37,11 +36,6 @@ class _CliCtx:  # pylint: disable=too-few-public-methods
 
 
 class VaultUriValidationTest(unittest.TestCase):
-
-    def setUp(self):
-        patcher = mock.patch.object(_validators, '_arm_confirms_vault_endpoint', return_value=False)
-        self.arm_lookup = patcher.start()
-        self.addCleanup(patcher.stop)
 
     def test_accepts_key_vault_and_mhsm_hosts(self):
         cli_ctx = _CliCtx()
@@ -187,16 +181,16 @@ class VaultUriValidationTest(unittest.TestCase):
             cli_ctx = _CliCtx(cloud=cloud)
             self.assertEqual(validate_vault_uri(cli_ctx, uri), uri)
 
-    def test_rejects_other_clouds_suffix(self):
+    @mock.patch.object(_validators, 'get_mgmt_service_client', autospec=True)
+    def test_rejects_other_clouds_suffix(self, get_client):
         cli_ctx = _CliCtx(cloud=AZURE_CHINA_CLOUD)
-        with self.assertLogs(_validators.logger, level='WARNING') as logs:
-            with self.assertRaises(InvalidArgumentValueError):
-                validate_vault_uri(cli_ctx, 'https://myvault.vault.azure.net')
-        self.assertIn('AzureChinaCloud', logs.records[0].getMessage())
-        self.arm_lookup.assert_called_once_with(cli_ctx, 'myvault.vault.azure.net', None)
+        with self.assertRaisesRegex(InvalidArgumentValueError, 'AzureChinaCloud') as ctx:
+            validate_vault_uri(cli_ctx, 'https://myvault.vault.azure.net/secrets/not-for-logs')
+        self.assertNotIn('not-for-logs', str(ctx.exception))
+        get_client.assert_not_called()
 
-    @mock.patch('azure.cli.command_modules.keyvault._validators.logger.warning')
-    def test_private_cloud_uses_its_own_suffixes(self, warning):
+    @mock.patch.object(_validators, 'get_mgmt_service_client', autospec=True)
+    def test_private_cloud_uses_its_own_suffixes(self, get_client):
         cloud = Cloud('PrivateCloud', suffixes=CloudSuffixes(keyvault_dns='.vault.contoso.local',
                                                              mhsm_dns='managedhsm.contoso.local'))
         cli_ctx = _CliCtx(cloud=cloud)
@@ -204,65 +198,13 @@ class VaultUriValidationTest(unittest.TestCase):
             with self.subTest(host=host):
                 origin = 'https://' + host
                 self.assertEqual(validate_vault_uri(cli_ctx, origin + '/keys/sample'), origin)
-        warning.assert_not_called()
-        self.arm_lookup.assert_not_called()
+        get_client.assert_not_called()
 
     def test_cloud_without_suffixes_rejects_everything(self):
         cloud = Cloud('PrivateCloud', suffixes=CloudSuffixes())
         cli_ctx = _CliCtx(cloud=cloud)
         with self.assertRaises(InvalidArgumentValueError):
             validate_vault_uri(cli_ctx, 'https://myvault.vault.azure.net')
-
-
-@mock.patch('azure.cli.command_modules.keyvault._validators.get_mgmt_service_client', autospec=True)
-class ArmVaultEndpointTest(unittest.TestCase):
-
-    def test_accepts_arm_vault_origin(self, get_client):
-        cli_ctx = _CliCtx()
-        cli_ctx.data['subscription_id'] = 'test-subscription'
-        client = get_client.return_value
-        client.vaults.list_by_subscription.return_value = [mock.Mock(properties=mock.Mock(
-            vault_uri='https://PrivateVault.example:443/'))]
-        with self.assertLogs(_validators.logger, level='WARNING') as logs:
-            origin = validate_vault_uri(cli_ctx, 'https://privatevault.example/secrets/not-for-logs')
-        self.assertEqual(origin, 'https://privatevault.example')
-        self.assertEqual(len(logs.records), 1)
-        message = logs.records[0].getMessage()
-        self.assertIn('will be blocked in a future release', message)
-        self.assertIn('report your use case', message)
-        self.assertNotIn('not-for-logs', message)
-        get_client.assert_called_once_with(cli_ctx, ResourceType.MGMT_KEYVAULT, subscription_id='test-subscription')
-        client.managed_hsms.list_by_subscription.assert_not_called()
-
-    def test_accepts_arm_hsm_even_without_vault_list_access(self, get_client):
-        client = get_client.return_value
-        client.vaults.list_by_subscription.side_effect = HttpResponseError('Forbidden')
-        client.managed_hsms.list_by_subscription.return_value = [mock.Mock(properties=mock.Mock(
-            hsm_uri='https://hsm.example:8443/'))]
-        origin = 'https://hsm.example:8443'
-        self.assertEqual(validate_vault_uri(_CliCtx(), origin + '/keys/sample'), origin)
-
-    def test_rejects_nonmatching_arm_origins(self, get_client):
-        client = get_client.return_value
-        client.managed_hsms.list_by_subscription.return_value = []
-        for endpoint in ('https://other.example', 'https://vault.example:8443', 'http://vault.example', None):
-            with self.subTest(endpoint=endpoint):
-                client.vaults.list_by_subscription.return_value = [mock.Mock(properties=mock.Mock(vault_uri=endpoint))]
-                with self.assertRaises(InvalidArgumentValueError):
-                    validate_vault_uri(_CliCtx(), 'https://vault.example')
-
-    def test_cannot_verify_without_arm_access(self, get_client):
-        get_client.side_effect = CLIError('Authentication unavailable')
-        with self.assertRaisesRegex(InvalidArgumentValueError, 'Cannot verify'):
-            validate_vault_uri(_CliCtx(), 'https://privatevault.example')
-
-    def test_no_arm_lookup_for_trusted_or_malformed_urls(self, get_client):
-        cli_ctx = _CliCtx()
-        for origin in ('https://test.vault.azure.net', 'https://test.managedhsm.azure.net'):
-            self.assertEqual(validate_vault_uri(cli_ctx, origin), origin)
-        with self.assertRaises(InvalidArgumentValueError):
-            validate_vault_uri(cli_ctx, 'http://vault.example')
-        get_client.assert_not_called()
 
 
 class DataPlaneClientCredentialGuardTest(unittest.TestCase):
@@ -273,7 +215,6 @@ class DataPlaneClientCredentialGuardTest(unittest.TestCase):
         from azure.cli.command_modules.keyvault import _client_factory
 
         with mock.patch.object(_client_factory, 'Profile') as profile_cls, \
-            mock.patch.object(_validators, 'get_mgmt_service_client', autospec=True), \
                 mock.patch.object(_client_factory, 'get_api_version', return_value='7.4'):
             profile_cls.return_value.get_login_credentials.return_value = ('credential', None, None)
             raised = None
