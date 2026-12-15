@@ -404,6 +404,8 @@ def _flags_from_json_object(parsed, error_message):
     for key, value in parsed.items():
         if not isinstance(value, str):
             raise ValidationError(error_message)
+        if '=' in key:  # would be split at the first '=', moving part of the key into the value
+            raise ValidationError(f"Invalid key \"{key}\" found in JSON object, keys must not contain '='.")
         flags.append(f"{key}={value}")
     return flags
 

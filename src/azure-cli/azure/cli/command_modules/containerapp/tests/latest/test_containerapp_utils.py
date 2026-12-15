@@ -351,6 +351,11 @@ class EnvVarAndSecretFlagsTest(unittest.TestCase):
         self.assertEqual([{"name": "A", "value": "1"}, {"name": "a", "value": "2"}],
                          parse_env_var_flags(['{"A": "1", "a": "2"}']))
 
+    def test_env_vars_json_key_with_equals_sign(self):
+        with self.assertRaisesRegex(ValidationError, 'Invalid key "A=B"'):
+            parse_env_var_flags(['{"A=B": "1"}'])
+        self.assertEqual([{"name": "A", "value": "B=1"}], parse_env_var_flags(['{"A": "B=1"}']))
+
     def test_env_vars_json_invalid(self):
         invalid = ['{"A": 1}',
                    '[{"value": "1"}]',
@@ -402,6 +407,10 @@ class EnvVarAndSecretFlagsTest(unittest.TestCase):
         for secret, key in duplicates.items():
             with self.assertRaisesRegex(ValidationError, f'Duplicate key "{key}"', msg=secret):
                 parse_secret_flags([secret])
+
+    def test_secrets_json_key_with_equals_sign(self):
+        with self.assertRaisesRegex(ValidationError, 'Invalid key "a=b"'):
+            parse_secret_flags(['{"a=b": "1"}'])
 
     def test_secrets_json_invalid(self):
         # `az containerapp show` lists secret names without values: they can't be set back as they are
