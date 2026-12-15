@@ -2102,12 +2102,18 @@ def _copy_source_resource(url, account_name, endpoints, selection=None):
     over container/share names. selection is the (container/share, blob/file path) named with the source
     parameters; a URL that doesn't match it gets no SAS, and it is never treated as the whole account."""
     source = _parse_copy_source_url(url, account_name, endpoints)
-    # create_file_url adds a '/' to a directory URL that ends with the share name, so one trailing '/' is accepted;
-    # the share and directory stay the same
-    if source is not None and selection is not None and (
-            source[2] or source[:2] not in (selection, (selection[0], selection[1] + '/'))):
-        logger.info("The copy source URL doesn't match the source parameters; no storage SAS will be attached.")
-        return None
+    if source is not None and selection is not None:
+        resource, item_path, is_account_level = source
+        if is_account_level:
+            # a '*' in the named container/share is a search across the account, as in the URL form
+            matches = '*' in selection[0] and not selection[1] and resource == selection[0]
+        else:
+            # create_file_url adds a '/' to a directory URL that ends with the share name, so one trailing '/' is
+            # accepted; the share and directory stay the same
+            matches = (resource, item_path) in (selection, (selection[0], selection[1] + '/'))
+        if not matches:
+            logger.info("The copy source URL doesn't match the source parameters; no storage SAS will be attached.")
+            return None
     return source
 
 
@@ -2148,7 +2154,7 @@ def _parse_copy_source_url(url, account_name, endpoints):
     is_account_level = not item_path and (not resource or '*' in resource)
     if (is_account_level and emulator_name_host) or (not is_account_level and (not resource or '*' in resource)):
         return None
-    return ('', '', True) if is_account_level else (resource, item_path, False)
+    return (resource, '', True) if is_account_level else (resource, item_path, False)
 
 
 def _copy_source_selection(namespace):

@@ -1157,6 +1157,31 @@ class TestAzcopySourceSasScope(unittest.TestCase):
                                 'b', 'r', 'finance', 'q4.csv')
             account.assert_not_called()
 
+    def test_named_wildcard_container_keeps_account_sas(self):
+        directory_client = get_sdk(self.cli, ResourceType.DATA_STORAGE_FILESHARE,
+                                   '_directory_client#ShareDirectoryClient')
+        with mock.patch.object(directory_client, 'exists', return_value=False):
+            for service, names, url in (
+                    ('b', {'source_container': 'fin*'}, 'https://victim.blob.core.windows.net/fin*'),
+                    ('f', {'source_share': 'fin*'}, 'https://victim.file.core.windows.net/fin*')):
+                with self.subTest(names=names):
+                    for source in (self._copy(**names), self._copy(source=url)):
+                        query = self._query(source)
+                        self.assertEqual((query.get('ss'), query.get('srt'), query.get('sp'), query.get('spr')),
+                                         (service, 'sco', 'rl', 'https'))
+                        self.assertNotIn('sr', query)
+            # a search combined with a blob/file path, which AzCopy rejects, gets no SAS
+            for names in ({'source_container': 'fin*', 'source_blob': 'q4.csv'},
+                          {'source_share': 'fin*', 'source_file_path': 'a.txt'}):
+                with self.subTest(names=names):
+                    self.assertNotIn('?', self._copy(**names))
+        # path-style emulator endpoint: the URL form and the named form agree, with spr from the source scheme
+        connection = 'AccountName=victim;AccountKey=a2V5;BlobEndpoint=http://127.0.0.1:10000/victim'
+        for names in ({'source_container': 'fin*'}, {'source': 'http://127.0.0.1:10000/victim/fin*'}):
+            with self.subTest(names=names):
+                query = self._query(self._copy(source_account_key=None, source_connection_string=connection, **names))
+                self.assertEqual((query.get('srt'), query.get('spr')), ('sco', 'https,http'))
+
     def test_source_connection_string_credentials_only(self):
         import os
         import tempfile
