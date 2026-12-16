@@ -15,6 +15,7 @@ from azure.cli.core.azclierror import (
     ValidationError,
     InvalidArgumentValueError,
     MutuallyExclusiveArgumentError,
+    FileOperationError,
     CLIError,
 )
 from azure.cli.core.commands.client_factory import get_subscription_id
@@ -441,9 +442,9 @@ class ContainerApp(Resource):  # pylint: disable=too-many-instance-attributes
 
         docker_exec_path = _resolve_docker_executable()
         if not docker_exec_path:
-            raise CLIError(
-                "Docker executable could not be found in a safe location. "
-                "Install Docker and add its directory to PATH outside the current working directory.")
+            raise FileOperationError(
+                "Docker executable could not be found in a safe location to push the built image. "
+                "Ensure Docker's directory is on PATH outside the current working directory.")
 
         command = [docker_exec_path, 'push', image_name]
         logger.debug(f"Calling '{' '.join(command)}'")

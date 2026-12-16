@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, Mock, mock_open, patch
 
 from azure.cli.command_modules.containerapp import _up_utils, _utils
 from azure.cli.command_modules.containerapp._up_utils import ContainerApp
-from azure.cli.core.azclierror import CLIError, ValidationError
+from azure.cli.core.azclierror import CLIError, FileOperationError, ValidationError
 
 
 class ContainerAppBuildpackTests(unittest.TestCase):
@@ -197,7 +197,7 @@ class ContainerAppBuildpackTests(unittest.TestCase):
         app.target_port = None
         app.build_container_from_source_with_acr_task = Mock()
 
-        with self.assertRaisesRegex(CLIError, "Docker executable could not be found"):
+        with self.assertRaisesRegex(FileOperationError, "Docker executable could not be found"):
             app.run_acr_build(None, "source", build_from_source=True)
 
         self.assertEqual(popen.call_count, 2)
@@ -226,10 +226,9 @@ class ContainerAppBuildpackTests(unittest.TestCase):
     def test_push_missing_safe_path_does_not_launch(self, login, popen, resolve):
         app = ContainerApp.__new__(ContainerApp)
 
-        with self.assertRaisesRegex(CLIError, "Docker executable could not be found") as error:
+        with self.assertRaisesRegex(FileOperationError, "Docker executable could not be found"):
             app._docker_push_to_container_registry("registry.azurecr.io/app:tag")
 
-        self.assertNotIsInstance(error.exception, ValidationError)
         resolve.assert_called_once_with()
         popen.assert_not_called()
         login.assert_not_called()
