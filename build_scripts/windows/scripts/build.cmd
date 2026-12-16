@@ -32,7 +32,7 @@ if not "%TARGET%"=="msi" if not "%TARGET%"=="zip" (
     echo Unsupported TARGET "%TARGET%". Please set TARGET to "msi" or "zip".
     goto ERROR
 )
-set PYTHON_VERSION=3.14.10
+set PYTHON_VERSION=3.14.11
 
 set WIX_DOWNLOAD_URL="https://azurecliprod.blob.core.windows.net/msi/wix310-binaries-mirror.zip"
 set PYTHON_DOWNLOAD_URL="https://www.python.org/ftp/python/%PYTHON_VERSION%/python-%PYTHON_VERSION%-embed-%PYTHON_ARCH%.zip"
