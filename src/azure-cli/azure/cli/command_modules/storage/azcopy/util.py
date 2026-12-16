@@ -247,12 +247,14 @@ def _unserialize_non_msi_token_payload(token_info):
     }
 
 
-def _generate_sas_token(cmd, account_name, account_key, service, resource_types='sco', permissions='rwdlacup'):
+def _generate_sas_token(cmd, account_name, account_key, service, resource_types='sco', permissions='rwdlacup',
+                        protocol=None):
     kwargs = {
         'account_name': account_name,
         'account_key': account_key,
         'resource_types': resource_types,
-        'permission': permissions
+        'permission': permissions,
+        'protocol': protocol
     }
     from ..util import create_short_lived_blob_service_sas_track2, create_short_lived_file_service_sas_track2
     if service == 'blob':
