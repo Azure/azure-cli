@@ -12,6 +12,7 @@ from azure.cli.command_modules.profile.custom import (
 from azure.cli.core._profile import _TENANT_LEVEL_ACCOUNT_NAME
 from azure.cli.core.mock import DummyCli
 from knack.util import CLIError
+from azure.cli.core.azclierror import ArgumentUsageError, MutuallyExclusiveArgumentError
 
 
 class ProfileCommandTest(unittest.TestCase):
@@ -379,3 +380,155 @@ class TestLoginSubscriptionFilter(unittest.TestCase):
         # Selector should be shown even with 1 sub (backward compat)
         selector_mock.assert_called_once_with([sub])
         self.assertIsNone(result)
+
+
+class TestLoginFederatedCredentialProvider(unittest.TestCase):
+    def test_federated_credential_provider_with_federated_token_raises(self):
+        cmd = mock.MagicMock()
+        cmd.cli_ctx = DummyCli()
+
+        with self.assertRaisesRegex(MutuallyExclusiveArgumentError,
+                                    "'--federated-token' and '--federated-credential-provider' "
+                                    "cannot be used together"):
+            login(cmd, service_principal=True, username='app-id', tenant='tenant-id',
+                  client_assertion='token', federated_credential_provider='github')
+
+    def test_federated_credential_provider_with_password_raises(self):
+        cmd = mock.MagicMock()
+        cmd.cli_ctx = DummyCli()
+
+        with self.assertRaisesRegex(MutuallyExclusiveArgumentError, "'--federated-credential-provider' cannot be used with '--password'"):
+            login(cmd, service_principal=True, username='app-id', tenant='tenant-id',
+                  password='secret', federated_credential_provider='github')
+
+    def test_federated_credential_provider_requires_service_principal(self):
+        cmd = mock.MagicMock()
+        cmd.cli_ctx = DummyCli()
+
+        with self.assertRaisesRegex(ArgumentUsageError,
+                                    "'--federated-credential-provider' is only applicable with a "
+                                    "service principal"):
+            login(cmd, federated_credential_provider='github')
+
+    @mock.patch('azure.cli.core.auth.identity.ServicePrincipalAuth.build_credential', autospec=True)
+    @mock.patch('azure.cli.command_modules.profile.custom.Profile', autospec=True)
+    def test_federated_credential_provider_passed_to_build_credential(self, profile_mock, build_credential_mock):
+        profile_instance = mock.MagicMock()
+        profile_instance.login.return_value = []
+        profile_mock.return_value = profile_instance
+        build_credential_mock.return_value = {'federated_credential_provider': 'github'}
+
+        cmd = mock.MagicMock()
+        cmd.cli_ctx = DummyCli()
+        cmd.cli_ctx.config = mock.MagicMock()
+        cmd.cli_ctx.config.getboolean.return_value = False
+
+        login(
+            cmd,
+            service_principal=True,
+            username='app-id',
+            tenant='tenant-id',
+            scopes=['https://graph.microsoft.com/.default'],
+            federated_credential_provider='github'
+        )
+
+        build_credential_mock.assert_called_once_with(
+            client_secret=None,
+            certificate=None,
+            use_cert_sn_issuer=None,
+            client_assertion=None,
+            federated_credential_provider='github'
+        )
+        assert profile_instance.login.call_args.kwargs['scopes'] == ['https://graph.microsoft.com/.default']
+
+    @mock.patch('azure.cli.command_modules.profile.custom.Profile', autospec=True)
+    @mock.patch('requests.sessions.Session.request')
+    def test_federated_credential_provider_rejects_non_public_cloud(self, request_mock, profile_mock):
+        from azure.cli.core.cloud import (
+            AZURE_CHINA_CLOUD, AZURE_US_GOV_CLOUD, AZURE_BLEU_CLOUD, AZURE_DELOS_CLOUD, Cloud, CloudEndpoints)
+
+        clouds = [
+            AZURE_US_GOV_CLOUD, AZURE_CHINA_CLOUD, AZURE_BLEU_CLOUD, AZURE_DELOS_CLOUD,
+            Cloud('CustomGovAlias', endpoints=CloudEndpoints(active_directory='https://login.usgovcloudapi.net')),
+            Cloud('CustomChinaAlias', endpoints=CloudEndpoints(active_directory='https://login.partner.microsoftonline.cn')),
+            Cloud('AzureCloud', endpoints=CloudEndpoints(active_directory='https://login.microsoftonline.us')),
+            Cloud('AzureCloud', endpoints=CloudEndpoints(active_directory='https://custom.example'))
+        ]
+        for cloud in clouds:
+            with self.subTest(cloud=cloud.name):
+                cmd = mock.MagicMock()
+                cmd.cli_ctx = DummyCli()
+                cmd.cli_ctx.cloud = cloud
+
+                with self.assertRaisesRegex(ArgumentUsageError, "only supported in public Azure \\(AzureCloud\\)"):
+                    login(cmd, service_principal=True, username='app-id', tenant='tenant-id',
+                          federated_credential_provider='github')
+
+        profile_mock.assert_not_called()
+        request_mock.assert_not_called()
+
+    @mock.patch('azure.cli.command_modules.profile.custom.Profile', autospec=True)
+    def test_public_cloud_authority_aliases_are_allowed(self, profile_mock):
+        # Only the authority decides support; the cloud name is not trusted.
+        from azure.cli.core.cloud import Cloud, CloudEndpoints
+        profile_mock.return_value.login.return_value = []
+        for name in ('AzureCloud', 'CustomCloud'):
+            for host in ('login.microsoftonline.com', 'login.windows.net', 'login.microsoft.com', 'sts.windows.net'):
+                with self.subTest(cloud=name, host=host):
+                    cmd = mock.MagicMock()
+                    cmd.cli_ctx = DummyCli()
+                    cmd.cli_ctx.cloud = Cloud(name, endpoints=CloudEndpoints(active_directory=f'https://{host}/'))
+                    login(cmd, service_principal=True, username='app-id', tenant='tenant-id',
+                          federated_credential_provider='github')
+
+        assert profile_mock.return_value.login.call_count == 8
+
+    @mock.patch('azure.cli.command_modules.profile.custom.Profile', autospec=True)
+    @mock.patch('requests.get')
+    def test_tenant_domain_is_resolved_when_parsing_login(self, get_mock, profile_mock):
+        # Goes through the real parser, so argument validators such as validate_tenant run as they do for users.
+        # A command-level validator on 'login' would stop them running for every login.
+        tenant_id = '00000000-0000-0000-0000-000000000001'
+        get_mock.return_value = mock.Mock(
+            status_code=200, json=lambda: {'issuer': f'https://login.microsoftonline.com/{tenant_id}/v2.0'})
+        profile_mock.return_value.login.return_value = []
+
+        base_args = ['login', '--service-principal', '--username', 'app-id',
+                     '--tenant', 'contoso.onmicrosoft.com', '-o', 'none']
+        cases = [
+            (['--password', 'secret'], {'client_secret': 'secret'}),
+            (['--federated-credential-provider', 'github'], {'federated_credential_provider': 'github'}),
+            (['--fed-cred-provider', 'github'], {'federated_credential_provider': 'github'}),
+        ]
+        for credential_args, credential in cases:
+            with self.subTest(args=credential_args):
+                profile_mock.reset_mock()
+                exit_code = DummyCli().invoke(base_args + credential_args)
+
+                assert exit_code == 0
+                assert profile_mock.return_value.login.call_args.args[2] == credential
+                assert profile_mock.return_value.login.call_args.args[4] == tenant_id
+
+    def test_loading_profile_commands_does_not_import_requests(self):
+        # The provider names are argument choices, so they're needed whenever the profile module loads, for example
+        # for 'az account show --help'. The token request code, which imports Requests, is only needed to log in.
+        import subprocess
+        import sys
+        code = ('import sys; import azure.cli.command_modules.profile; '
+                'print("requests" in sys.modules)')
+        result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, check=True)
+        assert result.stdout.strip() == 'False'
+
+    @mock.patch('azure.cli.command_modules.profile.custom.Profile', autospec=True)
+    def test_static_federated_token_still_supports_sovereign_cloud(self, profile_mock):
+        from azure.cli.core.cloud import AZURE_US_GOV_CLOUD
+        profile_mock.return_value.login.return_value = []
+        cmd = mock.MagicMock()
+        cmd.cli_ctx = DummyCli()
+        cmd.cli_ctx.cloud = AZURE_US_GOV_CLOUD
+        cmd.cli_ctx.config = mock.MagicMock()
+        cmd.cli_ctx.config.getboolean.return_value = False
+
+        login(cmd, service_principal=True, username='app-id', tenant='tenant-id', client_assertion='static_token')
+
+        assert profile_mock.return_value.login.call_args.args[2] == {'client_assertion': 'static_token'}

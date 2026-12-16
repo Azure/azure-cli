@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "azure-cli"
-version = "2.94.0"
+version = "2.94.1"
 description = "Microsoft Azure Command-Line Tools"
 readme = { file = "README.rst", content-type = "text/x-rst" }
-requires-python = ">=3.10.0"
+requires-python = ">=3.11.0"
 license = "MIT"
 license-files = ["LICENSE.txt"]
 authors = [{ name = "Microsoft Corporation", email = "azpycli@microsoft.com" }]
@@ -17,7 +17,6 @@ classifiers = [
     "Intended Audience :: System Administrators",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -26,9 +25,8 @@ classifiers = [
 dependencies = [
     "antlr4-python3-runtime~=4.13.1",
     'azure-appconfiguration==1.10.0b1',
-    'azure-ai-projects~=1.0.0',
     'azure-batch==15.0.0b1',
-    'azure-cli-core==2.94.0',
+    'azure-cli-core==2.94.1',
     'azure-cosmos~=3.0,>=3.0.2',
     'azure-data-tables==12.4.0',
     'azure-datalake-store~=1.0.1',
@@ -133,7 +131,7 @@ dependencies = [
     # Even though knack already depends on tabulate, profile module directly uses it for interactive subscription
     # selection
     'tabulate',
-    'urllib3',
+    'urllib3>=2.8.0',
     'websocket-client~=1.8.0',
     'xmltodict~=0.12',
 ]
