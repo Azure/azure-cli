@@ -351,7 +351,16 @@ class ApplicationGatewayUpdate(_ApplicationGatewayUpdate):
     AZ_HELP = {
         **_ApplicationGatewayUpdate.AZ_HELP,
         "examples": [
-            *_ApplicationGatewayUpdate.AZ_HELP["examples"],
+            {
+                "name": "Update an application gateway.",
+                "text": "az network application-gateway update --name MyApplicationGateway "
+                        "--resource-group MyResourceGroup --set sku.tier=WAF_v2",
+            },
+            {
+                "name": "Enable client cert revocation via OCSP.",
+                "text": "az network application-gateway update -n MyApplicationGateway "
+                        "--ssl-profiles [0].client-auth-configuration.verify-client-revocation=OCSP",
+            },
             {
                 "name": "Disable the default Server response header.",
                 "text": "az network application-gateway update --name MyApplicationGateway "
