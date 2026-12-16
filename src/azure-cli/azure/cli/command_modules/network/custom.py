@@ -348,9 +348,21 @@ def create_application_gateway(cmd, application_gateway_name, resource_group_nam
 
 
 class ApplicationGatewayUpdate(_ApplicationGatewayUpdate):
+    AZ_HELP = {
+        **_ApplicationGatewayUpdate.AZ_HELP,
+        "examples": [
+            *_ApplicationGatewayUpdate.AZ_HELP["examples"],
+            {
+                "name": "Disable the default Server response header.",
+                "text": "az network application-gateway update --name MyApplicationGateway "
+                        "--resource-group MyResourceGroup --disable-default-server-header-in-response true",
+            },
+        ],
+    }
+
     @classmethod
     def _build_arguments_schema(cls, *args, **kwargs):
-        from azure.cli.core.aaz import AAZDictArg, AAZStrArg, AAZArgEnum
+        from azure.cli.core.aaz import AAZArgEnum, AAZBoolArg, AAZDictArg, AAZStrArg
         args_schema = super()._build_arguments_schema(*args, **kwargs)
         args_schema.custom_error_pages = AAZDictArg(
             options=["--custom-error-pages"],
@@ -359,6 +371,11 @@ class ApplicationGatewayUpdate(_ApplicationGatewayUpdate):
         )
         args_schema.custom_error_pages.Element = AAZStrArg(
             nullable=True,
+        )
+        args_schema.disable_default_server_header_in_response = AAZBoolArg(
+            options=["--disable-default-server-header-in-response"],
+            help="Disable the default Server response header. Set to false to allow the default header. "
+                 "Omit to leave the setting unchanged.",
         )
         args_schema.http2.enum = AAZArgEnum({"Enabled": True, "Disabled": False})
         args_schema.custom_error_configurations._registered = False
@@ -380,6 +397,11 @@ class ApplicationGatewayUpdate(_ApplicationGatewayUpdate):
         if has_value(args.sku):
             sku = str(args.sku)
             args.sku.tier = sku.split("_", 1)[0] if not _is_v2_sku(sku) else sku
+
+    def pre_instance_update(self, instance):
+        disable_server_header = self.ctx.args.disable_default_server_header_in_response
+        if has_value(disable_server_header):
+            instance.properties.global_configuration.disable_default_server_header_in_response = disable_server_header
 
 
 class AuthCertCreate(_AuthCertCreate):
