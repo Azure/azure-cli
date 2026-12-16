@@ -373,7 +373,7 @@ class ApplicationGatewayUpdate(_ApplicationGatewayUpdate):
             nullable=True,
         )
         args_schema.disable_default_server_header_in_response = AAZBoolArg(
-            options=["--disable-default-server-header-in-response"],
+            options=["--disable-server-header", "--disable-default-server-header-in-response"],
             help="Disable the default Server response header. Set to false to allow the default header. "
                  "Omit to leave the setting unchanged.",
         )
