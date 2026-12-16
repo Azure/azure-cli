@@ -159,9 +159,71 @@ examples:
     text: az appconfig kv delete -n MyAppConfiguration --key color --tags tag1=value1 tag2=value2 --yes
 """
 
+helps['appconfig enhanced-feature-flag import'] = """
+type: command
+short-summary: Import enhanced feature flags from a file or another App Configuration store.
+long-summary: |
+  File transfers default to appconfig/default: a JSON or YAML object containing
+  feature_management.feature_flags, using id, conditions.client_filters and variants.configuration_value.
+  Percentile allocation bounds use from/to in the default profile and percentile_from/percentile_to in appconfig/ffset.
+  Use --profile appconfig/ffset for an items array of enhanced /ff resource objects with name,
+  optional labels and tags, conditions.filters and variants.value/content_type.
+  The export embeds profile: appconfig/ffset alongside items. Import detects it when --profile is omitted.
+  An explicit --profile must agree with the file profile. Older bare arrays still require --profile appconfig/ffset.
+  Legacy .NET feature-management and KVSet schemas are not supported. Read-only etag and last_modified
+  properties are ignored. Labels default to null unless --label or --preserve-labels is specified.
+  This command requires the enhanced feature flag client introduced with the enhanced-feature-flag command group.
+  Default-profile filter parameters support native JSON values, including targeting audiences.
+  Transfers stop on the first failure and report completed, failed and unattempted operations.
+  Completed changes are not rolled back; strict deletions begin only after all writes succeed.
+examples:
+  - name: Import Microsoft Feature Management flags from JSON.
+    text: az appconfig enhanced-feature-flag import -n MyAppConfiguration -s file --path flags.json --format json
+  - name: Import enhanced flags from JSON, preserving labels and tags.
+    text: az appconfig enhanced-feature-flag import -n MyAppConfiguration -s file --path flags.json --format json --profile appconfig/ffset --preserve-labels
+  - name: Import matching flags from another store and assign a new label.
+    text: az appconfig enhanced-feature-flag import -n MyAppConfiguration -s appconfig --src-name SourceStore --src-feature-name Beta* --src-label test --label production
+  - name: Preview strict reconciliation of a destination label from YAML.
+    text: az appconfig enhanced-feature-flag import -n MyAppConfiguration -s file --path flags.yaml --format yaml --label test --strict --dry-run
+"""
+
+helps['appconfig enhanced-feature-flag export'] = """
+type: command
+short-summary: Export enhanced feature flags to a file or another App Configuration store.
+long-summary: |
+  File transfers default to appconfig/default: a JSON or YAML object containing
+  feature_management.feature_flags, using id, conditions.client_filters and variants.configuration_value.
+  Percentile allocation bounds use from/to in the default profile and percentile_from/percentile_to in appconfig/ffset.
+  This application format excludes labels, tags, etag and last_modified. Feature names must be unique;
+  select a single label if a feature has multiple labels.
+  Use --profile appconfig/ffset for an object containing profile: appconfig/ffset and an items array, preserving
+  labels, tags and variant value/content_type but excluding etag and last_modified.
+  Import detects the embedded profile when --profile is omitted.
+  Legacy flags stored as key-values are not included.
+  If --label is omitted, only flags with the null label are exported. Use --label "*" for all labels.
+  Store transfers use the null destination label unless
+  --dest-label or --preserve-labels is specified. Existing matching destination flags are not rewritten.
+  Default-profile exports decode JSON-encoded filter parameters into native values.
+  Store transfers stop on the first failure and report completed, failed and unattempted operations.
+  Completed changes are not rolled back.
+examples:
+  - name: Export enhanced flags with all labels to JSON.
+    text: az appconfig enhanced-feature-flag export -n MyAppConfiguration -d file --path flags.json --format json --profile appconfig/ffset --label "*"
+  - name: Export enhanced flags with the null label to YAML.
+    text: az appconfig enhanced-feature-flag export -n MyAppConfiguration -d file --path flags.yaml --format yaml --label ""
+  - name: Copy enhanced flags between stores, preserving labels and replacing tags.
+    text: az appconfig enhanced-feature-flag export -n MyAppConfiguration -d appconfig --dest-name DestinationStore --label "*" --preserve-labels --dest-tags team=app
+  - name: Preview a filtered export without writing a file.
+    text: az appconfig enhanced-feature-flag export -n MyAppConfiguration -d file --path flags.json --format json --feature-name Beta* --tags team=app --dry-run
+"""
+
 helps['appconfig kv export'] = """
 type: command
 short-summary: Export configurations to another place from your App Configuration store.
+long-summary: |
+  JSON exports with --profile appconfig/kvset contain profile: appconfig/kvset and an items array.
+  Import detects this profile when --profile is omitted and the root contains an items array.
+  Other root profile properties remain application key-values.
 examples:
   - name: Export all keys and feature flags with label test to a json file. To use the Microsoft Feature Management schema when exporting feature flags to a file, set the environment variable AZURE_APPCONFIG_FM_COMPATIBLE to False.
     text: az appconfig kv export -n MyAppConfiguration --label test -d file --path D:/abc.json --format json
@@ -190,6 +252,10 @@ examples:
 helps['appconfig kv import'] = """
 type: command
 short-summary: Import configurations into your App Configuration store from another place.
+long-summary: |
+  If --profile is omitted, use the profile embedded in a JSON file, otherwise use appconfig/default.
+  An explicit --profile must agree with the file profile. Older KVSet files without profile metadata still require
+  --profile appconfig/kvset. Detected profiles enforce the same argument restrictions as explicit profiles.
 examples:
   - name: Import all keys and feature flags from a file and apply test label.
     text: az appconfig kv import -n MyAppConfiguration --label test -s file --path D:/abc.json --format json
@@ -610,6 +676,136 @@ helps['appconfig feature disable'] = """
         - name: Disable a feature whose name is "Beta" but key is ".appconfig.featureflag/MyApp1:Beta".
           text:
             az appconfig feature disable -n MyAppConfiguration --key .appconfig.featureflag/MyApp1:Beta
+    """
+
+helps['appconfig enhanced-feature-flag'] = """
+    type: group
+    short-summary: Manage enhanced feature flags stored in an App Configuration store.
+    """
+
+helps['appconfig enhanced-feature-flag set'] = """
+    type: command
+    short-summary: Set an enhanced feature flag.
+    long-summary: |
+        Without --flag, preserve unspecified properties and fail if another operation changes the flag before the write completes.
+        Providing --flag replaces the entire flag unconditionally.
+    examples:
+        - name: Set an enhanced feature flag with label MyLabel.
+          text:
+            az appconfig enhanced-feature-flag set -n MyAppConfiguration --feature-name color --label MyLabel
+        - name: Set an enhanced feature flag with null label using connection string and set a description.
+          text:
+            az appconfig enhanced-feature-flag set --connection-string "Endpoint=https://contoso.azconfig.io;Id=xxx;Secret=xxx" --feature-name color --description "This is a colorful feature"
+        - name: Set an enhanced feature flag using your 'az login' credentials.
+          text:
+            az appconfig enhanced-feature-flag set --endpoint https://myappconfiguration.azconfig.io --feature-name color --label MyLabel --auth-mode login
+        - name: Set an enhanced feature flag with tags "tag1=value1" and "tag2=value2".
+          text:
+            az appconfig enhanced-feature-flag set -n MyAppConfiguration --feature-name color --tags tag1=value1 tag2=value2
+        - name: Set an enhanced feature flag with telemetry enabled.
+          text:
+            az appconfig enhanced-feature-flag set -n MyAppConfiguration --feature-name color --telemetry-enabled
+        - name: Disable telemetry on an enhanced feature flag.
+          text:
+            az appconfig enhanced-feature-flag set -n MyAppConfiguration --feature-name color --telemetry-enabled false
+        - name: Set the entire enhanced feature flag from an inline JSON object.
+          text:
+            az appconfig enhanced-feature-flag set -n MyAppConfiguration --flag '{"name":"Beta","enabled":true,"conditions":{"requirement_type":"Any","filters":[{"name":"Microsoft.TimeWindow","parameters":{"Start":"Wed, 01 Jan 2025 00:00:00 GMT"}}]}}'
+        - name: Set the entire enhanced feature flag using shorthand syntax.
+          text:
+            az appconfig enhanced-feature-flag set -n MyAppConfiguration --flag "{name:Beta,enabled:true,conditions:{requirement_type:Any,filters:[{name:Microsoft.TimeWindow,parameters:{Start:'Wed, 01 Jan 2025 00:00:00 GMT'}}]}}"
+        - name: Set the entire enhanced feature flag from a JSON file.
+          text:
+            az appconfig enhanced-feature-flag set -n MyAppConfiguration --flag @flag.json
+        - name: Set the entire enhanced feature flag by reading the JSON from stdin.
+          text:
+            cat flag.json | az appconfig enhanced-feature-flag set -n MyAppConfiguration --flag @-
+    """
+
+helps['appconfig enhanced-feature-flag delete'] = """
+    type: command
+    short-summary: Delete enhanced feature flags.
+    examples:
+        - name: Delete an enhanced feature flag using App Configuration store name without confirmation.
+          text:
+            az appconfig enhanced-feature-flag delete -n MyAppConfiguration --feature-name color --label MyLabel --yes
+        - name: Delete an enhanced feature flag using connection string.
+          text:
+            az appconfig enhanced-feature-flag delete --connection-string "Endpoint=https://contoso.azconfig.io;Id=xxx;Secret=xxx" --feature-name color --label MyLabel
+        - name: Delete all enhanced feature flags with label MyLabel using App Configuration store name.
+          text:
+            az appconfig enhanced-feature-flag delete -n MyAppConfiguration --feature-name * --label MyLabel --yes
+        - name: Delete all enhanced feature flags beginning with "MyApp" across all labels using App Configuration store name.
+          text:
+            az appconfig enhanced-feature-flag delete -n MyAppConfiguration --feature-name MyApp* --label * --yes
+        - name: Delete an enhanced feature flag using App Configuration store endpoint and your 'az login' credentials.
+          text:
+            az appconfig enhanced-feature-flag delete --endpoint https://myappconfiguration.azconfig.io --feature-name color --auth-mode login
+    """
+
+helps['appconfig enhanced-feature-flag show'] = """
+    type: command
+    short-summary: Show all attributes of an enhanced feature flag.
+    examples:
+        - name: Show an enhanced feature flag using App Configuration store name with a specific label.
+          text:
+            az appconfig enhanced-feature-flag show -n MyAppConfiguration --feature-name color --label MyLabel
+        - name: Show an enhanced feature flag using connection string and field filters.
+          text:
+            az appconfig enhanced-feature-flag show --connection-string "Endpoint=https://contoso.azconfig.io;Id=xxx;Secret=xxx" --feature-name color --fields name enabled conditions
+        - name: Show an enhanced feature flag using App Configuration store endpoint and your 'az login' credentials.
+          text:
+            az appconfig enhanced-feature-flag show --endpoint https://myappconfiguration.azconfig.io --feature-name color --auth-mode login
+    """
+
+helps['appconfig enhanced-feature-flag list'] = """
+    type: command
+    short-summary: List enhanced feature flags.
+    examples:
+        - name: List all enhanced feature flags.
+          text:
+            az appconfig enhanced-feature-flag list -n MyAppConfiguration
+        - name: List all enhanced feature flags with null labels/(No Label) in the portal.
+          text:
+            az appconfig enhanced-feature-flag list -n MyAppConfiguration --label \\0
+        - name: List a specific feature for any label starting with v1. using connection string.
+          text:
+            az appconfig enhanced-feature-flag list --feature-name color --connection-string "Endpoint=https://contoso.azconfig.io;Id=xxx;Secret=xxx" --label v1.*
+        - name: List all features with any labels and query only name, enabled and conditions.
+          text:
+            az appconfig enhanced-feature-flag list --connection-string "Endpoint=https://contoso.azconfig.io;Id=xxx;Secret=xxx" --fields name enabled conditions
+        - name: List 150 enhanced feature flags with any labels.
+          text:
+            az appconfig enhanced-feature-flag list --connection-string "Endpoint=https://contoso.azconfig.io;Id=xxx;Secret=xxx" --top 150
+        - name: List all enhanced feature flags with specific tags.
+          text:
+            az appconfig enhanced-feature-flag list -n MyAppConfiguration --tags tag1=value1 tag2=value2
+    """
+
+helps['appconfig enhanced-feature-flag enable'] = """
+    type: command
+    short-summary: Enable an enhanced feature flag to turn it ON for use.
+    long-summary: Fail if another operation changes or deletes the flag before the update completes.
+    examples:
+        - name: Enable an enhanced feature flag using App Configuration store name.
+          text:
+            az appconfig enhanced-feature-flag enable -n MyAppConfiguration --feature-name color --label test
+        - name: Force enabling an enhanced feature flag using connection string.
+          text:
+            az appconfig enhanced-feature-flag enable --connection-string "Endpoint=https://contoso.azconfig.io;Id=xxx;Secret=xxx" --feature-name color --label test --yes
+    """
+
+helps['appconfig enhanced-feature-flag disable'] = """
+    type: command
+    short-summary: Disable an enhanced feature flag to turn it OFF for use.
+    long-summary: Fail if another operation changes or deletes the flag before the update completes.
+    examples:
+        - name: Disable an enhanced feature flag using App Configuration store name.
+          text:
+            az appconfig enhanced-feature-flag disable -n MyAppConfiguration --feature-name color --label test
+        - name: Force disabling an enhanced feature flag using connection string.
+          text:
+            az appconfig enhanced-feature-flag disable --connection-string "Endpoint=https://contoso.azconfig.io;Id=xxx;Secret=xxx" --feature-name color --label test --yes
     """
 
 helps['appconfig feature filter'] = """

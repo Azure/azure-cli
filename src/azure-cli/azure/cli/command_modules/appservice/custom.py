@@ -83,7 +83,7 @@ from .utils import (_normalize_sku,
                     _remove_list_duplicates, get_raw_functionapp,
                     register_app_provider,
                     is_sku_tier_enabled_for_managed_instance,
-                    get_site_server_farm_id)
+                    get_site_server_farm_id, get_linux_runtime_list_command)
 from ._create_util import (zip_contents_from_dir, get_runtime_version_details, create_resource_group, get_app_details,
                            check_resource_group_exists, set_location, get_site_availability,
                            get_regional_site_availability, get_profile_username,
@@ -94,12 +94,15 @@ from ._create_util import (zip_contents_from_dir, get_runtime_version_details, c
 from ._constants import (FUNCTIONS_STACKS_API_KEYS, FUNCTIONS_LINUX_RUNTIME_VERSION_REGEX,
                          FUNCTIONS_WINDOWS_RUNTIME_VERSION_REGEX, PUBLIC_CLOUD,
                          LINUX_GITHUB_ACTIONS_WORKFLOW_TEMPLATE_PATH, WINDOWS_GITHUB_ACTIONS_WORKFLOW_TEMPLATE_PATH,
-                         DOTNET_RUNTIME_NAME, NETCORE_RUNTIME_NAME, ASPDOTNET_RUNTIME_NAME, LINUX_OS_NAME,
+                         DOTNET_RUNTIME_NAME, NETCORE_RUNTIME_NAME, ASPDOTNET_RUNTIME_NAME, NODE_RUNTIME_NAME,
+                         LINUX_OS_NAME,
                          WINDOWS_OS_NAME, LINUX_FUNCTIONAPP_GITHUB_ACTIONS_WORKFLOW_TEMPLATE_PATH,
                          WINDOWS_FUNCTIONAPP_GITHUB_ACTIONS_WORKFLOW_TEMPLATE_PATH, DEFAULT_CENTAURI_IMAGE,
                          VERSION_2022_09_01, FLEX_SUBNET_DELEGATION,
                          RUNTIME_STATUS_TEXT_MAP, LANGUAGE_EOL_DEPRECATION_NOTICES,
-                         STORAGE_BLOB_DATA_CONTRIBUTOR_ROLE_ID)
+                         STORAGE_BLOB_DATA_CONTRIBUTOR_ROLE_ID, STORAGE_BLOB_DATA_OWNER_ROLE_ID,
+                         FLEX_REGISTRY_API_VERSION, FLEX_DEFAULT_MAXIMUM_INSTANCE_COUNT,
+                         FLEX_DEFAULT_INSTANCE_MEMORY_MB)
 from ._github_oauth import (get_github_access_token, cache_github_token)
 from ._validators import validate_and_convert_to_int, validate_range_of_int_flag, _validate_asp_sku
 
@@ -116,6 +119,8 @@ from .aaz.latest.appservice.plan.managed_instance import (ShowRdpPassword
                                                           as AppServicePlanManagedInstanceShowRdpPassword)
 from .aaz.latest.appservice.plan.managed_instance.instance import (List as AppServicePlanManagedInstanceList,
                                                                    Recycle as AppServicePlanManagedInstanceRecycle)
+from .aaz.latest.web.site.config.egress import Create as EgressConfigCreate, Show as EgressConfigShow
+from .aaz.latest.web.site.slot.config.egress import Create as SlotEgressConfigCreate, Show as SlotEgressConfigShow
 
 logger = get_logger(__name__)
 
@@ -304,7 +309,8 @@ def create_webapp(cmd, resource_group_name, name, plan, runtime=None, startup_fi
             match = helper.resolve(runtime, is_linux)
             if not match:
                 error_message = ("Linux Runtime '{}' is not supported. "
-                                 "Run 'az webapp list-runtimes --os-type linux' to cross check".format(runtime))
+                                 "Run '{}' for supported runtimes."
+                                 .format(runtime.replace('|', ':'), get_linux_runtime_list_command(runtime)))
                 if enriched_errors:
                     raise_enriched_webapp_create_error(
                         resource_group_name=resource_group_name,
@@ -364,7 +370,7 @@ def create_webapp(cmd, resource_group_name, name, plan, runtime=None, startup_fi
 
     if site_config.app_settings:
         for setting in site_config.app_settings:
-            logger.info('Will set appsetting %s', setting)
+            logger.info('Will set appsetting %s', setting.name)
     if using_webapp_up:  # when the routine is invoked as a help method for webapp up
         if name_validation.name_available:
             logger.info("will set appsetting for enabling build")
@@ -1275,44 +1281,219 @@ def validate_flex_migration_eligibility_for_linux_consumption_app(cmd, site, fle
     return True, warnings
 
 
-def get_storage_account_from_functionapp(cmd, resource_group_name, name):
-    from azure.cli.command_modules.storage.operations.account import list_storage_accounts
+_BLOB_DATA_WRITE_ROLE_IDS = {STORAGE_BLOB_DATA_CONTRIBUTOR_ROLE_ID.lower(), STORAGE_BLOB_DATA_OWNER_ROLE_ID.lower()}
+_HOST_STORAGE_SETTING_PREFIX = 'azurewebjobsstorage'
 
-    storage_account_name = None
-    app_settings = get_app_settings(cmd, resource_group_name, name)
-    for setting in app_settings:
-        if setting['name'] == 'AzureWebJobsStorage':
-            for part in setting['value'].split(';'):
-                if part.startswith('AccountName='):
-                    storage_account_name = part.split('=')[1]
-                    break
 
-        if setting['name'] == 'AzureWebJobsStorage__accountName':
-            storage_account_name = setting['value']
-            break
+def _get_connection_string_account_name(connection_string):
+    for part in (connection_string or '').split(';'):
+        key, separator, value = part.partition('=')
+        if separator and key.strip().lower() == 'accountname' and value.strip():
+            return value.strip()
+    return None
 
-        if setting['name'] == 'AzureWebJobsStorage__blobServiceUri':
-            match = re.match(r'https?://([^.]+)\.blob\.core\.windows\.net', setting['value'])
+
+def _get_source_host_storage(source_name, app_settings):
+    """Describe the host storage an app already uses, without resolving or provisioning anything."""
+    settings = {s['name']: s['value'] for s in app_settings
+                if s['name'].lower().startswith(_HOST_STORAGE_SETTING_PREFIX)}
+    names = {name.lower(): name for name in settings}
+    referenced = {}
+
+    connection_setting = names.get(_HOST_STORAGE_SETTING_PREFIX)
+    if connection_setting:
+        account_name = _get_connection_string_account_name(settings[connection_setting])
+        if not account_name:
+            raise ValidationError("The '{}' setting of function app '{}' doesn't contain an account name. "
+                                  "Rerun with --storage-account to choose the storage account explicitly."
+                                  .format(connection_setting, source_name))
+        referenced[connection_setting] = account_name.lower()
+
+    account_name_setting = names.get(_HOST_STORAGE_SETTING_PREFIX + '__accountname')
+    if account_name_setting and (settings[account_name_setting] or '').strip():
+        referenced[account_name_setting] = settings[account_name_setting].strip().lower()
+    for key, name in names.items():
+        if key.startswith(_HOST_STORAGE_SETTING_PREFIX + '__') and key.endswith('serviceuri'):
+            match = re.match(r'https?://([^./]+)\.', (settings[name] or '').strip())
             if match:
-                storage_account_name = match.group(1)
-                break
+                referenced[name] = match.group(1).lower()
 
-    if not storage_account_name:
-        raise ResourceNotFoundError("Unable to obtain storage account name from app settings for function app '{}'. "
-                                    .format(name))
+    accounts = set(referenced.values())
+    if len(accounts) > 1:
+        details = ', '.join("{} -> '{}'".format(name, account) for name, account in sorted(referenced.items()))
+        raise ValidationError("The storage settings of function app '{}' reference different storage accounts "
+                              "({}). Remove the stale settings, or rerun with --storage-account to choose the "
+                              "storage account explicitly.".format(source_name, details))
+    if not accounts:
+        raise ValidationError("Unable to determine the storage account used by function app '{}'. Rerun with "
+                              "--storage-account to choose the storage account explicitly.".format(source_name))
+    return {
+        'account_name': accounts.pop(),
+        'settings': settings,
+        'connection_string_setting': connection_setting,
+        'client_id': settings.get(names.get(_HOST_STORAGE_SETTING_PREFIX + '__clientid', '')),
+        'managed_identity_resource_id': settings.get(
+            names.get(_HOST_STORAGE_SETTING_PREFIX + '__managedidentityresourceid', ''))
+    }
 
-    storage_accounts_rg = list_storage_accounts(cmd, resource_group_name)
-    for storage_account in storage_accounts_rg:
-        if storage_account.name == storage_account_name:
-            return storage_account.id
 
-    storage_accounts_sub = list_storage_accounts(cmd)
-    for storage_account in storage_accounts_sub:
-        if storage_account.name == storage_account_name:
-            return storage_account.id
+def _find_storage_account_id(cmd, account_name, resource_group_name):
+    """Look up a storage account's resource ID for validation only. Nothing is provisioned on the result."""
+    from azure.cli.command_modules.storage.operations.account import list_storage_accounts
+    # Search the resource group first; list the whole subscription only if the account isn't found there.
+    for scope in (resource_group_name, None):
+        for storage_account in list_storage_accounts(cmd, scope):
+            if storage_account.name.lower() == account_name.lower():
+                return storage_account.id
+    raise ResourceNotFoundError("Storage account '{}' was not found in the subscription.".format(account_name))
 
-    raise ResourceNotFoundError("Storage account '{}' referenced by function app '{}' was not found in subscription."
-                                .format(storage_account_name, name))
+
+def _find_storage_account_with_identity_access(cmd, account_name, principal_id):
+    """Return the storage account only if the identity already has blob data access to it.
+
+    The search is bounded by the identity's existing role assignments, so an account is never resolved,
+    or used, outside the access the app already has.
+    """
+    from azure.cli.command_modules.storage.operations.account import list_storage_accounts
+    auth_client = get_mgmt_service_client(cmd.cli_ctx, ResourceType.MGMT_AUTHORIZATION)
+    assignments = auth_client.role_assignments.list_for_subscription(
+        filter="principalId eq '{}'".format(principal_id))
+    for assignment in assignments:
+        if assignment.role_definition_id.split('/')[-1].lower() not in _BLOB_DATA_WRITE_ROLE_IDS:
+            continue
+        if getattr(assignment, 'condition', None):
+            continue
+        scope = assignment.scope.rstrip('/')
+        account_scope = re.match(r'^/subscriptions/[^/]+/resourceGroups/([^/]+)/providers/Microsoft\.Storage/'
+                                 r'storageAccounts/([^/]+)$', scope, re.IGNORECASE)
+        group_scope = re.match(r'^/subscriptions/[^/]+/resourceGroups/([^/]+)$', scope, re.IGNORECASE)
+        if account_scope:
+            if account_scope.group(2).lower() == account_name.lower():
+                return _validate_and_get_deployment_storage(cmd.cli_ctx, account_scope.group(1),
+                                                            account_scope.group(2))
+            continue
+        if group_scope:
+            candidates = list_storage_accounts(cmd, group_scope.group(1))
+        elif re.match(r'^/subscriptions/[^/]+$', scope, re.IGNORECASE):
+            candidates = list_storage_accounts(cmd)
+        else:
+            continue
+        for candidate in candidates:
+            if candidate.name.lower() == account_name.lower():
+                return _validate_and_get_deployment_storage(
+                    cmd.cli_ctx, parse_resource_id(candidate.id)['resource_group'], candidate.name)
+    return None
+
+
+def _resolve_host_storage_identity(source, source_name, host_storage):
+    """Return the managed identity the source app uses for identity-based host storage."""
+    identity = getattr(source, 'identity', None)
+    client_id = (host_storage.get('client_id') or '').lower()
+    identity_resource_id_setting = (host_storage.get('managed_identity_resource_id') or '').lower()
+    if client_id or identity_resource_id_setting:
+        for identity_resource_id, user_identity in (getattr(identity, 'user_assigned_identities', None) or {}).items():
+            if (client_id and (getattr(user_identity, 'client_id', None) or '').lower() == client_id) or \
+                    (identity_resource_id_setting and identity_resource_id.lower() == identity_resource_id_setting):
+                return {'auth_type': 'UserAssignedIdentity', 'resource_id': identity_resource_id,
+                        'principal_id': user_identity.principal_id}
+        raise ValidationError("The AzureWebJobsStorage__clientId or AzureWebJobsStorage__managedIdentityResourceId "
+                              "setting of function app '{}' doesn't match a user-assigned identity on the app."
+                              .format(source_name))
+    identity_type = str(getattr(identity, 'type', '') or '').lower().replace('_', '').replace(' ', '')
+    if identity is not None and 'systemassigned' in identity_type:
+        return {'auth_type': 'SystemAssignedIdentity', 'resource_id': None,
+                'principal_id': identity.principal_id}
+    raise ValidationError("Function app '{}' uses identity-based storage, but no managed identity was found on "
+                          "the app.".format(source_name))
+
+
+def _plan_deployment_storage_from_existing_access(cmd, source, source_name, host_storage):
+    """Choose deployment storage that uses only access the source app already has."""
+    connection_setting = host_storage['connection_string_setting']
+    if connection_setting:
+        return {
+            'deployment_storage_name': None,
+            'deployment_storage_auth_type': 'StorageAccountConnectionString',
+            'deployment_storage_auth_value': connection_setting,
+            'container_connection_string': host_storage['settings'][connection_setting]
+        }
+
+    identity = _resolve_host_storage_identity(source, source_name, host_storage)
+    storage_account = _find_storage_account_with_identity_access(
+        cmd, host_storage['account_name'], identity['principal_id'])
+    if storage_account is None:
+        raise ValidationError(
+            "Migration stopped before making changes. The managed identity '{}' that function app '{}' uses for "
+            "host storage has no verified blob data access (Storage Blob Data Contributor or Owner) to storage "
+            "account '{}'. Grant the identity access, or rerun with --deployment-storage-name and "
+            "--deployment-storage-auth-type to choose deployment storage explicitly."
+            .format(identity['principal_id'], source_name, host_storage['account_name']))
+    return {
+        'deployment_storage_name': storage_account.id,
+        'deployment_storage_auth_type': identity['auth_type'],
+        'deployment_storage_auth_value': identity['resource_id'],
+        'container_connection_string': None
+    }
+
+
+def _plan_side_by_side_storage(cmd, source, source_resource_group, source_name, name, storage_account,
+                               deployment_storage_name, deployment_storage_container_name,
+                               deployment_storage_auth_type, deployment_storage_auth_value, skip_managed_identities):
+    """Return the storage account and storage arguments used to create the side-by-side target app.
+
+    Without --storage-account, the source's host storage settings are reused unchanged. Deployment storage then
+    uses only access the source app already has, unless the deployment storage account is named explicitly.
+    """
+    create_storage_kwargs = {key: value for key, value in {
+        'deployment_storage_name': deployment_storage_name,
+        'deployment_storage_container_name': deployment_storage_container_name,
+        'deployment_storage_auth_type': deployment_storage_auth_type,
+        'deployment_storage_auth_value': deployment_storage_auth_value}.items() if value is not None}
+    if storage_account:
+        return storage_account, create_storage_kwargs
+
+    host_storage = _get_source_host_storage(source_name, get_app_settings(cmd, source_resource_group, source_name))
+    create_storage_kwargs['host_storage_app_settings'] = host_storage['settings']
+    if not deployment_storage_name:
+        if not host_storage['connection_string_setting'] and skip_managed_identities:
+            raise RequiredArgumentMissingError(
+                "The source app uses identity-based storage, and --skip-managed-identities is set. Specify "
+                "--deployment-storage-name and --deployment-storage-auth-type to choose deployment storage.")
+        plan = _plan_deployment_storage_from_existing_access(cmd, source, source_name, host_storage)
+        create_storage_kwargs.update({
+            'deployment_storage_name': plan['deployment_storage_name'],
+            'deployment_storage_auth_type': plan['deployment_storage_auth_type'],
+            'deployment_storage_auth_value': plan['deployment_storage_auth_value'],
+            'deployment_container_connection_string': plan['container_connection_string'],
+            'allow_deployment_storage_role_assignment': False
+        })
+        storage_account = plan['deployment_storage_name']
+    storage_account = storage_account or _find_storage_account_id(
+        cmd, host_storage['account_name'], source_resource_group)
+    print(f"Using source app's storage configuration (storage account '{host_storage['account_name']}') "
+          f"for function app '{name}'")
+    return storage_account, create_storage_kwargs
+
+
+def _get_deployment_storage_setting_name(create_storage_kwargs):
+    """Return the app setting that holds the target app's deployment storage connection string, if any."""
+    auth_type = create_storage_kwargs.get('deployment_storage_auth_type') or 'StorageAccountConnectionString'
+    if auth_type != 'StorageAccountConnectionString':
+        return None
+    return create_storage_kwargs.get('deployment_storage_auth_value') or 'DEPLOYMENT_STORAGE_CONNECTION_STRING'
+
+
+def _verify_target_deployment_storage_access(cmd, resource_group, name, deployment_storage_id):
+    """Check that the target app's system-assigned identity can access its deployment storage."""
+    principal_id = show_identity(cmd, resource_group, name).principal_id
+    deployment_storage = _validate_and_get_deployment_storage(cmd.cli_ctx, resource_group, deployment_storage_id)
+    if not _has_deployment_storage_role_assignment_on_resource(cmd.cli_ctx, deployment_storage, principal_id):
+        raise ValidationError(
+            "Function app '{0}' was created, but its system-assigned identity '{1}' doesn't have Storage Blob Data "
+            "Contributor or Owner on deployment storage account '{2}', so deployments will fail. Grant access, for "
+            "example: az role assignment create --assignee-object-id {1} --assignee-principal-type "
+            "ServicePrincipal --role \"Storage Blob Data Contributor\" --scope {3}"
+            .format(name, principal_id, deployment_storage.name, deployment_storage.id))
 
 
 def _validate_flex_migration_target_arguments(in_place, name, resource_group):
@@ -1327,6 +1508,17 @@ def _validate_flex_migration_target_arguments(in_place, name, resource_group):
             "Use '--in-place' to upgrade the source app directly.")
 
 
+def _validate_flex_migration_storage_arguments(storage_account, deployment_storage_name,
+                                               deployment_storage_auth_type, deployment_storage_auth_value):
+    # A deployment storage authentication choice applies to an explicitly named account; it isn't taken from the
+    # source app settings. Without a named account, migration reuses the access the source app already has.
+    if not storage_account and not deployment_storage_name and (
+            deployment_storage_auth_type is not None or deployment_storage_auth_value is not None):
+        raise RequiredArgumentMissingError(
+            "'--deployment-storage-auth-type' and '--deployment-storage-auth-value' require "
+            "'--deployment-storage-name' or '--storage-account'.")
+
+
 def migrate_consumption_to_flex(cmd, source_resource_group, source_name, resource_group=None, name=None,
                                 storage_account=None,
                                 maximum_instance_count=None, skip_managed_identities=False,
@@ -1337,6 +1529,8 @@ def migrate_consumption_to_flex(cmd, source_resource_group, source_name, resourc
                                 deployment_storage_auth_type=None, deployment_storage_auth_value=None):
 
     _validate_flex_migration_target_arguments(in_place, name, resource_group)
+    _validate_flex_migration_storage_arguments(storage_account, deployment_storage_name,
+                                               deployment_storage_auth_type, deployment_storage_auth_value)
 
     web_client = get_mgmt_service_client(cmd.cli_ctx, WebSiteManagementClient)
 
@@ -1384,15 +1578,16 @@ def migrate_consumption_to_flex(cmd, source_resource_group, source_name, resourc
 
     print(f"\nCreating Flex Consumption function app '{name}' in resource group '{resource_group}'...")
 
-    if not storage_account:
-        storage_account = get_storage_account_from_functionapp(cmd, source_resource_group, source_name)
-        storage_account_name = parse_resource_id(storage_account)['name']
-        print(f"Using source app's storage account '{storage_account_name}' for function app '{name}'")
+    host_storage_reused = not storage_account
+    storage_account, create_storage_kwargs = _plan_side_by_side_storage(
+        cmd, source, source_resource_group, source_name, name, storage_account, deployment_storage_name,
+        deployment_storage_container_name, deployment_storage_auth_type, deployment_storage_auth_value,
+        skip_managed_identities)
 
     try:
         create_functionapp(cmd, resource_group, name, storage_account, flexconsumption_location=source.location,
                            runtime=source_runtime, runtime_version=source_runtime_version,
-                           maximum_instance_count=maximum_instance_count)
+                           maximum_instance_count=maximum_instance_count, **create_storage_kwargs)
     except Exception:
         logger.error("There was an error creating the Flex Consumption function app. Please address the issue "
                      "and try again.")
@@ -1401,7 +1596,9 @@ def migrate_consumption_to_flex(cmd, source_resource_group, source_name, resourc
     print(f"Flex Consumption function app '{name}' created successfully")
 
     # Migrate app settings, site configs and site properties
-    _migrate_app_settings(cmd, source_resource_group, source_name, resource_group, name, storage_account)
+    _migrate_app_settings(cmd, source_resource_group, source_name, resource_group, name, storage_account,
+                          host_storage_reused=host_storage_reused,
+                          deployment_storage_setting=_get_deployment_storage_setting_name(create_storage_kwargs))
     _migrate_site_configs(cmd, source_site_configs, source_name, resource_group, name)
     _migrate_site_properties(cmd, source, resource_group, name)
     _migrate_basic_publishing_credentials_policies(cmd, source_resource_group, source_name, resource_group, name)
@@ -1436,6 +1633,12 @@ def migrate_consumption_to_flex(cmd, source_resource_group, source_name, resourc
     else:
         print("\nSkipping managed identities migration")
 
+    # The target's system-assigned identity gets deployment storage access only from the copied role assignments.
+    if create_storage_kwargs.get('allow_deployment_storage_role_assignment') is False and \
+            create_storage_kwargs.get('deployment_storage_auth_type') == 'SystemAssignedIdentity':
+        _verify_target_deployment_storage_access(cmd, resource_group, name,
+                                                 create_storage_kwargs['deployment_storage_name'])
+
     print(f"\nInitial migration steps complete. Function app '{source_name}' migrated to Flex Consumption app "
           f"'{name}'. Next: deploy code, test functions, then delete the source app."
           f"\nFor more details on the migration, please visit: "
@@ -1453,8 +1656,20 @@ def _upgrade_consumption_to_flex_in_place(cmd, source, source_resource_group, so
     """Upgrade an existing CV1 Linux Consumption function app to Flex Consumption in place."""
     print(f"\nUpgrading function app '{source_name}' to Flex Consumption in place...")
 
-    if not storage_account:
-        storage_account = get_storage_account_from_functionapp(cmd, source_resource_group, source_name)
+    reuse_plan = None
+    if not storage_account and not deployment_storage_name:
+        # No storage account named: use only access the app already has (its connection string or a verified
+        # identity).
+        host_storage = _get_source_host_storage(
+            source_name, get_app_settings(cmd, source_resource_group, source_name))
+        reuse_plan = _plan_deployment_storage_from_existing_access(cmd, source, source_name, host_storage)
+        storage_account = host_storage['account_name']
+        deployment_storage_name = reuse_plan['deployment_storage_name'] or storage_account
+        deployment_storage_auth_type = reuse_plan['deployment_storage_auth_type']
+        deployment_storage_auth_value = reuse_plan['deployment_storage_auth_value']
+    elif not storage_account:
+        storage_account = _get_source_host_storage(
+            source_name, get_app_settings(cmd, source_resource_group, source_name))['account_name']
     storage_account_name = parse_resource_id(storage_account)['name'] if is_valid_resource_id(storage_account) \
         else storage_account
 
@@ -1482,22 +1697,38 @@ def _upgrade_consumption_to_flex_in_place(cmd, source, source_resource_group, so
     existing_settings_dict = dict(existing_settings.properties or {})
     deployment_storage_account_name = parse_resource_id(deployment_storage_name)['name'] \
         if is_valid_resource_id(deployment_storage_name) else deployment_storage_name
-    default_connection_string_name = 'AzureWebJobsStorage' \
-        if deployment_storage_account_name.lower() == storage_account_name.lower() and \
-        'AzureWebJobsStorage' in existing_settings_dict else 'DEPLOYMENT_STORAGE_CONNECTION_STRING'
+    # Reuse AzureWebJobsStorage for deployment storage only when it doesn't name a different storage account.
+    host_connection_account_name = _get_connection_string_account_name(
+        existing_settings_dict.get('AzureWebJobsStorage'))
+    reuse_host_connection = 'AzureWebJobsStorage' in existing_settings_dict and \
+        deployment_storage_account_name.lower() == storage_account_name.lower() and \
+        (host_connection_account_name or deployment_storage_account_name).lower() == \
+        deployment_storage_account_name.lower()
+    default_connection_string_name = 'AzureWebJobsStorage' if reuse_host_connection \
+        else 'DEPLOYMENT_STORAGE_CONNECTION_STRING'
+    container_connection_string = reuse_plan['container_connection_string'] if reuse_plan else None
+    if container_connection_string and deployment_storage_container_name and \
+            deployment_storage_auth_value in existing_settings_dict:
+        # Validating an existing container needs only read access, so it's checked through the management plane.
+        # Deployment storage reuses the app's existing connection string setting, so no keys are read.
+        container_connection_string = None
+        deployment_storage_name = _find_storage_account_id(cmd, deployment_storage_account_name,
+                                                           source_resource_group)
 
     storage_setup = _prepare_flex_deployment_storage(
         cmd, source_resource_group, source_name, deployment_storage_name,
         deployment_storage_container_name, deployment_storage_auth_type, deployment_storage_auth_value,
         source.location, flex_sku, instance_memory, maximum_instance_count, always_ready_instances,
-        existing_settings_dict, default_connection_string_name, validate_for_in_place=True)
+        existing_settings_dict, default_connection_string_name, validate_for_in_place=True,
+        container_connection_string=container_connection_string)
 
     identity_changes = None
     settings_updated = False
     request_submitted = False
     try:
         identity_changes = _prepare_flex_deployment_storage_identity(
-            cmd, source_resource_group, source_name, storage_setup, getattr(source, 'identity', None))
+            cmd, source_resource_group, source_name, storage_setup, getattr(source, 'identity', None),
+            allow_role_assignment=reuse_plan is None)
 
         # MigrateDeploymentAsync reads connection strings from the app settings store.
         if storage_setup['app_settings_to_add']:
@@ -1566,8 +1797,13 @@ def _prepare_flex_deployment_storage(
         cmd, resource_group_name, name, deployment_storage_name, deployment_storage_container_name,
         deployment_storage_auth_type, deployment_storage_auth_value, location, flex_sku,
         instance_memory, maximum_instance_count, always_ready_instances, existing_app_settings=None,
-        default_connection_string_name='DEPLOYMENT_STORAGE_CONNECTION_STRING', validate_for_in_place=False):
-    """Prepare Flex deployment storage resources and authentication configuration."""
+        default_connection_string_name='DEPLOYMENT_STORAGE_CONNECTION_STRING', validate_for_in_place=False,
+        container_connection_string=None):
+    """Prepare Flex deployment storage resources and authentication configuration.
+
+    With container_connection_string, the deployment container is created with the app's existing
+    credential on the account it names; no ARM calls or key retrieval are made for the storage account.
+    """
     setup = {
         'deployment_storage_name': deployment_storage_name,
         'storage_container_created': False,
@@ -1576,19 +1812,40 @@ def _prepare_flex_deployment_storage(
         'app_settings_to_add': []
     }
     try:
-        deployment_storage = _validate_and_get_deployment_storage(
-            cmd.cli_ctx, resource_group_name, deployment_storage_name)
-        if validate_for_in_place and deployment_storage.sku.name == 'Premium_LRS':
-            raise ValidationError("Premium deployment storage is not supported for in-place Flex Consumption upgrade.")
-        if validate_for_in_place and getattr(deployment_storage, 'is_hns_enabled', False) is True:
-            raise ValidationError(
-                "ADLS Gen2 deployment storage is not supported for in-place Flex Consumption upgrade.")
-        setup['deployment_storage'] = deployment_storage
+        if container_connection_string:
+            blob_service = _get_blob_service_client_from_connection_string(cmd, container_connection_string)
+            if validate_for_in_place:
+                account_info = blob_service.get_account_information()
+                if account_info.get('sku_name') == 'Premium_LRS':
+                    raise ValidationError(
+                        "Premium deployment storage is not supported for in-place Flex Consumption upgrade.")
+                if account_info.get('is_hns_enabled') is True:
+                    raise ValidationError(
+                        "ADLS Gen2 deployment storage is not supported for in-place Flex Consumption upgrade.")
+            setup['deployment_storage'] = None
+            setup['blob_service_client'] = blob_service
+            container_name = _get_or_create_deployment_container_with_credential(
+                blob_service, name, deployment_storage_container_name)
+            setup['storage_container_created'] = deployment_storage_container_name is None
+            setup['deployment_storage_container_name'] = container_name
+            blob_endpoint = '{}://{}/'.format(blob_service.scheme, blob_service.primary_hostname)
+        else:
+            deployment_storage = _validate_and_get_deployment_storage(
+                cmd.cli_ctx, resource_group_name, deployment_storage_name)
+            if validate_for_in_place and deployment_storage.sku.name == 'Premium_LRS':
+                raise ValidationError(
+                    "Premium deployment storage is not supported for in-place Flex Consumption upgrade.")
+            if validate_for_in_place and getattr(deployment_storage, 'is_hns_enabled', False) is True:
+                raise ValidationError(
+                    "ADLS Gen2 deployment storage is not supported for in-place Flex Consumption upgrade.")
+            setup['deployment_storage'] = deployment_storage
 
-        deployment_storage_container = _get_or_create_deployment_storage_container(
-            cmd, resource_group_name, name, deployment_storage_name, deployment_storage_container_name)
-        setup['storage_container_created'] = deployment_storage_container_name is None
-        setup['deployment_storage_container_name'] = deployment_storage_container.name
+            deployment_storage_container = _get_or_create_deployment_storage_container(
+                cmd, resource_group_name, name, deployment_storage_name, deployment_storage_container_name)
+            setup['storage_container_created'] = deployment_storage_container_name is None
+            setup['deployment_storage_container_name'] = deployment_storage_container.name
+            container_name = deployment_storage_container.name
+            blob_endpoint = getattr(deployment_storage.primary_endpoints, 'blob')
 
         deployment_storage_auth_config = {'type': deployment_storage_auth_type}
         if deployment_storage_auth_type == 'UserAssignedIdentity':
@@ -1602,7 +1859,7 @@ def _prepare_flex_deployment_storage(
             connection_string_name = deployment_storage_auth_value or default_connection_string_name
             setup['deployment_storage_auth_value'] = connection_string_name
             deployment_storage_auth_config['storageAccountConnectionStringName'] = connection_string_name
-            if connection_string_name not in (existing_app_settings or {}):
+            if not container_connection_string and connection_string_name not in (existing_app_settings or {}):
                 setup['app_settings_to_add'].append({
                     'name': connection_string_name,
                     'value': _get_storage_connection_string(cmd.cli_ctx, deployment_storage)
@@ -1610,8 +1867,7 @@ def _prepare_flex_deployment_storage(
         else:
             setup['deployment_storage_auth_value'] = deployment_storage_auth_value
 
-        deployment_storage_value = \
-            getattr(deployment_storage.primary_endpoints, 'blob') + deployment_storage_container.name
+        deployment_storage_value = blob_endpoint.rstrip('/') + '/' + container_name
         setup['function_app_config'] = _build_flex_function_app_config(
             deployment_storage_value, deployment_storage_auth_config, flex_sku,
             instance_memory, maximum_instance_count, always_ready_instances)
@@ -1621,13 +1877,35 @@ def _prepare_flex_deployment_storage(
         raise
 
 
+def _get_blob_service_client_from_connection_string(cmd, connection_string):
+    BlobServiceClient = get_sdk(cmd.cli_ctx, ResourceType.DATA_STORAGE_BLOB,
+                                '_blob_service_client#BlobServiceClient')
+    return BlobServiceClient.from_connection_string(conn_str=connection_string)
+
+
+def _get_or_create_deployment_container_with_credential(blob_service, functionapp_name, container_name):
+    """Create or verify the deployment container using the app's own credential (data plane)."""
+    if container_name:
+        blob_service.get_container_client(container_name).get_container_properties()
+        return container_name
+    from random import randint
+    container_name = "app-package-{}-{:07}".format(
+        _normalize_functionapp_name(functionapp_name)[:32], randint(0, 9999999))
+    logger.warning("Creating deployment storage account container '%s' ...", container_name)
+    blob_service.create_container(container_name)
+    return container_name
+
+
 def _cleanup_flex_deployment_storage(cmd, resource_group_name, setup):
     if not setup:
         return
     if setup.get('storage_container_created'):
-        delete_storage_container(
-            cmd, resource_group_name, setup['deployment_storage_name'],
-            setup['deployment_storage_container_name'])
+        if setup.get('blob_service_client') is not None:
+            setup['blob_service_client'].delete_container(setup['deployment_storage_container_name'])
+        else:
+            delete_storage_container(
+                cmd, resource_group_name, setup['deployment_storage_name'],
+                setup['deployment_storage_container_name'])
     if setup.get('user_assigned_identity_created'):
         identity = setup['user_assigned_identity']
         identity_resource_group = parse_resource_id(identity.id)['resource_group']
@@ -1635,8 +1913,12 @@ def _cleanup_flex_deployment_storage(cmd, resource_group_name, setup):
 
 
 def _prepare_flex_deployment_storage_identity(cmd, resource_group_name, name, storage_setup,
-                                              existing_identity=None):
-    """Attach the deployment identity and grant any missing storage role."""
+                                              existing_identity=None, allow_role_assignment=True):
+    """Attach the deployment identity and grant any missing storage role.
+
+    With allow_role_assignment=False, no role is assigned: the caller has verified that the identity already
+    has access, or that its access comes from the source app's role assignments.
+    """
     auth_type = storage_setup['function_app_config']['deployment']['storage']['authentication']['type']
     changes = {'identity_added': False, 'role_assignment_id': None, 'auth_type': auth_type}
 
@@ -1650,20 +1932,21 @@ def _prepare_flex_deployment_storage_identity(cmd, resource_group_name, name, st
             }
             changes['identity_added'] = identity_id.lower() not in existing_user_identities
             assign_identity(cmd, resource_group_name, name, [identity_id])
-            if not _has_deployment_storage_role_assignment_on_resource(
-                    cmd.cli_ctx, storage_setup['deployment_storage'], identity.principal_id):
-                assignment = _assign_deployment_storage_managed_identity_role(
-                    cmd.cli_ctx, storage_setup['deployment_storage'], identity.principal_id)
-                changes['role_assignment_id'] = assignment.id
-            else:
-                logger.warning("User assigned identity '%s' already has the role assignment on "
-                               "the storage account '%s'",
-                               identity.principal_id, storage_setup['deployment_storage_name'])
+            if allow_role_assignment:
+                if not _has_deployment_storage_role_assignment_on_resource(
+                        cmd.cli_ctx, storage_setup['deployment_storage'], identity.principal_id):
+                    assignment = _assign_deployment_storage_managed_identity_role(
+                        cmd.cli_ctx, storage_setup['deployment_storage'], identity.principal_id)
+                    changes['role_assignment_id'] = assignment.id
+                else:
+                    logger.warning("User assigned identity '%s' already has the role assignment on "
+                                   "the storage account '%s'",
+                                   identity.principal_id, storage_setup['deployment_storage_name'])
         elif auth_type == 'SystemAssignedIdentity':
             existing_identity_type = str(getattr(existing_identity, 'type', '')).lower()
             changes['identity_added'] = 'systemassigned' not in existing_identity_type.replace('_', '')
             identity = assign_identity(cmd, resource_group_name, name, ['[system]'])
-            if not _has_deployment_storage_role_assignment_on_resource(
+            if allow_role_assignment and not _has_deployment_storage_role_assignment_on_resource(
                     cmd.cli_ctx, storage_setup['deployment_storage'], identity.principal_id):
                 assignment = _assign_deployment_storage_managed_identity_role(
                     cmd.cli_ctx, storage_setup['deployment_storage'], identity.principal_id)
@@ -1691,10 +1974,7 @@ def _rollback_flex_deployment_storage_identity(cmd, resource_group_name, name, c
 
 def _build_flex_function_app_config(deployment_storage_value, deployment_storage_auth_config, flex_sku,
                                     instance_memory, maximum_instance_count, always_ready_instances):
-    always_ready_config = [{
-        "name": key,
-        "instanceCount": max(0, validate_and_convert_to_int(key, value))
-    } for key, value in _parse_key_value_pairs(always_ready_instances).items()]
+    always_ready_config = _build_flex_always_ready_config(always_ready_instances)
     default_instance_memory = [x for x in flex_sku['instanceMemoryMB'] if x['isDefault'] is True][0]
     runtime = flex_sku['functionAppConfigProperties']['runtime']
 
@@ -1714,6 +1994,77 @@ def _build_flex_function_app_config(deployment_storage_value, deployment_storage
             "maximumInstanceCount": maximum_instance_count or flex_sku['maximumInstanceCount']['defaultValue'],
             "instanceMemoryMB": instance_memory or default_instance_memory['size'],
             "alwaysReady": always_ready_config
+        }
+    }
+
+
+def _build_flex_always_ready_config(always_ready_instances):
+    return [{
+        "name": key,
+        "instanceCount": max(0, validate_and_convert_to_int(key, value))
+    } for key, value in _parse_key_value_pairs(always_ready_instances).items()]
+
+
+def _is_flex_registry_storage(deployment_storage):
+    """Registry is the service-side deployment storage type created by --deployment-image."""
+    return (deployment_storage.get("type") or "").lower() == "registry"
+
+
+def _flex_registry_config_from_site(site):
+    config = getattr(getattr(site, 'properties', None), 'function_app_config', None)
+    if config and _is_flex_registry_storage((config.get('deployment') or {}).get('storage') or {}):
+        return config
+    return None
+
+
+def _build_flex_registry_authentication(auth_type, identity=None, username_setting=None, password_setting=None):
+    """Return the Registry authentication object for exactly one mode, or None when no auth argument is given."""
+    basic_args = (username_setting, password_setting)
+    if auth_type is None:
+        if identity is not None or any(arg is not None for arg in basic_args):
+            raise RequiredArgumentMissingError('--deployment-image-auth-type is required when specifying '
+                                               'Registry authentication arguments.')
+        return None
+    if identity is not None and auth_type != 'UserAssignedIdentity':
+        raise ArgumentUsageError('--deployment-image-identity is only valid with '
+                                 '--deployment-image-auth-type UserAssignedIdentity.')
+    if any(arg is not None for arg in basic_args) and auth_type != 'Basic':
+        raise ArgumentUsageError('--deployment-image-username-setting and --deployment-image-password-setting '
+                                 'are only valid with --deployment-image-auth-type Basic.')
+
+    authentication = {"type": auth_type}
+    if auth_type == 'UserAssignedIdentity':
+        if not identity:
+            raise RequiredArgumentMissingError('--deployment-image-identity is required with '
+                                               '--deployment-image-auth-type UserAssignedIdentity.')
+        authentication["userAssignedIdentityResourceId"] = identity
+    elif auth_type == 'Basic':
+        if not username_setting or not password_setting:
+            raise RequiredArgumentMissingError('--deployment-image-username-setting and '
+                                               '--deployment-image-password-setting are required with '
+                                               '--deployment-image-auth-type Basic.')
+        authentication["usernameSettingName"] = username_setting
+        authentication["passwordSettingName"] = password_setting
+    return authentication
+
+
+def _build_flex_registry_function_app_config(image, authentication, instance_memory, maximum_instance_count,
+                                             always_ready_instances):
+    return {
+        "deployment": {
+            "storage": {
+                "type": "Registry",
+                "value": image,
+                "authentication": authentication
+            }
+        },
+        "scaleAndConcurrency": {
+            "maximumInstanceCount": maximum_instance_count or FLEX_DEFAULT_MAXIMUM_INSTANCE_COUNT,
+            "instanceMemoryMB": instance_memory or FLEX_DEFAULT_INSTANCE_MEMORY_MB,
+            "alwaysReady": _build_flex_always_ready_config(always_ready_instances)
+        },
+        "siteUpdateStrategy": {
+            "type": "Recreate"
         }
     }
 
@@ -1745,7 +2096,8 @@ def revert_flex_migration(cmd, source_resource_group, source_name):
     return get_functionapp(cmd, source_resource_group, source_name)
 
 
-def _migrate_app_settings(cmd, source_resource_group, source_name, resource_group, name, storage_account):
+def _migrate_app_settings(cmd, source_resource_group, source_name, resource_group, name, storage_account,
+                          host_storage_reused=False, deployment_storage_setting=None):
     print(f"\nMigrating app settings from source function app '{source_name}' to target function app '{name}'...")
 
     try:
@@ -1781,6 +2133,14 @@ def _migrate_app_settings(cmd, source_resource_group, source_name, resource_grou
         migrated_app_settings = []
         for setting in source_app_settings:
             setting_name = setting['name'].upper()
+
+            # The source's host storage settings were copied unchanged when the app was created.
+            if host_storage_reused and setting_name.startswith('AZUREWEBJOBSSTORAGE'):
+                continue
+
+            # Keep the deployment storage connection string that was configured for the target app.
+            if deployment_storage_setting and setting_name == deployment_storage_setting.upper():
+                continue
 
             # for the storage account, we format the app setting just like the source app
             if setting_name == 'AZUREWEBJOBSSTORAGE':
@@ -2155,7 +2515,9 @@ def _migrate_role_assignments(cmd, source_role_assignments, target_principal_id)
                 role=role_name,
                 scope=scope,
                 assignee_object_id=target_principal_id,
-                assignee_principal_type='ServicePrincipal'
+                assignee_principal_type='ServicePrincipal',
+                condition=assignment.get('condition'),
+                condition_version=assignment.get('conditionVersion')
             )
 
             print(f"Created role assignment for scope '{scope}' with role "
@@ -3743,6 +4105,16 @@ def _convert_webapp_to_docker(cmd, name, resource_group, slot, yes=False):
     logger.warning("Webapp '%s' converted to classic custom container (docker) mode.", name)
 
 
+def _persist_identity_update(cmd, resource_group_name, name, slot, webapp):
+    """Preserve Registry deployment settings while identity commands update the full site."""
+    registry_config = _flex_registry_config_from_site(webapp)
+    if registry_config:
+        _prepare_flex_registry_config_for_update(registry_config)
+    poller = _generic_site_operation(cmd.cli_ctx, resource_group_name, name, 'begin_create_or_update',
+                                     extra_parameter=webapp, slot=slot)
+    return LongRunningOperation(cmd.cli_ctx)(poller)
+
+
 def assign_identity(cmd, resource_group_name, name, assign_identities=None, role='Contributor', slot=None, scope=None):
     ManagedServiceIdentity, ResourceIdentityType = cmd.get_models('ManagedServiceIdentity',
                                                                   'ManagedServiceIdentityType')
@@ -3776,9 +4148,7 @@ def assign_identity(cmd, resource_group_name, name, assign_identities=None, role
             for identity in external_identities:
                 webapp.identity.user_assigned_identities[identity] = UserAssignedIdentitiesValue()
 
-        poller = _generic_site_operation(cmd.cli_ctx, resource_group_name, name, 'begin_create_or_update',
-                                         extra_parameter=webapp, slot=slot)
-        return LongRunningOperation(cmd.cli_ctx)(poller)
+        return _persist_identity_update(cmd, resource_group_name, name, slot, webapp)
 
     from azure.cli.core.commands.arm import assign_identity as _assign_identity
     webapp = _assign_identity(cmd.cli_ctx, getter, setter, identity_role=role, identity_scope=scope)
@@ -3832,8 +4202,7 @@ def remove_identity(cmd, resource_group_name, name, remove_identities=None, slot
             for identity in list(existing_identities):
                 webapp.identity.user_assigned_identities[identity] = UserAssignedIdentitiesValue()
 
-        poller = _generic_site_operation(cmd.cli_ctx, resource_group_name, name, 'begin_create_or_update', slot, webapp)
-        return LongRunningOperation(cmd.cli_ctx)(poller)
+        return _persist_identity_update(cmd, resource_group_name, name, slot, webapp)
 
     from azure.cli.core.commands.arm import assign_identity as _assign_identity
     webapp = _assign_identity(cmd.cli_ctx, getter, setter)
@@ -3987,6 +4356,166 @@ def start_webapp(cmd, resource_group_name, name, slot=None):
 
 def restart_webapp(cmd, resource_group_name, name, slot=None):
     return _generic_site_operation(cmd.cli_ctx, resource_group_name, name, 'restart', slot)
+
+
+def _egress_enum(value, choices, argument):
+    for choice in choices:
+        if isinstance(value, str) and value.lower() == choice.lower():
+            return choice
+    raise InvalidArgumentValueError("{} must be one of: {}.".format(argument, ', '.join(choices)))
+
+
+def _validate_egress_name(value, argument, max_length=None):
+    if (not isinstance(value, str) or not value or value[-1].isspace() or
+            (max_length is not None and len(value) > max_length)):
+        raise InvalidArgumentValueError(
+            "{} must be nonempty and must not end in whitespace{}."
+            .format(argument, ", with at most {} characters".format(max_length) if max_length else ""))
+
+
+def _build_egress_connection(connection_name=None, protocol=None, auth=None, source='AppSettings',
+                             host_setting=None, credential_setting=None, username_setting=None, value_setting=None,
+                             identity_resource_id=None, identity_scope=None,
+                             credential_header=None, credential_format=None):
+    from ._constants import EGRESS_PROTOCOLS, EGRESS_AUTH_TYPES, EGRESS_SOURCES
+
+    for argument, value in [('name', connection_name), ('protocol', protocol), ('auth', auth)]:
+        if value is None:
+            raise RequiredArgumentMissingError("Egress connections require '{}'.".format(argument))
+    _validate_egress_name(connection_name, 'Connection name', max_length=256)
+    settings = {}
+    setting_names = set()
+    for role, setting in [('Host', host_setting), ('Credential', credential_setting),
+                          ('Username', username_setting), ('Value', value_setting)]:
+        if setting is not None:
+            _validate_egress_name(setting, '{} setting name'.format(role))
+            if setting.lower() in setting_names:
+                raise InvalidArgumentValueError("Each setting name can have only one role in a connection.")
+            setting_names.add(setting.lower())
+            settings[setting] = {'role': role}
+    if not settings:
+        raise RequiredArgumentMissingError(
+            "Specify at least one of host-setting, credential-setting, username-setting, or value-setting.")
+    connection = {
+        'protocol': _egress_enum(protocol, EGRESS_PROTOCOLS, 'Protocol'),
+        'auth': _egress_enum(auth, EGRESS_AUTH_TYPES, 'Authentication'),
+        'source': _egress_enum(source, EGRESS_SOURCES, 'Source'),
+        'settings': settings,
+    }
+    if identity_resource_id is not None:
+        connection['identityResourceId'] = identity_resource_id
+    if identity_scope is not None:
+        connection['identityScope'] = identity_scope
+    if credential_format is not None and credential_header is None:
+        raise RequiredArgumentMissingError("Specify credential-header when using credential-format.")
+    if credential_header is not None:
+        connection['credentialInjection'] = {'header': credential_header}
+        if credential_format is not None:
+            connection['credentialInjection']['format'] = credential_format
+    return connection_name, connection
+
+
+def show_egress_config(cmd, resource_group_name, name, slot=None):
+    args = {'resource_group': resource_group_name, 'name': name}
+    command = EgressConfigShow
+    if slot:
+        args['slot'] = slot
+        command = SlotEgressConfigShow
+    return command(cli_ctx=cmd.cli_ctx)(command_args=args)
+
+
+# Generated serialization omits the empty properties container needed to clear the configuration.
+class _EgressConfigClear(EgressConfigCreate):
+    class EgressConfigsCreateOrUpdateEgressConfig(
+            EgressConfigCreate.EgressConfigsCreateOrUpdateEgressConfig):
+        @property
+        def content(self):
+            return {'properties': {}}
+
+
+class _SlotEgressConfigClear(SlotEgressConfigCreate):
+    class EgressConfigSlotConfigsCreateOrUpdateEgressConfigSlot(
+            SlotEgressConfigCreate.EgressConfigSlotConfigsCreateOrUpdateEgressConfigSlot):
+        @property
+        def content(self):
+            return {'properties': {}}
+
+
+def _put_egress_config(cmd, resource_group_name, name, connections=None, enabled=None, slot=None):
+    args = {'resource_group': resource_group_name, 'name': name}
+    if connections is not None:
+        args['connections'] = connections
+    if enabled is not None:
+        args['enabled'] = enabled
+    command = EgressConfigCreate
+    if slot:
+        args['slot'] = slot
+        command = SlotEgressConfigCreate
+    if connections is None and enabled is None:
+        command = _SlotEgressConfigClear if slot else _EgressConfigClear
+    return command(cli_ctx=cmd.cli_ctx)(command_args=args)
+
+
+def set_egress_config(cmd, resource_group_name, name, enabled=None, slot=None):
+    if enabled is None:
+        raise RequiredArgumentMissingError("Specify --enabled true or --enabled false.")
+    if not isinstance(enabled, bool):
+        raise InvalidArgumentValueError("Specify true or false for --enabled.")
+    enabled = 'Enabled' if enabled else 'Disabled'
+    config = show_egress_config(cmd, resource_group_name, name, slot).get('properties') or {}
+    connections = config.get('connections') or {}
+    if not connections:
+        raise InvalidArgumentValueError(
+            "Cannot update the egress enabled state without a connection. Add a connection using "
+            "`az webapp config egress connection add`, then retry.")
+    return _put_egress_config(cmd, resource_group_name, name, connections, enabled, slot)
+
+
+def _find_egress_connection(connections, connection_name):
+    _validate_egress_name(connection_name, '--connection-name', max_length=256)
+    for key in connections:
+        if key.lower() == connection_name.lower():
+            return key
+    raise ResourceNotFoundError("Egress connection '{}' was not found.".format(connection_name))
+
+
+def add_egress_connection(cmd, resource_group_name, name, connection_name, protocol, auth, source='AppSettings',
+                          host_setting=None, credential_setting=None, username_setting=None, value_setting=None,
+                          identity_resource_id=None, identity_scope=None,
+                          credential_header=None, credential_format=None, slot=None):
+    _, connection = _build_egress_connection(
+        connection_name, protocol, auth, source, host_setting, credential_setting, username_setting, value_setting,
+        identity_resource_id, identity_scope, credential_header, credential_format)
+    config = show_egress_config(cmd, resource_group_name, name, slot).get('properties') or {}
+    connections = dict(config.get('connections') or {})
+    key = next((key for key in connections if key.lower() == connection_name.lower()), connection_name)
+    connections[key] = connection
+    enabled = config.get('enabled')
+    if enabled is None:
+        enabled = 'Disabled'
+    result = _put_egress_config(cmd, resource_group_name, name, connections, enabled, slot)
+    result_connections = (result.get('properties') or {}).get('connections') or {}
+    return result_connections[_find_egress_connection(result_connections, connection_name)]
+
+
+def remove_egress_connection(cmd, resource_group_name, name, connection_name, slot=None, yes=False):
+    config = show_egress_config(cmd, resource_group_name, name, slot).get('properties') or {}
+    connections = dict(config.get('connections') or {})
+    del connections[_find_egress_connection(connections, connection_name)]
+    if not connections:
+        from azure.cli.core.util import user_confirmation
+
+        logger.warning("Removing the last connection clears the entire egress configuration, "
+                       "including its enabled state.")
+        user_confirmation("Are you sure you want to remove the last egress connection?", yes=yes)
+    enabled = config.get('enabled') if connections else None
+    _put_egress_config(cmd, resource_group_name, name, connections or None, enabled, slot)
+
+
+def show_egress_connection(cmd, resource_group_name, name, connection_name, slot=None):
+    config = show_egress_config(cmd, resource_group_name, name, slot).get('properties') or {}
+    connections = config.get('connections') or {}
+    return connections[_find_egress_connection(connections, connection_name)]
 
 
 def get_site_configs(cmd, resource_group_name, name, slot=None):
@@ -4158,7 +4687,20 @@ def get_deployment_configs(cmd, resource_group_name, name):
 def update_deployment_configs(cmd, resource_group_name, name,  # pylint: disable=too-many-branches
                               deployment_storage_name=None,
                               deployment_storage_container_name=None, deployment_storage_auth_type=None,
-                              deployment_storage_auth_value=None):
+                              deployment_storage_auth_value=None, deployment_image=None,
+                              deployment_image_auth_type=None, deployment_image_identity=None,
+                              deployment_image_username_setting=None, deployment_image_password_setting=None):
+
+    registry_authentication = _build_flex_registry_authentication(
+        deployment_image_auth_type, deployment_image_identity, deployment_image_username_setting,
+        deployment_image_password_setting)
+    if deployment_image is not None or registry_authentication is not None:
+        if any(arg is not None for arg in (deployment_storage_name, deployment_storage_container_name,
+                                           deployment_storage_auth_type, deployment_storage_auth_value)):
+            raise MutuallyExclusiveArgumentError('--deployment-image arguments cannot be used with '
+                                                 '--deployment-storage arguments.')
+        return _update_flex_registry_deployment_config(cmd, resource_group_name, name, deployment_image,
+                                                       registry_authentication)
 
     if (deployment_storage_name is not None) != (deployment_storage_container_name is not None):
         raise ArgumentUsageError("Please provide both --deployment-storage-name and "
@@ -4179,6 +4721,9 @@ def update_deployment_configs(cmd, resource_group_name, name,  # pylint: disable
     functionapp = get_raw_functionapp(cmd.cli_ctx, resource_group_name, name)
 
     functionapp_deployment_storage = functionapp["properties"]["functionAppConfig"]["deployment"]["storage"]
+    if _is_flex_registry_storage(functionapp_deployment_storage):
+        raise ValidationError('This function app uses Registry deployment storage. Use the --deployment-image '
+                              'arguments to update it.')
 
     deployment_storage = None
 
@@ -4254,6 +4799,31 @@ def update_deployment_configs(cmd, resource_group_name, name,  # pylint: disable
     return result.get("properties", {}).get("functionAppConfig", {}).get("deployment", {})
 
 
+def _update_flex_registry_deployment_config(cmd, resource_group_name, name, image, authentication):
+    functionapp = get_raw_functionapp(cmd.cli_ctx, resource_group_name, name, api_version=FLEX_REGISTRY_API_VERSION)
+    function_app_config = functionapp["properties"]["functionAppConfig"]
+    storage = function_app_config["deployment"]["storage"]
+    if not _is_flex_registry_storage(storage) and (not image or authentication is None):
+        raise RequiredArgumentMissingError('--deployment-image and --deployment-image-auth-type are required to '
+                                           'switch to Registry deployment storage.')
+
+    storage["type"] = "Registry"
+    if image is not None:
+        storage["value"] = image
+    if authentication is not None:
+        storage["authentication"] = authentication
+
+    if not storage.get("value"):
+        raise RequiredArgumentMissingError('Registry deployment storage requires a non-empty image. '
+                                           'Specify --deployment-image.')
+    if not (storage.get("authentication") or {}).get("type"):
+        raise RequiredArgumentMissingError('Registry deployment storage requires an authentication type. '
+                                           'Specify --deployment-image-auth-type.')
+
+    result = _update_flex_functionapp_config(cmd, resource_group_name, name, functionapp)
+    return result.get("properties", {}).get("functionAppConfig", {}).get("deployment", {})
+
+
 # for any modifications to the non-optional parameters, adjust the reflection logic accordingly
 # in the method
 # pylint: disable=unused-argument
@@ -4293,8 +4863,9 @@ def update_site_configs(cmd, resource_group_name, name, slot=None, number_of_wor
             helper = _StackRuntimeHelper(cmd, linux=config_is_linux, windows=not config_is_linux)
             match = helper.resolve(runtime, linux=config_is_linux)
             if not match:
-                raise ValidationError("Linux Runtime '{}' is not supported."
-                                      "Run 'az webapp list-runtimes --os-type linux' to cross check".format(runtime))
+                raise ValidationError("Linux Runtime '{}' is not supported. Run '{}' for supported runtimes."
+                                      .format(runtime.replace('|', ':'),
+                                              get_linux_runtime_list_command(runtime)))
             helper.get_site_config_setter(match, linux=config_is_linux)(cmd=cmd, stack=match, site_config=configs)
         else:
             helper = _StackRuntimeHelper(cmd, linux=config_is_linux, windows=not config_is_linux)
@@ -4455,15 +5026,33 @@ def update_configuration_polling(cmd, resource_group_name, name, slot, configs):
             raise CLIError(ex)
 
 
-def update_flex_functionapp(cmd, resource_group_name, name, functionapp):
+def update_flex_functionapp(cmd, resource_group_name, name, functionapp, api_version='2023-12-01'):
     from azure.cli.core.commands.client_factory import get_subscription_id
     subscription_id = get_subscription_id(cmd.cli_ctx)
     url_base = 'subscriptions/{}/resourceGroups/{}/providers/Microsoft.Web/sites/{}?api-version={}'
-    url = url_base.format(subscription_id, resource_group_name, name, '2023-12-01')
+    url = url_base.format(subscription_id, resource_group_name, name, api_version)
     request_url = cmd.cli_ctx.cloud.endpoints.resource_manager + url
     body = json.dumps(functionapp)
     response = send_raw_request(cmd.cli_ctx, "PUT", request_url, body=body)
     return response.json()
+
+
+def _prepare_flex_registry_config_for_update(function_app_config):
+    # GET may include null fields from other auth modes and a null runtime; Registry PUT must omit them.
+    function_app_config.pop("runtime", None)
+    storage = function_app_config["deployment"]["storage"]
+    storage["authentication"] = {key: value for key, value in storage["authentication"].items()
+                                 if value is not None}
+
+
+def _update_flex_functionapp_config(cmd, resource_group_name, name, functionapp):
+    function_app_config = functionapp["properties"]["functionAppConfig"]
+    storage = function_app_config["deployment"]["storage"]
+    if _is_flex_registry_storage(storage):
+        _prepare_flex_registry_config_for_update(function_app_config)
+        return update_flex_functionapp(cmd, resource_group_name, name, functionapp,
+                                       api_version=FLEX_REGISTRY_API_VERSION)
+    return update_flex_functionapp(cmd, resource_group_name, name, functionapp)
 
 
 def delete_always_ready_settings(cmd, resource_group_name, name, setting_names):
@@ -4475,7 +5064,7 @@ def delete_always_ready_settings(cmd, resource_group_name, name, setting_names):
 
     functionapp["properties"]["functionAppConfig"]["scaleAndConcurrency"]["alwaysReady"] = updated_always_ready_config
 
-    result = update_flex_functionapp(cmd, resource_group_name, name, functionapp)
+    result = _update_flex_functionapp_config(cmd, resource_group_name, name, functionapp)
 
     return result.get("properties", {}).get("functionAppConfig", {}).get(
         "scaleAndConcurrency", {})
@@ -4490,6 +5079,10 @@ def get_runtime_config(cmd, resource_group_name, name):
 
 def update_runtime_config(cmd, resource_group_name, name, runtime_version):
     functionapp = get_raw_functionapp(cmd.cli_ctx, resource_group_name, name)
+    storage = functionapp["properties"]["functionAppConfig"]["deployment"]["storage"]
+    if _is_flex_registry_storage(storage):
+        raise ValidationError('Registry deployment storage has no runtime. Use functionapp deployment config set '
+                              'to update the container image.')
 
     runtime_info = _get_functionapp_runtime_info(cmd, resource_group_name, name, None, True)
     runtime = runtime_info['app_runtime']
@@ -4533,7 +5126,7 @@ def update_always_ready_settings(cmd, resource_group_name, name, settings):
 
     functionapp["properties"]["functionAppConfig"]["scaleAndConcurrency"]["alwaysReady"] = updated_always_ready_config
 
-    result = update_flex_functionapp(cmd, resource_group_name, name, functionapp)
+    result = _update_flex_functionapp_config(cmd, resource_group_name, name, functionapp)
 
     return result.get("properties", {}).get("functionAppConfig", {}).get(
         "scaleAndConcurrency", {})
@@ -4573,7 +5166,7 @@ def update_scale_config(cmd, resource_group_name, name, maximum_instance_count=N
 
     functionapp["properties"]["functionAppConfig"]["scaleAndConcurrency"] = scale_config
 
-    result = update_flex_functionapp(cmd, resource_group_name, name, functionapp)
+    result = _update_flex_functionapp_config(cmd, resource_group_name, name, functionapp)
 
     return result.get("properties", {}).get("functionAppConfig", {}).get(
         "scaleAndConcurrency", {})
@@ -4611,7 +5204,7 @@ def set_update_strategy_config(cmd, resource_group_name, name, strategy_type):
 
     functionapp["properties"]["functionAppConfig"]["siteUpdateStrategy"]["type"] = matched_type
 
-    result = update_flex_functionapp(cmd, resource_group_name, name, functionapp)
+    result = _update_flex_functionapp_config(cmd, resource_group_name, name, functionapp)
 
     return result.get("properties", {}).get("functionAppConfig", {}).get(
         "siteUpdateStrategy", {})
@@ -5149,25 +5742,17 @@ def create_functionapp_slot(cmd, resource_group_name, name, slot, configuration_
     return result
 
 
-def _resolve_storage_account_resource_group(cmd, name):
-    from azure.cli.command_modules.storage.operations.account import list_storage_accounts
-    accounts = [a for a in list_storage_accounts(cmd) if a.name == name]
-    if accounts:
-        return parse_resource_id(accounts[0].id).get("resource_group")
-
-
-def _set_site_config_storage_keys(cmd, site_config):
-    from azure.cli.command_modules.storage._client_factory import cf_sa_for_keys
-
-    for _, acct in site_config.azure_storage_accounts.items():
+def _set_site_config_storage_keys(cmd, resource_group_name, webapp, source_slot, site_config):
+    # The site config response omits storage mount access keys. Copy the access keys stored on the
+    # configuration source itself, matched by mount name.
+    stored = _generic_site_operation(cmd.cli_ctx, resource_group_name, webapp,
+                                     'list_azure_storage_accounts', source_slot)
+    stored_mounts = (stored.properties if stored else None) or {}
+    for custom_id, acct in site_config.azure_storage_accounts.items():
         if acct.access_key is None:
-            scf = cf_sa_for_keys(cmd.cli_ctx, None)
-            acct_rg = _resolve_storage_account_resource_group(cmd, acct.account_name)
-            keys = scf.list_keys(acct_rg, acct.account_name, logging_enable=False).keys_property
-            if keys:
-                key = keys[0]
-                logger.info("Retreived key %s", key.key_name)
-                acct.access_key = key.value
+            source_mount = stored_mounts.get(custom_id)
+            if source_mount is not None:
+                acct.access_key = source_mount.access_key
 
 
 def update_slot_configuration_from_source(cmd, client, resource_group_name, webapp, slot, configuration_source=None,
@@ -5178,8 +5763,9 @@ def update_slot_configuration_from_source(cmd, client, resource_group_name, weba
     site_config = get_site_configs(cmd, resource_group_name, webapp,
                                    None if clone_from_prod else configuration_source)
     if site_config.azure_storage_accounts:
-        logger.warning("The configuration source has storage accounts. Looking up their access keys...")
-        _set_site_config_storage_keys(cmd, site_config)
+        logger.warning("The configuration source has storage accounts. Copying their settings from the source...")
+        _set_site_config_storage_keys(cmd, resource_group_name, webapp,
+                                      None if clone_from_prod else configuration_source, site_config)
 
     _generic_site_operation(cmd.cli_ctx, resource_group_name, webapp,
                             'update_configuration', slot, site_config)
@@ -5463,11 +6049,18 @@ def create_app_service_plan(cmd, resource_group_name, name, is_linux, hyper_v, p
                             default_identity=None, rdp_enabled=None, vnet=None, subnet=None,
                             registry_adapters=None, install_scripts=None, storage_mounts=None,
                             enriched_errors=False):
+    if hyper_v and is_managed_instance:
+        raise MutuallyExclusiveArgumentError(
+            '--hyper-v and --is-managed-instance cannot be used together because Windows Containers '
+            'are not supported in Managed Instance on Azure App Service.')
+
     if is_linux is None:
-        is_linux = not hyper_v
-    elif is_linux and hyper_v:
-        raise MutuallyExclusiveArgumentError('--hyper-v creates a Windows container plan and cannot be combined '
-                                             'with --is-linux true. Omit --is-linux or use "--is-linux false".')
+        is_linux = not (hyper_v or is_managed_instance)
+    elif is_linux and (hyper_v or is_managed_instance):
+        windows_plan_argument = '--hyper-v' if hyper_v else '--is-managed-instance'
+        raise MutuallyExclusiveArgumentError(
+            '{} creates a Windows plan and cannot be combined with --is-linux true. '
+            'Omit --is-linux or use "--is-linux false".'.format(windows_plan_argument))
 
     if sku is None:
         sku = 'P0V3' if is_linux else 'B1'
@@ -6422,10 +7015,10 @@ def connect_to_plan_instance(cmd, resource_group_name, name, instance_name,
     if not password_value:
         raise UnclassifiedUserFault("Double check that the app service plan is set with rdp-enabled and try again.")
 
+    _copy_string_to_clipboard(password_value)
     logger.warning("Use the following credentials to login:")
     logger.warning("RDP username: Administrator")
     logger.warning("RDP password: [copied to clipboard]")
-    _copy_string_to_clipboard(password_value)
 
     # 4. Invoke the Bastion RDP command
     bastion_cmd = [
@@ -6439,8 +7032,17 @@ def connect_to_plan_instance(cmd, resource_group_name, name, instance_name,
 
 
 def _copy_string_to_clipboard(string_value):
-    from azure.cli.core.util import run_cmd
-    run_cmd(["cmd.exe", "/c", "echo", "|", "set", "/p={}|".format(string_value), "clip"], check=False)
+    import subprocess
+    from azure.cli.core.util import get_safe_executable_path
+
+    clip_path = get_safe_executable_path('clip.exe')
+    if not clip_path:
+        raise ValidationError("Unable to locate clip.exe to copy the RDP password to the clipboard.")
+
+    try:
+        subprocess.run([clip_path], input=string_value.encode(), check=True)
+    except (OSError, subprocess.CalledProcessError) as ex:
+        raise CLIInternalError("Failed to copy the RDP password to the clipboard.") from ex
 
 
 def show_backup_configuration(cmd, resource_group_name, webapp_name, slot=None):
@@ -7763,7 +8365,8 @@ def _parse_startup_summary_body(body, target_machine):
 def _fetch_startup_summaries(cmd, resource_group, name, slot, instance, runtime_items):
     """Call KuduLite /api/startuplogs/summary once for the app. When --instance is set
     and we have a matching runtime item, forward the machine filter so KuduLite only
-    walks that worker's log directory. Returns (startup_by_machine, app_wide_fetch_status)."""
+    walks that worker's log directory. Returns
+    (startup_by_machine, app_wide_fetch_status, startup_summary_url)."""
     import requests
     scm_url = _get_scm_url(cmd, resource_group, name, slot)
     headers = get_scm_site_headers(cmd.cli_ctx, name, resource_group, slot)
@@ -7772,7 +8375,8 @@ def _fetch_startup_summaries(cmd, resource_group, name, slot, instance, runtime_
     if instance and len(runtime_items) == 1:
         target_machine = runtime_items[0].get('machineName')
 
-    summary_url = '{}/api/startuplogs/summary'.format(scm_url)
+    startup_summary_url = '{}/api/startuplogs/summary'.format(scm_url)
+    summary_url = startup_summary_url
     if target_machine:
         summary_url = '{}?instance={}'.format(summary_url, quote(target_machine, safe=''))
 
@@ -7783,7 +8387,7 @@ def _fetch_startup_summaries(cmd, resource_group, name, slot, instance, runtime_
         logger.warning("Failed to call '%s': %s", summary_url, ex)
         return startup_by_machine, (
             "Failed to reach SCM startup summary endpoint ({}: {}).".format(
-                ex.__class__.__name__, ex))
+                ex.__class__.__name__, ex)), startup_summary_url
 
     if summary_response.status_code != 200:
         # Common non-200s:
@@ -7794,7 +8398,7 @@ def _fetch_startup_summaries(cmd, resource_group, name, slot, instance, runtime_
             "Startup summary is not available for this app. "
             "This feature requires a platform version that has "
             "not rolled out to your app's region yet."
-        )
+        ), startup_summary_url
 
     try:
         body = summary_response.json()
@@ -7805,10 +8409,10 @@ def _fetch_startup_summaries(cmd, resource_group, name, slot, instance, runtime_
         # Plaintext body (e.g. WEBSITE_DISABLE_CONTAINER_STARTUP_LOGS notice) —
         # applies app-wide, hoist to instance-level SummaryFetchStatus later.
         text = (summary_response.text or '').strip()
-        return startup_by_machine, (text or None)
+        return startup_by_machine, (text or None), startup_summary_url
 
     startup_by_machine, notice = _parse_startup_summary_body(body, target_machine)
-    return startup_by_machine, notice
+    return startup_by_machine, notice, startup_summary_url
 
 
 def _correlate_startups_with_runtime(runtime_items, startup_by_machine, app_wide_fetch_status):
@@ -7884,7 +8488,7 @@ def troubleshoot_status(cmd, resource_group, name, slot=None, instance=None, rep
         cmd, subscription_id, resource_group, name, slot_segment,
         arm_instance_id, api_version, instance, id_to_machine)
 
-    startup_by_machine, app_wide_fetch_status = _fetch_startup_summaries(
+    startup_by_machine, app_wide_fetch_status, startup_summary_url = _fetch_startup_summaries(
         cmd, resource_group, name, slot, instance, runtime_items)
 
     orphan_startups = _correlate_startups_with_runtime(
@@ -7898,10 +8502,74 @@ def troubleshoot_status(cmd, resource_group, name, slot=None, instance=None, rep
     if orphan_startups:
         payload['orphanStartups'] = orphan_startups
     if report:
+        payload['startupSummaryUrl'] = startup_summary_url
         from azure.cli.command_modules.appservice import _troubleshoot_status_report
         _troubleshoot_status_report.render_report(payload)
         return None
     return payload
+
+
+def show_webapp_runtime_version(cmd, resource_group_name, name, slot=None):
+    from azure.cli.core.azclierror import HTTPError
+    from azure.cli.core.commands.client_factory import get_subscription_id
+
+    _ensure_linux_webapp(
+        cmd, resource_group_name, name, slot,
+        command_label="'az webapp show-runtime-version'")
+
+    subscription_id = get_subscription_id(cmd.cli_ctx)
+    api_version = '2024-11-01'
+    slot_segment = '/slots/{}'.format(quote(slot, safe='')) if slot else ''
+    arm_url = (
+        '{rm}/subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.Web'
+        '/sites/{name}{slot_seg}/runtimeVersion?api-version={ver}'
+    ).format(
+        rm=cmd.cli_ctx.cloud.endpoints.resource_manager.rstrip('/'),
+        sub=quote(subscription_id, safe=''),
+        rg=quote(resource_group_name, safe=''),
+        name=quote(name, safe=''),
+        slot_seg=slot_segment,
+        ver=api_version)
+
+    target = "slot '{}' of web app '{}'".format(slot, name) if slot else "web app '{}'".format(name)
+    unavailable_recommendation = (
+        'Ensure the web app uses a built-in Linux runtime stack and has started at least once. '
+        'Custom container images do not report a platform runtime version.')
+
+    try:
+        response = send_raw_request(cmd.cli_ctx, 'GET', arm_url)
+    except (HTTPError, HttpResponseError) as ex:
+        resp = getattr(ex, 'response', None)
+        status_code = getattr(resp, 'status_code', None) or getattr(ex, 'status_code', None)
+        if status_code == 404:
+            raise ResourceNotFoundError(
+                'Runtime version information is not available for {}.'.format(target),
+                recommendation=unavailable_recommendation) from ex
+        if status_code == 503:
+            raise AzureResponseError(
+                'Unable to read runtime version information for {} because the SCM container '
+                'or site is currently unavailable.'.format(target)) from ex
+        raise
+
+    try:
+        payload = response.json()
+    except ValueError as ex:
+        raise AzureResponseError('The runtimeVersion endpoint returned invalid JSON.') from ex
+
+    if not isinstance(payload, dict):
+        raise AzureResponseError('The runtimeVersion endpoint returned an unexpected response.')
+
+    runtime_version = payload.get('runtimeVersion')
+    if runtime_version is None and isinstance(payload.get('properties'), dict):
+        runtime_version = payload['properties'].get('runtimeVersion')
+    if isinstance(runtime_version, str):
+        runtime_version = runtime_version.strip()
+    if not runtime_version:
+        raise ResourceNotFoundError(
+            'Runtime version information is not available for {}.'.format(target),
+            recommendation=unavailable_recommendation)
+
+    return {'runtimeVersion': runtime_version}
 
 
 def config_slot_auto_swap(cmd, resource_group_name, webapp, slot, auto_swap_slot=None, disable=None):
@@ -8789,7 +9457,7 @@ class _StackRuntimeHelper(_AbstractStackRuntimeHelper):
                 'os': stack.os,
                 'runtime': stack.runtime_family,
                 'version': stack.version_label or '',
-                'config': stack.display_name,
+                'config': stack.display_name.replace(self.DEFAULT_DELIMETER, ':'),
                 'support': support_status,
                 'end_of_life': stack.eol_date or '-',
             })
@@ -8980,8 +9648,9 @@ class _StackRuntimeHelper(_AbstractStackRuntimeHelper):
         return cls.DEFAULT_DELIMETER.join(filter(None, runtime))
 
     def resolve(self, display_name, linux=False):
-        display_name = self.standardize_node_runtime_name(display_name).lower()
-        stack = next((s for s in self.stacks if s.linux == linux and s.display_name.lower() == display_name), None)
+        display_name = self.standardize_runtime_name(display_name).lower()
+        stack = next((s for s in self.stacks if s.linux == linux and
+                      self.standardize_runtime_name(s.display_name).lower() == display_name), None)
         if stack is None:  # help convert previously acceptable stack names into correct ones if runtime not found
             old_to_new_windows = {
                 "node|12-lts": "node|12lts",
@@ -9074,6 +9743,25 @@ class _StackRuntimeHelper(_AbstractStackRuntimeHelper):
         match = re.fullmatch(r'node\|(\d+)(?:-?lts)?', runtime_name, re.IGNORECASE)
         if match and int(match.group(1)) >= 26:
             return "NODE|{}".format(match.group(1))
+        return runtime_name
+
+    @staticmethod
+    def standardize_dotnet_runtime_name(runtime_name):
+        match = re.fullmatch(r'dotnet(?:core)?\|(\d+)(?:\.0)?', runtime_name, re.IGNORECASE)
+        if match and int(match.group(1)) >= 11:
+            return "dotnet|{}".format(match.group(1))
+        return runtime_name
+
+    @classmethod
+    def standardize_runtime_name(cls, runtime_name):
+        if not runtime_name:
+            return runtime_name
+
+        runtime_family = runtime_name.split(cls.DEFAULT_DELIMETER, 1)[0].lower()
+        if runtime_family == NODE_RUNTIME_NAME:
+            return cls.standardize_node_runtime_name(runtime_name)
+        if runtime_family in (DOTNET_RUNTIME_NAME, NETCORE_RUNTIME_NAME):
+            return cls.standardize_dotnet_runtime_name(runtime_name)
         return runtime_name
 
     @classmethod
@@ -10060,9 +10748,16 @@ def create_functionapp(cmd, resource_group_name, name, storage_account, plan=Non
                        flexconsumption_location=None, deployment_storage_name=None,
                        deployment_storage_container_name=None, deployment_storage_auth_type=None,
                        deployment_storage_auth_value=None, zone_redundant=False, configure_networking_later=None,
-                       auto_generated_domain_name_label_scope=None):
+                       auto_generated_domain_name_label_scope=None, deployment_image=None,
+                       deployment_image_auth_type=None, deployment_image_identity=None,
+                       deployment_image_username_setting=None, deployment_image_password_setting=None,
+                       host_storage_app_settings=None, deployment_container_connection_string=None,
+                       allow_deployment_storage_role_assignment=True):
     # pylint: disable=too-many-statements, too-many-branches
-
+    # host_storage_app_settings, deployment_container_connection_string and
+    # allow_deployment_storage_role_assignment are internal (used by flex-migration) and not exposed as arguments.
+    if host_storage_app_settings is not None and (flexconsumption_location is None or deployment_image):
+        raise CLIInternalError("host_storage_app_settings is only supported for Flex Consumption blob deployments.")
     if functions_version is None and flexconsumption_location is None:
         logger.warning("No functions version specified so defaulting to 4.")
         functions_version = '4'
@@ -10146,6 +10841,26 @@ def create_functionapp(cmd, resource_group_name, name, storage_account, plan=Non
                                            "must be used with parameter --flexconsumption-location, please "
                                            "provide the name of the flex plan location using "
                                            "--flexconsumption-location.")
+
+    registry_authentication = _build_flex_registry_authentication(
+        deployment_image_auth_type, deployment_image_identity, deployment_image_username_setting,
+        deployment_image_password_setting)
+    is_flex_registry = deployment_image is not None or registry_authentication is not None
+    if is_flex_registry:
+        if flexconsumption_location is None:
+            raise RequiredArgumentMissingError('--deployment-image arguments must be used with '
+                                               '--flexconsumption-location.')
+        if not deployment_image or registry_authentication is None:
+            raise RequiredArgumentMissingError('--deployment-image and --deployment-image-auth-type are both required '
+                                               'to use Registry deployment storage.')
+        if any(arg is not None for arg in (runtime, runtime_version, environment, deployment_storage_name,
+                                           deployment_storage_container_name, deployment_storage_auth_type,
+                                           deployment_storage_auth_value, registry_server, registry_username,
+                                           registry_password)):
+            raise MutuallyExclusiveArgumentError(
+                '--deployment-image cannot be used with --runtime, --runtime-version, --environment, '
+                '--deployment-storage-* or --registry-* arguments. For registry credentials, use '
+                '--deployment-image-auth-type Basic with the names of the app settings that store them.')
 
     if flexconsumption_location is None:
         deployment_source_branch = deployment_source_branch or 'master'
@@ -10282,14 +10997,16 @@ def create_functionapp(cmd, resource_group_name, name, storage_account, plan=Non
     else:
         docker_registry_server_url = parse_docker_image_name(image, environment)
 
-    if is_linux and not runtime and (consumption_plan_location or not image):
+    if is_linux and not runtime and not is_flex_registry and (consumption_plan_location or not image):
         raise ArgumentUsageError(
             "usage error: --runtime RUNTIME required for linux functions apps without custom image.")
 
     if runtime is None and runtime_version is not None:
         raise ArgumentUsageError('Must specify --runtime to use --runtime-version')
 
-    if flexconsumption_location:
+    if is_flex_registry:
+        matched_runtime = None
+    elif flexconsumption_location:
         runtime_helper = _FlexFunctionAppStackRuntimeHelper(cmd, flexconsumption_location, runtime, runtime_version)
         matched_runtime = runtime_helper.resolve(runtime, runtime_version)
     else:
@@ -10319,7 +11036,11 @@ def create_functionapp(cmd, resource_group_name, name, storage_account, plan=Non
             raise ValidationError('The --vnet and --configure-networking-later flags are mutually exclusive.')
         functionapp_def.vnet_content_share_enabled = True
 
-    con_string = _validate_and_get_connection_string(cmd.cli_ctx, resource_group_name, storage_account)
+    if host_storage_app_settings is None:
+        con_string = _validate_and_get_connection_string(cmd.cli_ctx, resource_group_name, storage_account)
+    else:
+        # Reuse the source app's host storage settings unchanged; don't read the account's keys.
+        con_string = None
 
     if environment is not None:
         if docker_registry_server_url is not None:
@@ -10446,7 +11167,11 @@ def create_functionapp(cmd, resource_group_name, name, storage_account, plan=Non
     if flexconsumption_location is None:
         site_config.app_settings.append(NameValuePair(name='FUNCTIONS_EXTENSION_VERSION',
                                                       value=_get_extension_version_functionapp(functions_version)))
-    site_config.app_settings.append(NameValuePair(name='AzureWebJobsStorage', value=con_string))
+    if host_storage_app_settings is None:
+        site_config.app_settings.append(NameValuePair(name='AzureWebJobsStorage', value=con_string))
+    else:
+        for setting_name, setting_value in host_storage_app_settings.items():
+            site_config.app_settings.append(NameValuePair(name=setting_name, value=setting_value))
 
     # If plan is not flex, consumption or elastic premium, we need to set always on
     if (flexconsumption_location is None and consumption_plan_location is None and plan_info is not None and
@@ -10474,7 +11199,8 @@ def create_functionapp(cmd, resource_group_name, name, storage_account, plan=Non
     elif flexconsumption_location is None and (disable_app_insights or not matched_runtime.app_insights):
         # set up dashboard if no app insights
         site_config.app_settings.append(NameValuePair(name='AzureWebJobsDashboard', value=con_string))
-    elif not disable_app_insights and matched_runtime.app_insights:
+    elif not disable_app_insights and (is_flex_registry or matched_runtime.app_insights):
+        # Registry-backed Flex apps don't resolve a runtime, but App Insights remains enabled by default.
         create_app_insights = True
 
     if flexconsumption_location is not None:
@@ -10510,20 +11236,27 @@ def create_functionapp(cmd, resource_group_name, name, storage_account, plan=Non
                     'StorageAccountConnectionString.'
                 )
 
-            flex_sku = matched_runtime.sku
-            flex_storage_setup = _prepare_flex_deployment_storage(
-                cmd, resource_group_name, name, deployment_storage_name, deployment_storage_container_name,
-                deployment_storage_auth_type, deployment_storage_auth_value, flexconsumption_location, flex_sku,
-                instance_memory, maximum_instance_count, always_ready_instances)
-            deployment_storage_auth_value = flex_storage_setup['deployment_storage_auth_value']
-            for setting in flex_storage_setup['app_settings_to_add']:
-                site_config.app_settings.append(NameValuePair(name=setting['name'], value=setting['value']))
+            if is_flex_registry:
+                function_app_config = _build_flex_registry_function_app_config(
+                    deployment_image, registry_authentication, instance_memory, maximum_instance_count,
+                    always_ready_instances)
+            else:
+                flex_sku = matched_runtime.sku
+                flex_storage_setup = _prepare_flex_deployment_storage(
+                    cmd, resource_group_name, name, deployment_storage_name, deployment_storage_container_name,
+                    deployment_storage_auth_type, deployment_storage_auth_value, flexconsumption_location, flex_sku,
+                    instance_memory, maximum_instance_count, always_ready_instances,
+                    container_connection_string=deployment_container_connection_string)
+                deployment_storage_auth_value = flex_storage_setup['deployment_storage_auth_value']
+                for setting in flex_storage_setup['app_settings_to_add']:
+                    site_config.app_settings.append(NameValuePair(name=setting['name'], value=setting['value']))
+                function_app_config = flex_storage_setup['function_app_config']
 
             # Set flex consumption properties on the site
             from azure.mgmt.web.models import SiteProperties
             if functionapp_def.properties is None:
                 functionapp_def.properties = SiteProperties()
-            functionapp_def.properties.function_app_config = flex_storage_setup['function_app_config']
+            functionapp_def.properties.function_app_config = function_app_config
             functionapp_def.properties.sku = "FlexConsumption"
             # Use a client with specific API version for flex consumption
             flex_client = web_client_factory(cmd.cli_ctx, api_version='2025-05-01')
@@ -10570,15 +11303,18 @@ def create_functionapp(cmd, resource_group_name, name, storage_account, plan=Non
                                               image, registry_username,
                                               registry_password)
 
-    if flexconsumption_location is not None:
+    if flexconsumption_location is not None and not is_flex_registry:
         _prepare_flex_deployment_storage_identity(
-            cmd, resource_group_name, name, flex_storage_setup)
+            cmd, resource_group_name, name, flex_storage_setup,
+            allow_role_assignment=allow_deployment_storage_role_assignment)
 
     if assign_identities is not None:
         identity = assign_identity(cmd, resource_group_name, name, assign_identities,
                                    role, None, scope)
         functionapp.identity = identity
 
+    if is_flex_registry:
+        return get_raw_functionapp(cmd.cli_ctx, resource_group_name, name, api_version=FLEX_REGISTRY_API_VERSION)
     if flexconsumption_location is not None:
         return get_raw_functionapp(cmd.cli_ctx, resource_group_name, name)
 
@@ -10904,16 +11640,12 @@ def _assign_deployment_storage_managed_identity_role(cli_ctx, deployment_storage
 
 
 def _has_deployment_storage_role_assignment_on_resource(cli_ctx, deployment_storage_account, principal_id):
-    from azure.cli.core.commands.client_factory import get_subscription_id
     auth_client = get_mgmt_service_client(cli_ctx, ResourceType.MGMT_AUTHORIZATION)
 
-    sub_id = get_subscription_id(cli_ctx)
-    role_definition_id = "/subscriptions/{}/providers/Microsoft.Authorization/roleDefinitions/{}".format(
-        sub_id, STORAGE_BLOB_DATA_CONTRIBUTOR_ROLE_ID)
-
+    # Assignments at, above, or below the account scope. Storage Blob Data Owner also grants blob read/write.
     list_for_scope = auth_client.role_assignments.list_for_scope(deployment_storage_account.id)
     for assignment in list_for_scope:
-        if assignment.role_definition_id.lower() == role_definition_id.lower() and \
+        if assignment.role_definition_id.split('/')[-1].lower() in _BLOB_DATA_WRITE_ROLE_IDS and \
                 assignment.principal_id.lower() == principal_id.lower():
             return True
 
@@ -11018,7 +11750,8 @@ def list_flexconsumption_locations(cmd, zone_redundant=False, show_details=False
 
     regions = [x.name.lower().replace(' ', '') for x in regions]
     sub_regions_list = get_subscription_locations(cmd.cli_ctx)
-    regions = [x for x in regions if x in sub_regions_list]
+    # App Service expects stage regions as e.g. "northcentralus(stage)"; subscription locations omit the parentheses.
+    regions = [x for x in regions if x.replace('(', '').replace(')', '') in sub_regions_list]
 
     if not show_details:
         return [{'name': x} for x in regions]
@@ -13238,7 +13971,7 @@ def add_github_actions(cmd, resource_group, name, repo, runtime=None, token=None
                        branch='master', login_with_github=False, force=False):
     runtime = _StackRuntimeHelper(cmd).remove_delimiters(runtime)  # normalize "runtime:version"
     if runtime:
-        runtime = _StackRuntimeHelper.standardize_node_runtime_name(runtime)
+        runtime = _StackRuntimeHelper.standardize_runtime_name(runtime)
     if not token and not login_with_github:
         raise_missing_token_suggestion()
     elif not token:
@@ -13322,6 +14055,11 @@ def add_github_actions(cmd, resource_group, name, repo, runtime=None, token=None
         raise ValidationError('Could not detect runtime. Please specify using the --runtime flag.')
 
     if not _runtime_supports_github_actions(cmd=cmd, runtime_string=app_runtime_string, is_linux=is_linux):
+        if is_linux:
+            raise ValidationError("Runtime '{}' is not supported for GitHub Actions deployments. "
+                                  "Run '{}' to inspect available web app runtimes."
+                                  .format(app_runtime_string.replace('|', ':'),
+                                          get_linux_runtime_list_command(app_runtime_string)))
         raise ValidationError("Runtime %s is not supported for GitHub Actions deployments." % app_runtime_string)
 
     # Get workflow template
@@ -13943,6 +14681,8 @@ def _get_template_file_path(runtime_string, is_linux):
 
     runtime_string = runtime_string.lower()
     runtime_stack = runtime_string.split('|')[0]
+    if runtime_stack == DOTNET_RUNTIME_NAME:
+        runtime_stack = NETCORE_RUNTIME_NAME
     template_file_path = None
 
     if is_linux:
@@ -14120,7 +14860,8 @@ def _get_functionapp_runtime_info(cmd, resource_group, name, slot, is_linux):  #
             break
 
     if is_flex_functionapp(cmd.cli_ctx, resource_group, name):
-        app_runtime_config = get_runtime_config(cmd, resource_group, name)
+        # Apps with Registry deployment storage have no runtime.
+        app_runtime_config = get_runtime_config(cmd, resource_group, name) or {}
         app_runtime = app_runtime_config.get("name", "")
         app_runtime_version = app_runtime_config.get("version", "")
         return _get_functionapp_runtime_info_helper(cmd, app_runtime, app_runtime_version, "~4", None)

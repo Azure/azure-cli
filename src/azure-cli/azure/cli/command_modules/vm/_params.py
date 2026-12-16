@@ -506,7 +506,7 @@ def load_arguments(self, _):
             c.argument('key_incarnation_id', type=int, help='Increase the value of this property allows user to reset the key used for securing communication channel between guest and host.')
             c.argument('security_type', arg_type=get_enum_type(SecurityType, default=None), help='Specify the security type of the virtual machine.')
             c.argument('zone_movement', arg_type=get_three_state_flag(), help='Indicates if zone movement is enabled. By default isEnabled is set to false i.e VM can\'t be moved from one zone to another.')
-            c.argument('disable_capacity_reservation_assignment', options_list=['--disable-capacity-reservation-assignment', '--no-cap-reservation'], arg_type=get_three_state_flag(), help='Explicitly opt out the VM from being associated with any capacity reservation. The VM will consume publicly available capacity.')
+            c.argument('disable_capacity_reservation_assignment', options_list=['--disable-capacity-reservation-assignment', '--no-cap-reservation'], arg_type=get_three_state_flag(), is_preview=True, help='Explicitly opt out the VM from being associated with any capacity reservation. The VM will consume publicly available capacity.')
 
     with self.argument_context('vm create', arg_group='Storage') as c:
         c.argument('attach_os_disk', help='Attach an existing OS disk to the VM. Can use the name or ID of a managed disk or the URI to an unmanaged disk VHD.')
@@ -1036,7 +1036,7 @@ def load_arguments(self, _):
             c.argument('enable_automatic_zone_balancing', arg_type=get_three_state_flag(), options_list=['--enable-automatic-zone-balancing', '--enable-zone-balancing'], help='Specify whether automatic AZ balancing should be enabled on the virtualmachine scale set.')
             c.argument('automatic_zone_balancing_strategy', arg_type=get_enum_type(AutomaticZoneBalancingStrategy), options_list=['--automatic-zone-balancing-strategy', '--balancing-strategy'], help='Type of rebalance strategy that will be used for rebalancing virtualmachines in the scale set across availability zones.')
             c.argument('automatic_zone_balancing_behavior', arg_type=get_enum_type(AutomaticZoneBalancingBehavior), options_list=['--automatic-zone-balancing-behavior', '--balancing-behavior'], help='Type of rebalance behavior that will be used for recreating virtualmachines in the scale set across availability zones.')
-            c.argument('disable_capacity_reservation_assignment', arg_type=get_three_state_flag(),
+            c.argument('disable_capacity_reservation_assignment', arg_type=get_three_state_flag(), is_preview=True,
                        options_list=['--disable-capacity-reservation-assignment', '--no-cap-reservation'],
                        help='Specifies whether the virtual machine scale set is explicitly opted out from being associated with any capacity reservation. When set to true, its virtual machines will not be allowed to implicitly or explicitly associate with any type of capacity reservation and will consume publicly available capacity. This option applies to the parent VMSS only.')
 
@@ -1322,7 +1322,7 @@ def load_arguments(self, _):
                                'or specify individual disks. {} {}'.format(usage, allowed_values)
 
             c.argument('os_disk_name', help='The name of the new VM OS disk.')
-            c.argument('os_type', help='Type of OS installed on a custom VHD. Do not use when specifying an URN or URN alias.', arg_type=get_enum_type(OperatingSystemTypesLower))
+            c.argument('os_type', help='Type of OS installed on a custom VHD or gallery image. Required for gallery images when the image definition cannot be read. Do not use when specifying an URN or URN alias.', arg_type=get_enum_type(OperatingSystemTypesLower))
             c.argument('storage_account', help="Only applicable when used with `--use-unmanaged-disk`. The name to use when creating a new storage account or referencing an existing one. If omitted, an appropriate storage account in the same resource group and location will be used, or a new one will be created.")
             c.argument('storage_sku', nargs='+', help=storage_sku_help)
             c.argument('storage_container_name', help="Only applicable when used with `--use-unmanaged-disk`. Name of the storage container for the VM OS disk. Default: vhds")
@@ -1480,6 +1480,7 @@ def load_arguments(self, _):
             c.argument('wire_server_use_local_file_rules', options_list=['--wire-server-use-local-file-rules', '--wire-local-rules'], arg_type=get_three_state_flag(), help='When set to true, instructs the GuestProxyAgent inside the VM to load additional access control rules defined in a local file on the VM.')
             c.argument('wire_server_access_control_profile_reference_id', options_list=['--wire-server-access-control-profile-reference-id', '--wire-server-profile-id'], help='Specify the access control profile version resource id of wire server.')
             c.argument('imds_mode', arg_type=get_enum_type(ProxyAgentMode), help='Specify the mode that proxy agent will execute on if the feature is enabled.')
+            c.argument('imds_use_local_file_rules', options_list=['--imds-use-local-file-rules', '--imds-local-rules'], arg_type=get_three_state_flag(), help='When set to true, instructs the GuestProxyAgent inside the VM to load additional IMDS access control rules defined in a local file on the VM.')
             c.argument('imds_access_control_profile_reference_id', options_list=['--imds-access-control-profile-reference-id', '--imds-profile-id'], help='Specify the access control profile version resource id resource id of imds.')
             c.argument('add_proxy_agent_extension', options_list=['--add-proxy-agent-extension', '--add-proxy-agent-ext'], arg_type=get_three_state_flag(), help="Specify whether to implicitly install the ProxyAgent Extension. This option is currently applicable only for Linux OS. Use with --enable-proxy-agent.")
 
@@ -1505,8 +1506,8 @@ def load_arguments(self, _):
         c.argument('hyper_v_generation', arg_type=get_enum_type(HyperVGenerationTypes), help='The hypervisor generation of the Virtual Machine. Applicable to OS disks only.')
         c.argument('minimum_cpu_core', type=int, arg_group='Recommendation', help='minimum cpu cores')
         c.argument('maximum_cpu_core', type=int, arg_group='Recommendation', help='maximum cpu cores')
-        c.argument('minimum_memory', type=int, arg_group='Recommendation', help='minimum memory in MB')
-        c.argument('maximum_memory', type=int, arg_group='Recommendation', help='maximum memory in MB')
+        c.argument('minimum_memory', type=int, arg_group='Recommendation', help='minimum memory in GB')
+        c.argument('maximum_memory', type=int, arg_group='Recommendation', help='maximum memory in GB')
 
         c.argument('plan_publisher', help='plan publisher', arg_group='Purchase plan')
         c.argument('plan_name', help='plan name', arg_group='Purchase plan')
@@ -1702,7 +1703,7 @@ def load_arguments(self, _):
                    help='The name of the capacity reservation group.')
         c.argument('tags', tags_type)
         c.argument('sharing_profile', nargs='*', help='Space-separated subscription resource IDs or nothing. Specify the settings to enable sharing across subscriptions for the capacity reservation group resource. Specify it to nothing to unsharing.')
-        c.argument('reservation_type', arg_type=get_enum_type(ReservationType), help='The capacity reservation type. The reservation type cannot be changed after the capacity reservation group is created.')
+        c.argument('reservation_type', arg_type=get_enum_type(ReservationType), is_preview=True, help='The capacity reservation type. The reservation type cannot be changed after the capacity reservation group is created.')
 
     with self.argument_context('capacity reservation group create') as c:
         c.argument('zones', zones_type, help='Availability Zones to use for this capacity reservation group. If not provided, the group supports only regional resources in the region. If provided, enforces each capacity reservation in the group to be in one of the zones.')

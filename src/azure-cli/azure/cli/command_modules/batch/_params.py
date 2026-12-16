@@ -12,7 +12,6 @@ from azure.mgmt.batch.models import (
     AccountKeyType,
     KeySource,
     PublicNetworkAccessType,
-    ResourceIdentityType,
     EndpointAccessDefaultAction)
 from azure.batch.models import (
     CachingType,
@@ -42,7 +41,9 @@ from azure.cli.command_modules.batch._validators import (
     storage_account_id,
     validate_client_parameters,
     validate_json_file,
-    validate_pool_resize_parameters)
+    validate_pool_resize_parameters,
+    validate_retained_data_option,
+    validate_true_false_option)
 
 
 class NetworkProfile(Enum):
@@ -84,10 +85,9 @@ def load_arguments(self, _):
         c.argument('public_network_access', help="The network access type for accessing Azure Batch account. Values can either be enabled or disabled.", arg_type=get_enum_type(PublicNetworkAccessType))
         c.argument('encryption_key_source', help='Part of the encryption configuration for the Batch account. Type of the key source. Can be either Microsoft.Batch or Microsoft.KeyVault', arg_type=get_enum_type(KeySource))
         c.argument('encryption_key_identifier', help='Part of the encryption configuration for the Batch account. '
-                                                     'Full path to the versioned secret. Example https://mykeyvault.vault.azure.net/keys/testkey/6e34a81fef704045975661e297a4c053.')
-        c.argument('identity_type', help="The type of identity used for the Batch account. Possible values include: 'SystemAssigned', 'None'.", arg_type=get_enum_type(ResourceIdentityType), deprecate_info=c.deprecate(hide=True))
+                                                     'Full path to the versioned secret. Example: `https://mykeyvault.vault.azure.net/keys/testkey/6e34a81fef704045975661e297a4c053`.')
         c.argument('mi_user_assigned', help='Resource ID of the user assigned identity for the batch services account.', arg_group='Identity')
-        c.argument('mi_system_assigned', help='Set the system managed identity on the batch services account.', arg_group='Identity')
+        c.argument('mi_system_assigned', help='Set the system managed identity on the batch services account.', arg_group='Identity', validator=validate_true_false_option)
         c.ignore('keyvault_url')
 
     with self.argument_context('batch account set') as c:
@@ -95,8 +95,7 @@ def load_arguments(self, _):
         c.argument('storage_account', help='The storage account name or resource ID to be used for auto storage.', validator=storage_account_id)
         c.argument('encryption_key_source', help='Part of the encryption configuration for the Batch account. Type of the key source. Can be either Microsoft.Batch or Microsoft.KeyVault')
         c.argument('public_network_access', help="The network access type for accessing Azure Batch account. Values can either be enabled or disabled.", arg_type=get_enum_type(PublicNetworkAccessType))
-        c.argument('encryption_key_identifier', help='Part of the encryption configuration for the Batch account. Full path to the versioned secret. Example https://mykeyvault.vault.azure.net/keys/testkey/6e34a81fef704045975661e297a4c053.')
-        c.argument('identity_type', help="The type of identity used for the Batch account. Possible values include: 'SystemAssigned', 'None'.", arg_type=get_enum_type(ResourceIdentityType), deprecate_info=c.deprecate(hide=True))
+        c.argument('encryption_key_identifier', help='Part of the encryption configuration for the Batch account. Full path to the versioned secret. Example: `https://mykeyvault.vault.azure.net/keys/testkey/6e34a81fef704045975661e297a4c053`.')
 
     with self.argument_context('batch account identity assign') as c:
         c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group. If not specified will display currently set account.')
@@ -163,7 +162,7 @@ def load_arguments(self, _):
 
     with self.argument_context('batch application set') as c:
         c.argument('application_name', help="The name of the application.")
-        c.argument('allow_updates', help="Specify to indicate whether packages within the application may be overwritten using the same version string. Specify either 'true' or 'false' to update the property.")
+        c.argument('allow_updates', help="Specify to indicate whether packages within the application may be overwritten using the same version string. Specify either 'true' or 'false' to update the property.", validator=validate_true_false_option)
         c.argument('default_version', help="Specify which package to use if a client requests the application but does not specify a version.")
         c.argument('display_name', help="Specify the display name for the application.")
 
@@ -182,6 +181,13 @@ def load_arguments(self, _):
 
     with self.argument_context('batch location list-skus') as c:
         c.argument('location_name', get_location_type(self.cli_ctx), help='The region for which to display the available Batch VM SKUs.')
+        c.argument('filter', help='OData filter expression. Valid properties for filtering are "familyName". Default value is None.')
+
+    # azure-mgmt-batch 19.0.0 documents these as keyword arguments, which the help doesn't read
+    for command in ['application list', 'application package list', 'location list-skus',
+                    'private-endpoint-connection list', 'private-link-resource list']:
+        with self.argument_context(f'batch {command}') as c:
+            c.argument('maxresults', help='The maximum number of items to return in the response. Default value is None.')
 
     for command in ['list', 'show', 'create', 'set', 'delete', 'package']:
         with self.argument_context(f'batch application {command}') as c:
@@ -195,7 +201,7 @@ def load_arguments(self, _):
         c.argument('if_none_match', help='The operation will not be performed only if the resource\'s current ETag exactly matches the specified value.', arg_group='Pre-condition and Query')
         c.argument('pool_id', help='The ID of the pool.')
         c.argument('abort', action='store_true', help='Stop the pool resize operation.', validator=validate_pool_resize_parameters)
-        c.argument('node_deallocation_option', options_list=('--node-deallocation-option',), help='When nodes may be removed from the pool, if the pool size is decreasing.', arg_type=get_enum_type(BatchNodeDeallocationOption))
+        c.argument('node_deallocation_option', options_list=('--node-deallocation-option',), help='When nodes may be removed from the pool, if the pool size is decreasing.', arg_type=get_enum_type(BatchNodeDeallocationOption), validator=validate_retained_data_option)
         c.argument('resize_timeout', type=duration_format, help='The default value is 15 minutes. The minimum value is 5 minutes. '
                                                                 'If you specify a value less than 5 minutes, the Batch service '
                                                                 'returns an error; if you are calling the REST API directly, the '
@@ -256,6 +262,11 @@ def load_arguments(self, _):
     with self.argument_context('batch private-link-resource show') as c:
         c.argument('private_link_resource_name', options_list=['--name', '-n'],
                    help='The private link resource name. This must be unique within the account.')
+
+    # azure-mgmt-batch 19.0.0 describes this as the name of a new account; keep the help it had
+    for command in ['private-endpoint-connection', 'private-link-resource']:
+        with self.argument_context(f'batch {command}') as c:
+            c.argument('account_name', help='The name of the Batch account. Required.')
 
     for command in [
         'pool delete', 'pool show', 'pool set', 'pool autoscale enable',
@@ -418,7 +429,7 @@ def load_arguments(self, _):
                 arg_group="Pool: Virtual Machine Configuration",
                 help='A space separated list of DiskEncryptionTargets. current possible values include OsDisk and TemporaryDisk.', type=disk_encryption_configuration_format)
         c.extra('image', completer=load_supported_images, arg_group="Pool: Virtual Machine Configuration",
-                help="OS image reference. This can be either 'publisher:offer:sku[:version]' format, or a fully qualified ARM image id of the form '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Compute/images/{imageName}'. If 'publisher:offer:sku[:version]' format, version is optional and if omitted latest will be used. Valid values can be retrieved via 'az batch pool supported-images list'. For example: 'MicrosoftWindowsServer:WindowsServer:2012-R2-Datacenter:latest'")
+                help="OS image reference. This can be either 'publisher:offer:sku[:version]' format, or the ARM resource identifier of an Azure Compute Gallery image of the form '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Compute/galleries/{galleryName}/images/{imageDefinitionName}[/versions/{versionId}]'. If 'publisher:offer:sku[:version]' format, version is optional and if omitted latest will be used. Valid values can be retrieved via 'az batch pool supported-images list'. For example: 'canonical:ubuntu-24_04-lts:server'")
         c.argument('mode', options_list=['--upgrade-policy-mode'], help='The mode of the pool OS upgrade.')
         c.argument('enable_cross_zone_upgrade', arg_type=get_three_state_flag())
         c.argument('prioritize_unhealthy_instances', arg_type=get_three_state_flag())

@@ -81,7 +81,8 @@ def build_application_gateway_resource(cmd, name, location, tags, sku_name, sku_
                                        trusted_client_certificates=None,
                                        ssl_profile=None,
                                        ssl_profile_id=None,
-                                       ssl_cert_name=None, deployment_tier=None):
+                                       ssl_cert_name=None,
+                                       enable_confidential_compute=None, deployment_tier=None):
 
     # set the default names
     frontend_public_ip_name = 'appGatewayFrontendIP'
@@ -274,6 +275,8 @@ def build_application_gateway_resource(cmd, name, location, tags, sku_name, sku_
         ag_properties.update({'enableFips': enable_fips})
     if deployment_tier is not None:
         ag_properties['deploymentTier'] = deployment_tier
+    if enable_confidential_compute is not None:
+        ag_properties.update({'enableConfidentialCompute': enable_confidential_compute})
     if min_capacity:
         if 'autoscaleConfiguration' not in ag_properties:
             ag_properties['autoscaleConfiguration'] = {}
@@ -331,13 +334,21 @@ def build_application_gateway_resource(cmd, name, location, tags, sku_name, sku_
             parameters.append(parameter)
 
         ag_properties.update({"sslProfiles": parameters})
+        if any(profile['properties']['sslPolicy'].get('policyType', '').lower() == 'custom'
+               for profile in parameters):
+            # Legacy Custom profiles cannot coexist with the new API's default 2022 policy.
+            ag_properties['sslPolicy'] = {
+                'policyType': 'Predefined',
+                'policyName': 'AppGwSslPolicy20170401S',
+            }
 
     ag = {
         'type': 'Microsoft.Network/applicationGateways',
         'name': name,
         'location': location,
         'tags': tags,
-        'apiVersion': AG_VERSION,
+        # enableConfidentialCompute requires 2026-05-01
+        'apiVersion': '2026-05-01' if enable_confidential_compute is not None else AG_VERSION,
         'dependsOn': [],
         'properties': ag_properties
     }

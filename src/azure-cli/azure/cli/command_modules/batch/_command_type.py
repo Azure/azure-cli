@@ -15,6 +15,7 @@ from azure.cli.command_modules.batch._transformers import batch_transformer
 from azure.cli.command_modules.batch import _parameter_format as pformat
 from azure.cli.command_modules.batch import _validators as validators
 from azure.cli.core import EXCLUDED_PARAMS
+from azure.cli.core.azclierror import RequiredArgumentMissingError
 from azure.cli.core.commands import CONFIRM_PARAM_NAME, AzCommandGroup
 from azure.cli.core.util import get_file_json
 from azure.core import MatchConditions
@@ -180,6 +181,20 @@ def arg_name(name):
     return "--" + name.replace('_', '-')
 
 
+def typed_arg_name(name, cmd=None):
+    """The command line name of an argument as the command takes it: _params.py can change the
+    name built from the parameter.
+    :param str name: The argument parameter name.
+    :param cmd: The command, if known.
+    :returns: str
+    """
+    argument = cmd.arguments.get(name) if cmd else None
+    options = argument.type.settings.get('options_list') if argument else None
+    if isinstance(options, str):
+        return options
+    return next((option for option in options or [] if isinstance(option, str)), arg_name(name))
+
+
 def format_options_name(operation):
     """Format the name of the request options parameter from the
     operation name and path.
@@ -292,7 +307,7 @@ class BatchArgumentTree:
         :param dict kwargs: The request kwargs
         :param dict json_obj: The loaded JSON content
         """
-        from msrest.exceptions import DeserializationError
+        from azure.core.exceptions import DeserializationError
         message = "Failed to deserialized JSON file into object {}"
         try:
             def remove_none_values(d):
@@ -378,10 +393,25 @@ class BatchArgumentTree:
         """
         return name in self._arg_tree
 
-    def parse(self, namespace):
+    def check_request_body(self, kwargs, operation):
+        """Check that a request body was built when the operation needs one.
+        :param dict kwargs: The request arguments being built.
+        :param func operation: The operation the request is for.
+        :raises: RequiredArgumentMissingError if no argument for the body was given.
+        """
+        name = self._request_param.get('name')
+        if not name or name in kwargs:
+            return
+        param = inspect.signature(operation).parameters.get(name)
+        if param is not None and param.default is inspect.Parameter.empty:
+            raise RequiredArgumentMissingError(
+                f"Specify at least one of the '{group_title(name)} Arguments', or a non-empty --json-file.")
+
+    def parse(self, namespace, cmd=None):
         """Parse all arguments in the namespace to validate whether all required
         arguments have been set.
         :param namespace: The namespace object.
+        :param cmd: The command, to name the arguments as it takes them.
         :raises: ValueError if a require argument was not set.
         """
         if self._custom_validator:
@@ -397,7 +427,7 @@ class BatchArgumentTree:
                     raise ValueError("Cannot access JSON request file: " + namespace.json_file)
                 except ValueError as err:
                     raise ValueError(f"Invalid JSON file: {err}")
-                other_values = [arg_name(n) for n in self._arg_tree if getattr(namespace, n)]
+                other_values = [typed_arg_name(n, cmd) for n in self._arg_tree if getattr(namespace, n)]
                 if other_values:
                     message = "--json-file cannot be combined with:\n"
                     raise ValueError(message + '\n'.join(other_values))
@@ -409,7 +439,7 @@ class BatchArgumentTree:
         missing_args = [n for n in required_args if not getattr(namespace, n)]
         if missing_args:
             message = "The following additional arguments are required:\n"
-            message += "\n".join([arg_name(m) for m in missing_args])
+            message += "\n".join([typed_arg_name(m, cmd) for m in missing_args])
             raise ValueError(message)
         self.done = True
 
@@ -476,15 +506,14 @@ class AzureBatchDataPlaneCommand:
                             param_value)
                     except KeyError:
                         continue
+                self.parser.check_request_body(kwargs, _get_operation())
             self.filter_args(kwargs)
             # Make request
-            if self._head_cmd:
-                kwargs['raw'] = True
             result = _get_operation()(client, **kwargs)
 
             # Head output
             if self._head_cmd:
-                return result
+                return transformers.transform_response_headers(result)
 
             # File download
             if stream_output:
@@ -833,7 +862,7 @@ class AzureBatchDataPlaneCommand:
                 options['arg_group'] = group_title(path)
                 options['help'] = find_param_help(param_model, param_attr)
                 options['validator'] = \
-                    lambda ns: validators.validate_required_parameter(ns, self.parser)
+                    lambda cmd, ns: validators.validate_required_parameter(cmd, ns, self.parser)
                 options['default'] = None  # Extract details from signature
 
                 if details['type'] in pformat.BASIC_TYPES:
@@ -958,7 +987,8 @@ class AzureBatchDataPlaneCommand:
                                                    type=file_type,
                                                    validator=validators.validate_file_destination,
                                                    help=docstring)))
-        if return_type == 'None' and handler.__name__.startswith('get'):
+        # The file properties operations return the service's HTTP response, whose headers hold the properties
+        if return_type == 'HttpResponse' and handler.__name__.startswith('get'):
             self._head_cmd = True
         if self.confirmation:
             param = CONFIRM_PARAM_NAME

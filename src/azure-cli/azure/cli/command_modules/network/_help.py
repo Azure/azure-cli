@@ -146,7 +146,7 @@ parameters:
   - name: --ssl-profile
     short-summary: The application gateway ssl profiles.
     long-summary: |
-        Usage: --ssl-profile name=MySslProfile client-auth-configuration=True cipher-suites=TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 policy-type=Custom min-protocol-version=TLSv1_0
+        Usage: --ssl-profile name=MySslProfile client-auth-configuration=True cipher-suites=TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 policy-type=Custom min-protocol-version=TLSv1_2
 
         name: Required. Name of the SSL profile that is unique within an Application Gateway.
         polic-name: Name of Ssl Policy.
@@ -158,6 +158,8 @@ parameters:
         client-auth-configuration: Client authentication configuration of the application gateway resource.
 
         Multiple ssl profiles can be specified by using more than one `--ssl-profile` argument.
+        For legacy Custom profiles, the gateway-level policy is set to AppGwSslPolicy20170401S
+        (minimum TLS 1.2) for compatibility. Otherwise, the service default gateway policy is used.
 
 examples:
   - name: Create an application gateway.
@@ -168,7 +170,7 @@ examples:
         az network application-gateway create -g MyResourceGroup -n MyAppGateway --capacity 2 --sku Standard_Medium --vnet-name MyVNet --subnet MySubnet --http-settings-cookie-based-affinity Enabled --public-ip-address MyAppGatewayPublicIp --servers 10.0.0.4 10.0.0.5
   - name: Create an application gateway with SSL profile.
     text: |
-        az network application-gateway create -n MyAppGateway -g MyResourceGroup --public-ip-address MyPublicIP --sku Standard_v2 --priority 1001 --ssl-profile name=MyProfile min-protocol-version=TLSv1_0 cipher-suites=TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 policy-type=Custom client-auth-configuration=True
+        az network application-gateway create -n MyAppGateway -g MyResourceGroup --public-ip-address MyPublicIP --sku Standard_v2 --priority 1001 --ssl-profile name=MyProfile min-protocol-version=TLSv1_2 cipher-suites=TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 policy-type=Custom client-auth-configuration=True
 """
 
 helps['network application-gateway delete'] = """
@@ -6271,8 +6273,4 @@ examples:
         az network ddos-custom-policy create --resource-group rg1 --ddos-custom-policy-name test-ddos-custom-policy \\
             --location centraluseuap --detection-rule-name detectionRuleTcp \\
             --detection-mode TrafficThreshold --traffic-type Tcp --packets-per-second 1000000
-  - name: Create DDoS custom policy with a TCP mitigation rule that denies traffic from a prefix or country
-    text: |
-        az network ddos-custom-policy create --resource-group rg1 --ddos-custom-policy-name test-ddos-custom-policy \\
-            --location centraluseuap --mitigation-rules "[{name:mitigationRuleTcp,traffic-scope:Tcp,tcp-default-mitigations:{per-source-rate-limiting:{packets-per-second:100000},per-source-connection-rate-limiting:{connections-per-second:1000}},source-policy-overrides:[{policy-action:{action-type:Deny},conditions:{ip-prefixes:[198.51.100.0/24],geo-matches:[{country-code:CA}]}}]}]"
 """

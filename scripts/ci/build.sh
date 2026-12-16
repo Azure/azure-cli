@@ -77,6 +77,7 @@ fi
 
 ##############################################
 # build test packages
+# Include fixtures read relative to installed test modules, including PowerShell scripts.
 title 'Build Azure CLI tests package'
 
 for test_src in $(find src/azure-cli/azure/cli/command_modules -name tests -type d); do
@@ -110,7 +111,6 @@ CLASSIFIERS = [
     'Intended Audience :: Developers',
     'Programming Language :: Python',
     'Programming Language :: Python :: 3',
-    'Programming Language :: Python :: 3.10',
     'Programming Language :: Python :: 3.11',
     'Programming Language :: Python :: 3.12',
     'License :: OSI Approved :: MIT License',
@@ -161,6 +161,7 @@ cat >>$testsrc_dir/setup.py <<EOL
                        '*.md',
                        '*.pem',
                        '*.pfx',
+                       '*.ps1',
                        '*.sql',
                        '*.txt',
                        '*.txt',
@@ -179,6 +180,7 @@ cat >>$testsrc_dir/setup.py <<EOL
                        '**/*.md',
                        '**/*.pem',
                        '**/*.pfx',
+                       '**/*.ps1',
                        '**/*.sql',
                        '**/*.txt',
                        '**/*.txt',

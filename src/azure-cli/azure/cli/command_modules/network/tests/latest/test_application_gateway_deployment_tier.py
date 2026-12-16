@@ -96,6 +96,34 @@ class ApplicationGatewayDeploymentTierTests(unittest.TestCase):
     def test_create_omits_unspecified_deployment_tier(self):
         self.assertNotIn('deploymentTier', self._create_template()['properties'])
 
+    def test_create_legacy_ssl_profile_uses_compatible_gateway_policy(self):
+        profile = {
+            'name': 'legacy',
+            'policy_type': 'Custom',
+            'min_protocol_version': 'TLSv1_2',
+            'cipher_suites': ['TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256'],
+        }
+        for tier in (None, 'Standard'):
+            with self.subTest(deployment_tier=tier):
+                gateway = self._create_template(ssl_profile=[profile], deployment_tier=tier)
+                self.assertEqual(gateway['properties']['sslPolicy'], {
+                    'policyType': 'Predefined', 'policyName': 'AppGwSslPolicy20170401S',
+                })
+                self.assertEqual(gateway['properties']['sslProfiles'][0]['properties']['sslPolicy'], {
+                    'policyType': 'Custom',
+                    'minProtocolVersion': 'TLSv1_2',
+                    'cipherSuites': profile['cipher_suites'],
+                })
+
+    def test_create_other_ssl_profiles_keep_service_default_gateway_policy(self):
+        for profile in (None, [{'name': 'auth', 'client_auth_configuration': True}],
+                        [{'name': 'modern', 'policy_type': 'CustomV2',
+                          'min_protocol_version': 'TLSv1_2',
+                          'cipher_suites': ['TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256']}]):
+            with self.subTest(ssl_profile=profile):
+                gateway = self._create_template(ssl_profile=profile)
+                self.assertNotIn('sslPolicy', gateway['properties'])
+
     def test_create_does_not_upgrade_other_network_resources(self):
         from azure.cli.command_modules.network._template_builder import IP_VERSION, LB_VERSION
         self.assertEqual(IP_VERSION, '2022-05-01')

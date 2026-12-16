@@ -110,6 +110,9 @@ def load_arguments(self, _):
         c.ignore('public_ip_address_type', 'frontend_type', 'subnet_type')
         c.argument('ssl_profile_id', help='SSL profile resource of the application gateway.', is_preview=True)
         c.argument('enable_fips', arg_type=get_three_state_flag(), help='Whether FIPS is enabled on the application gateway resource.')
+        c.argument('enable_confidential_compute', arg_type=get_three_state_flag(),
+                   help='Whether Confidential Compute is enabled on the application gateway resource. '
+                        'Only supported for v2 SKUs, cannot be combined with FIPS and cannot be changed after creation.')
 
     with self.argument_context('network application-gateway', arg_group='Private Link Configuration') as c:
         c.argument('enable_private_link',

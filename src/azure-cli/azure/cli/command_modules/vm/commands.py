@@ -430,12 +430,11 @@ def load_command_table(self, _):
         except APIVersionException:
             pass
 
-    with self.command_group('capacity reservation group') as g:
+    with self.command_group('capacity reservation group', is_preview=True) as g:
         g.custom_command('create', 'create_capacity_reservation_group')
         g.custom_command('update', 'update_capacity_reservation_group')
         g.custom_show_command('show', 'show_capacity_reservation_group')
 
-    with self.command_group('capacity reservation group'):
         from .operations.capacity_reservation_group import CapacityReservationGroupList
         self.command_table['capacity reservation group list'] = CapacityReservationGroupList(loader=self)
 
@@ -450,3 +449,6 @@ def load_command_table(self, _):
 
     with self.command_group('restore-point collection') as g:
         g.custom_show_command('show', 'restore_point_collection_show')
+
+    from .operations.sshkey import SSHKeyCreate
+    self.command_table["sshkey create"] = SSHKeyCreate(loader=self)

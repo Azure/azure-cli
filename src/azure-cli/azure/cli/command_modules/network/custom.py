@@ -243,7 +243,8 @@ def create_application_gateway(cmd, application_gateway_name, resource_group_nam
                                trusted_client_cert=None,
                                ssl_profile=None,
                                ssl_profile_id=None,
-                               ssl_cert_name=None, deployment_tier=None):
+                               ssl_cert_name=None,
+                               enable_confidential_compute=None, deployment_tier=None):
     from azure.cli.core.util import random_string
     from azure.cli.core.commands.arm import ArmTemplateBuilder
     from azure.cli.command_modules.network._template_builder import (
@@ -312,7 +313,7 @@ def create_application_gateway(cmd, application_gateway_name, resource_group_nam
         enable_private_link, private_link_name,
         private_link_ip_address, private_link_ip_allocation_method, private_link_primary,
         private_link_subnet_id, trusted_client_cert, ssl_profile, ssl_profile_id, ssl_cert_name,
-        deployment_tier=deployment_tier)
+        enable_confidential_compute=enable_confidential_compute, deployment_tier=deployment_tier)
 
     app_gateway_resource['dependsOn'] = ag_dependencies
     master_template.add_variable(
@@ -2108,6 +2109,9 @@ class WAFCreate(_WAFCreate):
 
     def pre_operations(self):
         args = self.ctx.args
+        if has_value(args.managed_rules):
+            return
+
         managed_rule_set = {
             "rule_set_type": args.rule_set_type,
             "rule_set_version": args.rule_set_version
@@ -3918,6 +3922,9 @@ class PrivateEndpointCreate(_PrivateEndpointCreate):
         args_schema.manual_request = AAZBoolArg(
             options=['--manual-request'],
             help="Use manual request to establish the connection. Configure it as 'true' when you don't have access to the subscription of private link service.")
+        args_schema.approval_reference_id = AAZResourceIdArg(
+            options=['--approval-reference-id'],
+            help="The ARM resource ID of an existing approved private endpoint whose approval state is inherited by this manual connection. Only valid with --manual-request.")
         args_schema.vnet_name = AAZStrArg(
             options=['--vnet-name'],
             help="The virtual network (VNet) associated with the subnet (Omit if supplying a subnet id).")
@@ -3939,10 +3946,15 @@ class PrivateEndpointCreate(_PrivateEndpointCreate):
 
     def pre_operations(self):
         args = self.ctx.args
+        if has_value(args.approval_reference_id) and not args.manual_request:
+            raise ArgumentUsageError("--approval-reference-id can only be used with --manual-request.")
+
         pls_connection = {'name': args.connection_name,
                           'group_ids': args.group_ids,
                           'request_message': args.request_message,
                           'private_link_service_id': args.private_connection_resource_id}
+        if has_value(args.approval_reference_id):
+            pls_connection['approval_reference'] = {'private_endpoint_id': args.approval_reference_id}
 
         if args.manual_request:
             args.manual_private_link_service_connections = [pls_connection]
@@ -3959,11 +3971,14 @@ class PrivateEndpointCreate(_PrivateEndpointCreate):
 class PrivateEndpointUpdate(_PrivateEndpointUpdate):
     @classmethod
     def _build_arguments_schema(cls, *args, **kwargs):
-        from azure.cli.core.aaz import AAZStrArg
+        from azure.cli.core.aaz import AAZResourceIdArg, AAZStrArg
         args_schema = super()._build_arguments_schema(*args, **kwargs)
         args_schema.request_message = AAZStrArg(
             options=['--request-message'],
             help="A message passed to the owner of the remote resource with this connection request. Restricted to 140 chars.")
+        args_schema.approval_reference_id = AAZResourceIdArg(
+            options=['--approval-reference-id'],
+            help="The ARM resource ID of an existing approved private endpoint whose approval state is inherited by this manual connection.")
 
         args_schema.manual_private_link_service_connections._registered = False
         args_schema.private_link_service_connections._registered = False
@@ -3972,6 +3987,14 @@ class PrivateEndpointUpdate(_PrivateEndpointUpdate):
 
     def pre_instance_update(self, instance):
         args = self.ctx.args
+        if has_value(args.approval_reference_id):
+            manual_connections = instance.properties.manual_private_link_service_connections
+            if not has_value(manual_connections) or not manual_connections:
+                raise ArgumentUsageError("--approval-reference-id can only be used with an existing manual connection.")
+            manual_connections[0].properties.approval_reference = {
+                'private_endpoint_id': args.approval_reference_id
+            }
+
         if has_value(args.request_message):
             if has_value(instance.properties.private_link_service_connections):
                 instance.properties.private_link_service_connections[0].properties.request_message = args.request_message

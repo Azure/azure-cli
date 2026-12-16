@@ -130,7 +130,9 @@ def _get_resource_group_from_vault_name(cli_ctx, vault_name):
     from azure.cli.core.profiles import ResourceType
     from azure.cli.core.commands.client_factory import get_mgmt_service_client
     from azure.mgmt.core.tools import parse_resource_id
-    client = get_mgmt_service_client(cli_ctx, ResourceType.MGMT_KEYVAULT).vaults
+    # vaults.list() calls ARM's /resources API, which only accepts 2015-11-01. azure-mgmt-keyvault 14.1.0
+    # sends the client's api-version on next-link pages, so pin the client to 2015-11-01 for this call.
+    client = get_mgmt_service_client(cli_ctx, ResourceType.MGMT_KEYVAULT, api_version='2015-11-01').vaults
     for vault in client.list():
         id_comps = parse_resource_id(vault.id)
         if id_comps['name'] == vault_name:
@@ -387,6 +389,8 @@ def _validate_location(cmd, namespace, zone_info, size_info):
 
 # pylint: disable=too-many-branches, too-many-statements, too-many-locals
 def _validate_vm_create_storage_profile(cmd, namespace, for_scale_set=False):
+    from azure.core.exceptions import HttpResponseError
+    from azure.cli.core.azclierror import InvalidArgumentValueError
     from azure.mgmt.core.tools import parse_resource_id
 
     _validate_vm_vmss_create_ephemeral_placement(namespace)
@@ -451,9 +455,12 @@ def _validate_vm_create_storage_profile(cmd, namespace, for_scale_set=False):
             forbidden.append('os_disk_name')
 
     elif namespace.storage_profile == StorageProfile.ManagedCustomImage:
+        res = parse_resource_id(namespace.image)
         required = ['image']
         forbidden = ['os_type', 'attach_os_disk', 'storage_account',
                      'storage_container_name', 'use_unmanaged_disk']
+        if res['type'].lower() == 'galleries':
+            forbidden.remove('os_type')
         if for_scale_set:
             forbidden.append('os_disk_name')
 
@@ -514,7 +521,6 @@ def _validate_vm_create_storage_profile(cmd, namespace, for_scale_set=False):
     image_data_disks = []
     if namespace.storage_profile == StorageProfile.ManagedCustomImage:
         # extract additional information from a managed custom image
-        res = parse_resource_id(namespace.image)
         namespace.aux_subscriptions = [res['subscription']]
         if res['type'].lower() == 'images':
             from .aaz.latest.image import Show as ImageShow
@@ -537,8 +543,22 @@ def _validate_vm_create_storage_profile(cmd, namespace, for_scale_set=False):
                 'resource_group': res['resource_group'],
                 'subscription': res['subscription']
             }
-            image_info = SigImageDefinitionShow(cli_ctx=cmd.cli_ctx)(command_args=command_args)
-            namespace.os_type = image_info.get('osType')
+            try:
+                image_info = SigImageDefinitionShow(cli_ctx=cmd.cli_ctx)(command_args=command_args)
+            except HttpResponseError as ex:
+                if ex.status_code != 403:
+                    raise
+                if not namespace.os_type:
+                    raise RequiredArgumentMissingError(
+                        "Unable to determine the image OS type because the gallery image definition cannot be read. "
+                        "Specify --os-type linux or windows."
+                    ) from ex
+            else:
+                if namespace.os_type and namespace.os_type.lower() != image_info.get('osType', '').lower():
+                    raise InvalidArgumentValueError(
+                        "The specified --os-type '{}' does not match the gallery image OS type '{}'."
+                        .format(namespace.os_type, image_info.get('osType')))
+                namespace.os_type = image_info.get('osType')
 
             gallery_image_version = res.get('child_name_2', '')
             if gallery_image_version.lower() in ['latest', '']:
@@ -1251,6 +1271,9 @@ def _validate_vm_vmss_create_auth(namespace, cmd=None):
                                      StorageProfile.SASpecializedOSDisk]:
         return
 
+    if getattr(namespace, 'specialized', False):
+        return
+
     if namespace.admin_username is None:
         namespace.admin_username = get_default_admin_username()
     if namespace.admin_username and namespace.os_type:
@@ -1321,8 +1344,8 @@ def _validate_admin_username(username, os_type):
         raise CLIError("admin user name can not be empty")
     is_linux = os_type.lower() == 'linux'
     # pylint: disable=line-too-long
-    pattern = (r'[\\\/"\[\]:|<>+=;,?*@#()!A-Z]+' if is_linux else r'[\\\/"\[\]:|<>+=;,?*@]+')
-    linux_err = r'admin user name cannot contain upper case character A-Z, special characters \/"[]:|<>+=;,?*@#()! or start with $ or -'
+    pattern = (r'[\\\/"\[\]:|<>+=;,?*@#()!]+' if is_linux else r'[\\\/"\[\]:|<>+=;,?*@]+')
+    linux_err = r'admin user name cannot contain special characters \/"[]:|<>+=;,?*@#()! or start with $ or -'
     win_err = r'admin user name cannot contain special characters \/"[]:|<>+=;,?*@# or ends with .'
     if re.findall(pattern, username):
         raise CLIError(linux_err if is_linux else win_err)
@@ -1532,8 +1555,10 @@ def trusted_launch_set_default(namespace, generation_version, features):
             break
 
     from ._constants import UPGRADE_SECURITY_HINT, COMPATIBLE_SECURITY_TYPE_VALUE
+    is_confidential_vm = namespace.security_type and namespace.security_type.lower() == 'confidentialvm'
     if generation_version == 'V1':
-        logger.warning(UPGRADE_SECURITY_HINT)
+        if not is_confidential_vm:
+            logger.warning(UPGRADE_SECURITY_HINT)
 
     elif generation_version == 'V2':
         if features_security_type in trusted_launch:
@@ -1546,7 +1571,7 @@ def trusted_launch_set_default(namespace, generation_version, features):
 
                 if namespace.enable_secure_boot is None:
                     namespace.enable_secure_boot = True
-        else:
+        elif not is_confidential_vm:
             logger.warning(UPGRADE_SECURITY_HINT)
 
 

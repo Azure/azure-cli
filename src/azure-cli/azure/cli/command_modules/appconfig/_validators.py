@@ -24,7 +24,7 @@ from ._utils import (is_valid_connection_string,
                      validate_feature_flag_key,
                      is_http_endpoint)
 from ._models import QueryFields
-from ._constants import ImportExportProfiles
+from ._constants import ImportExportProfiles, FeatureFlagConstants
 from ._featuremodels import FeatureQueryFields
 from ._snapshotmodels import SnapshotQueryFields
 
@@ -214,6 +214,11 @@ def validate_feature_query_fields(namespace):
         namespace.fields = fields
 
 
+def validate_enhanced_feature_query_fields(namespace):
+    if namespace.fields:
+        namespace.fields = [field.lower() for field in namespace.fields]
+
+
 def validate_snapshot_query_fields(namespace):
     if namespace.fields:
         fields = []
@@ -325,12 +330,69 @@ def validate_feature(namespace):
         validate_feature_flag_name(namespace.feature)
 
 
+def validate_enhanced_feature_flag(namespace):
+    if namespace.feature_name is not None:
+        validate_feature_flag_name(namespace.feature_name)
+
+
+def validate_enhanced_feature_flag_input(namespace):
+    if getattr(namespace, 'flag', None) is None:
+        if namespace.feature_name is None:
+            raise RequiredArgumentMissingError("--feature-name is required when --flag is not provided.")
+        return
+
+    # --flag is a full-object replacement; it cannot be mixed with the per-property content flags.
+    conflicting = {
+        '--description': namespace.description,
+        '--requirement-type': namespace.requirement_type,
+        '--telemetry-enabled': namespace.telemetry_enabled,
+    }
+    specified = [option for option, value in conflicting.items() if value is not None]
+    if specified:
+        raise MutuallyExclusiveArgumentError(
+            "--flag cannot be combined with {}. Provide the entire feature flag with --flag, "
+            "or set individual properties without --flag.".format(", ".join(specified)))
+
+    flag = namespace.flag
+    if not isinstance(flag, dict):
+        raise InvalidArgumentValueError(
+            "--flag must be a JSON object or shorthand-syntax object representing a single feature flag.")
+
+    flag_name = flag.get(FeatureFlagConstants.NAME)
+    if flag_name is not None and not isinstance(flag_name, str):
+        raise InvalidArgumentValueError("The feature flag 'name' inside --flag must be a string.")
+
+    if namespace.feature_name is None and flag_name is None:
+        raise RequiredArgumentMissingError(
+            "The feature flag 'name' is required. Provide it inside --flag or via --feature-name.")
+
+    if namespace.feature_name is not None and flag_name is not None and namespace.feature_name != flag_name:
+        raise MutuallyExclusiveArgumentError(
+            "Feature name mismatch: --feature-name '{}' does not match the 'name' '{}' in --flag. "
+            "Provide only one, or make them identical.".format(namespace.feature_name, flag_name))
+
+    validate_feature_flag_name(flag_name if flag_name is not None else namespace.feature_name)
+
+
 def validate_feature_key(namespace):
     if namespace.key is not None:
         validate_feature_flag_key(namespace.key)
 
 
 def validate_import_profile(namespace):
+    if namespace.source == 'file' and namespace.format_ == 'json' and namespace.path:
+        from ._kv_import_helpers import __read_with_appropriate_encoding
+        from ._utils import resolve_import_profile
+        from azure.cli.core.azclierror import FileOperationError
+        try:
+            data = __read_with_appropriate_encoding(namespace.path, "json")
+        except ValueError as exception:
+            raise FileOperationError(
+                "The input is not a well formatted json file.\nException: {}".format(exception)) from exception
+        except OSError as exception:
+            raise FileOperationError("File is not available.") from exception
+        namespace.profile = resolve_import_profile(
+            data, namespace.profile, (ImportExportProfiles.DEFAULT, ImportExportProfiles.KVSET))
     if namespace.profile == ImportExportProfiles.KVSET:
         if namespace.source != 'file':
             raise InvalidArgumentValueError("Import profile '{}' can only be used when importing from a JSON file.".format(ImportExportProfiles.KVSET))

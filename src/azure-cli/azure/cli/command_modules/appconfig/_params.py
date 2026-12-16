@@ -14,14 +14,16 @@ from azure.cli.core.commands.parameters import (get_enum_type,
                                                 resource_group_name_type)
 from azure.cli.core.commands.validators import \
     get_default_location_from_resource_group
+from argcomplete.completers import FilesCompleter
 from ._constants import ImportExportProfiles, ImportMode, FeatureFlagConstants, ARMAuthenticationMode
+from ._featuremodels import parse_feature_flag_input
 
 from ._validators import (validate_appservice_name_or_id, validate_aks_cluster_name_or_id,
                           validate_sku, validate_snapshot_query_fields,
                           validate_connection_string, validate_datetime,
                           validate_export, validate_import,
                           validate_import_depth, validate_query_fields,
-                          validate_feature_query_fields, validate_filter_parameters,
+                          validate_feature_query_fields, validate_enhanced_feature_query_fields, validate_filter_parameters,
                           validate_separator, validate_secret_identifier,
                           validate_key, validate_feature, validate_feature_key,
                           validate_identity, validate_auth_mode, validate_snapshot_reference,
@@ -29,7 +31,8 @@ from ._validators import (validate_appservice_name_or_id, validate_aks_cluster_n
                           validate_strict_import, validate_export_as_reference, validate_snapshot_filters,
                           validate_snapshot_export, validate_snapshot_import, validate_tag_filters,
                           validate_import_tag_filters, validate_dry_run, validate_kv_revision_retention_period,
-                          validate_public_network_args)
+                          validate_public_network_args,
+                          validate_enhanced_feature_flag, validate_enhanced_feature_flag_input)
 
 
 def load_arguments(self, _):
@@ -46,6 +49,12 @@ def load_arguments(self, _):
         help='Customize output fields for Feature Flags.',
         validator=validate_feature_query_fields,
         arg_type=get_enum_type(['name', 'key', 'label', 'locked', 'last_modified', 'state', 'description', 'conditions'])
+    )
+    enhanced_feature_fields_arg_type = CLIArgumentType(
+        nargs='+',
+        help='Customize output fields for Enhanced Feature Flags.',
+        validator=validate_enhanced_feature_query_fields,
+        arg_type=get_enum_type(['name', 'enabled', 'label', 'description', 'conditions', 'variants', 'allocation', 'telemetry', 'tags', 'last_modified'])
     )
     snapshot_fields_arg_type = CLIArgumentType(
         nargs='+',
@@ -242,6 +251,43 @@ def load_arguments(self, _):
     with self.argument_context('appconfig credential regenerate') as c:
         c.argument('id_', options_list=['--id'], help='Id of the key to be regenerated. Can be found using az appconfig credential list command.')
 
+    for command in ('import', 'export'):
+        with self.argument_context('appconfig enhanced-feature-flag ' + command) as c:
+            c.argument('name', arg_type=data_plane_name_arg_type)
+            c.argument('path', help='Local file containing feature flags in the selected profile.')
+            c.argument('format_', options_list=['--format'], arg_type=get_enum_type(['json', 'yaml']), help='File format. Required for file transfers.')
+            c.argument('profile', arg_type=get_enum_type([ImportExportProfiles.DEFAULT, ImportExportProfiles.FFSET]), validator=None,
+                       help="File transfer profile. When importing, detect the profile embedded in the file if omitted; otherwise default to 'appconfig/default'. Use 'appconfig/ffset' for /ff resources with name, labels and tags in an items array with profile metadata. Both profiles support JSON and YAML.")
+            c.argument('yes', help='Do not prompt for preview or confirmation.')
+            c.argument('dry_run', validator=validate_dry_run, help='Preview changes without writing flags or files.')
+            c.argument('preserve_labels', arg_type=get_three_state_flag(), help='Preserve source labels instead of assigning the destination label. File exports preserve labels only with appconfig/ffset.')
+
+    with self.argument_context('appconfig enhanced-feature-flag import') as c:
+        c.argument('source', options_list=['--source', '-s'], required=True, arg_type=get_enum_type(['file', 'appconfig']), validator=validate_import, help='Source of enhanced feature flags.')
+        c.argument('label', help='Label to assign to imported flags. Defaults to the null label. Cannot be combined with --preserve-labels.')
+        c.argument('tags', nargs='*', validator=None, help='Replace imported tags. If omitted, preserve source tags. Use an empty value to clear tags.')
+        c.argument('import_mode', arg_type=get_enum_type([ImportMode.ALL, ImportMode.IGNORE_MATCH]), help='Write all flags, or only flags whose resource properties differ from the destination.')
+        c.argument('strict', arg_type=get_three_state_flag(), help='File imports only. Delete destination flags absent from the file in the destination label. With --preserve-labels, only labels present in the file are reconciled.')
+        c.argument('src_name', help='Source App Configuration store name.')
+        c.argument('src_connection_string', validator=validate_connection_string, help='Source store connection string.')
+        c.argument('src_endpoint', help='Source store endpoint.')
+        c.argument('src_auth_mode', arg_type=get_enum_type(['key', 'login', 'anonymous']), help='Source store authentication mode.')
+        c.argument('src_feature_name', help='Source flag name filter. Defaults to all names. Supports asterisk filters.')
+        c.argument('src_label', help='Source label filter. Defaults to the null label. Use * for all labels.')
+        c.argument('src_tags', nargs='*', validator=validate_import_tag_filters, help='Space-separated source tag filters: key[=value].')
+
+    with self.argument_context('appconfig enhanced-feature-flag export') as c:
+        c.argument('destination', options_list=['--destination', '-d'], required=True, arg_type=get_enum_type(['file', 'appconfig']), validator=validate_export, help='Destination of enhanced feature flags.')
+        c.argument('feature_name', help='Flag name filter. Defaults to all names. Supports asterisk filters.')
+        c.argument('label', help='Source label filter. Defaults to the null label. Use * for all labels.')
+        c.argument('tags', nargs='*', validator=validate_tag_filters, help='Space-separated source tag filters: key[=value].')
+        c.argument('dest_name', help='Destination App Configuration store name.')
+        c.argument('dest_connection_string', validator=validate_connection_string, help='Destination store connection string.')
+        c.argument('dest_endpoint', help='Destination store endpoint.')
+        c.argument('dest_auth_mode', arg_type=get_enum_type(['key', 'login', 'anonymous']), help='Destination store authentication mode.')
+        c.argument('dest_label', help='Label assigned in the destination store. Defaults to the null label. Cannot be combined with --preserve-labels.')
+        c.argument('dest_tags', nargs='*', validator=None, help='Replace tags in the destination store. If omitted, preserve source tags.')
+
     with self.argument_context('appconfig kv') as c:
         c.argument('name', arg_type=data_plane_name_arg_type)
 
@@ -262,7 +308,7 @@ def load_arguments(self, _):
         c.argument('depth', validator=validate_import_depth, help="Depth for flattening the json or yaml file to key-value pairs. Flatten to the deepest level by default if --separator is provided. Not applicable for property files or feature flags.")
         # bypass cli allowed values limitation
         c.argument('separator', validator=validate_separator, help="Delimiter for flattening the json or yaml file to key-value pairs. Separator will be ignored for property files and feature flags. Supported values: '.', ',', ';', '-', '_', '__', '/', ':' ")
-        c.argument('profile', validator=validate_import_profile, arg_type=get_enum_type([ImportExportProfiles.DEFAULT, ImportExportProfiles.KVSET]), help="Import profile to be used for importing the key-values. Options 'depth', 'separator', 'content-type', 'label', 'skip-features', 'tags' and, 'prefix' are not supported when using '{}' profile.".format(ImportExportProfiles.KVSET))
+        c.argument('profile', validator=validate_import_profile, arg_type=get_enum_type([ImportExportProfiles.DEFAULT, ImportExportProfiles.KVSET]), help="Import profile. If omitted, detect the profile embedded in the file, otherwise use appconfig/default. Options 'depth', 'separator', 'content-type', 'label', 'skip-features', 'tags' and, 'prefix' are not supported when using '{}' profile.".format(ImportExportProfiles.KVSET))
         c.argument('strict', validator=validate_strict_import, arg_type=get_three_state_flag(), help="Delete all other key-values in the store with specified prefix and label")
 
     with self.argument_context('appconfig kv import', arg_group='AppConfig') as c:
@@ -463,6 +509,42 @@ def load_arguments(self, _):
         c.argument('feature', help='Name of the feature whose filters you want to be displayed. If the feature flag key is different from the default key, provide the `--key` argument instead.')
         c.argument('label', help="If no label specified, display filters from the feature flag with null label by default.")
         c.argument('all_', help="List all filters associated with a feature flag.")
+
+    with self.argument_context('appconfig enhanced-feature-flag') as c:
+        c.argument('name', arg_type=data_plane_name_arg_type)
+        c.argument('feature_name', validator=validate_enhanced_feature_flag, help="Name of the enhanced feature flag. Enhanced feature flag name cannot contain the '%' or ':' characters.")
+        c.argument('label', help="If no label specified, uses the null label.")
+
+    with self.argument_context('appconfig enhanced-feature-flag set') as c:
+        c.argument('description', help='Description of the enhanced feature flag to be set.')
+        c.argument('requirement_type', arg_type=get_enum_type([FeatureFlagConstants.REQUIREMENT_TYPE_ALL, FeatureFlagConstants.REQUIREMENT_TYPE_ANY]),
+                   help='Requirement type determines if filters should use "Any" or "All" logic when evaluating the state of an enhanced feature flag.')
+        c.argument('telemetry_enabled', arg_type=get_three_state_flag(), help='Enable or disable telemetry for the enhanced feature flag.')
+        c.argument('tags', arg_type=tags_type)
+        c.argument('flag', options_list=['--flag'], type=parse_feature_flag_input,
+                   completer=FilesCompleter(), validator=validate_enhanced_feature_flag_input,
+                   help="The entire enhanced feature flag, using the same property names, casing and types as the "
+                        "data-plane API and 'az appconfig enhanced-feature-flag show' (name, enabled, description, "
+                        "conditions, allocation, variants, telemetry, tags). Accepts a JSON object, a shorthand-syntax "
+                        "object, a file path with @ prefix (e.g. @flag.json), or @- to read from stdin. Providing --flag "
+                        "replaces the entire feature flag and cannot be combined with --description, "
+                        "--requirement-type or --telemetry-enabled. A string feature flag name is required, either inside "
+                        "--flag or via --feature-name.")
+
+    with self.argument_context('appconfig enhanced-feature-flag show') as c:
+        c.argument('fields', arg_type=enhanced_feature_fields_arg_type)
+
+    with self.argument_context('appconfig enhanced-feature-flag delete') as c:
+        c.argument('feature_name', required=True, validator=validate_enhanced_feature_flag, help='Name of the enhanced feature flag to be deleted. Support star sign as filters, for instance * means all enhanced feature flags and abc* means enhanced feature flags with abc as prefix.')
+        c.argument('label', help="If no label specified, delete the enhanced feature flag with null label. Support star sign as filters, for instance * means all labels and abc* means labels with abc as prefix.")
+        c.argument('tags', arg_type=tags_arg_type, help="If no tags are specified, delete all enhanced feature flags with any tags that match the specified feature and label. Support space-separated tags: key[=value] [key[=value] ...].")
+
+    with self.argument_context('appconfig enhanced-feature-flag list') as c:
+        c.argument('feature_name', validator=validate_enhanced_feature_flag, help='Name of the enhanced feature flag to be listed. Support star sign as filters, for instance * means all enhanced feature flags and abc* means enhanced feature flags with abc as prefix.')
+        c.argument('label', help="If no label specified, list all labels. Support star sign as filters, for instance * means all labels and abc* means labels with abc as prefix.")
+        c.argument('fields', arg_type=enhanced_feature_fields_arg_type)
+        c.argument('all_', help="List all enhanced feature flags.")
+        c.argument('tags', arg_type=tags_arg_type, help="If no tags are specified, list all enhanced feature flags with any tags. Support space-separated tags: key[=value] [key[=value] ...].")
 
     with self.argument_context('appconfig replica') as c:
         c.argument('store_name', arg_type=store_name_arg_type)

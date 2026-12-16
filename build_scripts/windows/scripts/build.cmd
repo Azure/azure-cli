@@ -13,24 +13,26 @@ if "%CLI_VERSION%"=="" (
     echo Please set the CLI_VERSION environment variable, e.g. 2.0.13
     goto ERROR
 )
-@REM ARCH can be x86 or x64
+@REM Only x64 builds are supported.
 if "%ARCH%"=="" (
-    set ARCH=x86
+    set ARCH=x64
 )
 @REM TARGET can be msi or zip
 if "%TARGET%"=="" (
     set TARGET=msi
 )
 
-if "%ARCH%"=="x86" (
-    set PYTHON_ARCH=win32
-) else if "%ARCH%"=="x64" (
+if "%ARCH%"=="x64" (
     set PYTHON_ARCH=amd64
 ) else (
-    echo Please set ARCH to "x86" or "x64"
+    echo Unsupported ARCH "%ARCH%". Only x64 is supported; Windows x86 builds are retired.
     goto ERROR
 )
-set PYTHON_VERSION=3.14.9
+if not "%TARGET%"=="msi" if not "%TARGET%"=="zip" (
+    echo Unsupported TARGET "%TARGET%". Please set TARGET to "msi" or "zip".
+    goto ERROR
+)
+set PYTHON_VERSION=3.14.10
 
 set WIX_DOWNLOAD_URL="https://azurecliprod.blob.core.windows.net/msi/wix310-binaries-mirror.zip"
 set PYTHON_DOWNLOAD_URL="https://www.python.org/ftp/python/%PYTHON_VERSION%/python-%PYTHON_VERSION%-embed-%PYTHON_ARCH%.zip"
@@ -104,9 +106,10 @@ if not exist %PYTHON_DIR% (
     pushd %PYTHON_DIR%
 
     echo Downloading Python
-    curl --output python-archive.zip %PYTHON_DOWNLOAD_URL%
+    curl --fail --location --show-error --output python-archive.zip %PYTHON_DOWNLOAD_URL%
+    if !errorlevel! neq 0 goto ERROR
     unzip python-archive.zip
-    if %errorlevel% neq 0 goto ERROR
+    if !errorlevel! neq 0 goto ERROR
     del python-archive.zip
     echo Python downloaded and extracted successfully
 
@@ -127,8 +130,14 @@ if not exist %PYTHON_DIR% (
     )
 
     echo Installing pip
-    curl --output get-pip.py %GET_PIP_DOWNLOAD_URL%
-    %PYTHON_DIR%\python.exe get-pip.py
+    curl --fail --location --show-error --output get-pip.py %GET_PIP_DOWNLOAD_URL%
+    if !errorlevel! neq 0 goto ERROR
+    REM Select pip's interpreter runner instead of the bundled pip directory on Windows.
+    setlocal
+    set "PIP_PYTHON=%PYTHON_DIR%\python.exe"
+    "%PYTHON_DIR%\python.exe" get-pip.py
+    if !errorlevel! neq 0 goto ERROR
+    endlocal
     del get-pip.py
     echo Pip set up successful
 
@@ -138,11 +147,19 @@ if not exist %PYTHON_DIR% (
     REM see https://github.com/Azure/azure-cli/pull/29887
     echo Installing setuptools wheel
     %PYTHON_DIR%\python.exe -Im pip install setuptools wheel
+    if !errorlevel! neq 0 goto ERROR
 
     popd
 )
 set PYTHON_EXE=%PYTHON_DIR%\python.exe
-
+"%PYTHON_EXE%" -I -c "import struct, sys, sysconfig; expected = sys.argv[1]; actual = '.'.join(map(str, sys.version_info[:3])); platform = sysconfig.get_platform(); sys.exit(0 if actual == expected and platform == 'win-amd64' and struct.calcsize('P') == 8 else f'Unsupported embedded Python: {actual} ({platform}). Expected Python {expected} (win-amd64).')" "%PYTHON_VERSION%"
+if %errorlevel% neq 0 (
+    echo Invalid embedded Python cache at "%PYTHON_DIR%". Expected x64 Python %PYTHON_VERSION%.
+    echo Move that directory aside and retry to download a fresh interpreter.
+    goto ERROR
+)
+"%PYTHON_EXE%" -Im pip --version
+if %errorlevel% neq 0 goto ERROR
 
 robocopy %PYTHON_DIR% %BUILDING_DIR% /s /NFL /NDL
 

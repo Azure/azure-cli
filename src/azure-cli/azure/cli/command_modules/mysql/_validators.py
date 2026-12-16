@@ -57,6 +57,28 @@ def retention_validator(ns):
             raise CLIError('incorrect usage: --backup-retention. Range is 7 to 35 days.')
 
 
+def validate_private_outbound_subnet(namespace):
+    subnet = namespace.private_outbound_subnet
+    if subnet is None:
+        return
+    if not subnet or not is_valid_resource_id(subnet):
+        raise InvalidArgumentValueError('--private-outbound-subnet must be a full subnet ARM resource ID.')
+    parts = parse_resource_id(subnet)
+    if not all(parts.get(key) for key in ('subscription', 'resource_group', 'child_name_1')):
+        raise InvalidArgumentValueError('--private-outbound-subnet must identify a Microsoft.Network subnet.')
+    if (parts.get('namespace', '').lower() != 'microsoft.network' or
+            parts.get('type', '').lower() != 'virtualnetworks' or
+            parts.get('child_type_1', '').lower() != 'subnets' or
+            'child_type_2' in parts):
+        raise InvalidArgumentValueError('--private-outbound-subnet must identify a Microsoft.Network subnet.')
+    if any(getattr(namespace, name, None) is not None for name in (
+            'subnet', 'vnet', 'private_dns_zone_arguments', 'subnet_address_prefix', 'vnet_address_prefix')):
+        raise ArgumentUsageError(
+            '--private-outbound-subnet cannot be combined with private-access networking arguments.')
+    if getattr(namespace, 'maintenance_window', None) is not None:
+        raise ArgumentUsageError('Update --private-outbound-subnet separately from --maintenance-window.')
+
+
 # Validates if a subnet id or name have been given by the user. If subnet id is given, vnet-name should not be provided.
 def validate_subnet(cmd, namespace):
 
@@ -419,6 +441,18 @@ def firewall_rule_name_validator(ns):
         raise ValidationError("The firewall rule name can only contain 0-9, a-z, A-Z, \'-\' and \'_\'. "
                               "Additionally, the name of the firewall rule must be at least 1 character "
                               "and no more than 80 characters in length. ")
+
+
+def validate_server_rename(namespace):
+    ids = getattr(namespace, '_ids', None)
+    if ids:
+        if len(ids) != 1:
+            raise InvalidArgumentValueError('Specify exactly one MySQL flexible server resource ID to rename.')
+        parts = parse_resource_id(ids[0])
+        if (parts.get('namespace', '').lower() != 'microsoft.dbformysql' or
+                parts.get('type', '').lower() != 'flexibleservers' or
+                parts.get('child_name_1')):
+            raise InvalidArgumentValueError('--ids must identify a MySQL flexible server, not another resource type.')
 
 
 def validate_server_name(db_context, server_name, type_):

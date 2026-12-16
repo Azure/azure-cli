@@ -11,7 +11,7 @@ from azure.cli.core.commands.parameters import tags_type, get_location_type, get
 from azure.cli.command_modules.mysql.action import AddArgs
 from azure.cli.command_modules.mysql.random.generate import generate_username
 from azure.cli.command_modules.mysql._validators import public_access_validator, maintenance_window_validator, ip_address_validator, \
-    firewall_rule_name_validator, validate_identity, validate_byok_identity, validate_identities, validate_action_name, validate_branch
+    firewall_rule_name_validator, validate_identity, validate_byok_identity, validate_identities, validate_action_name, validate_branch, validate_server_rename, validate_private_outbound_subnet
 from azure.cli.core.local_context import LocalContextAttribute, LocalContextAction
 from ._util import get_current_time, normalize_mysql_tier
 from argcomplete.completers import FilesCompleter
@@ -344,6 +344,16 @@ def load_arguments(self, _):    # pylint: disable=too-many-statements, too-many-
         c.argument('resource_group_name', arg_type=resource_group_name_type)
         c.argument('server_name', arg_type=server_name_arg_type)
 
+    for command in ['create', 'update']:
+        with self.argument_context('mysql flexible-server ' + command) as c:
+            c.argument('private_outbound_subnet', options_list=['--private-outbound-subnet', '--outbound-subnet'],
+                       validator=validate_private_outbound_subnet,
+                       is_preview=True,
+                       help='Full ARM resource ID of an existing subnet delegated to '
+                            'Microsoft.DBforMySQL/flexibleServers for private outbound connectivity. '
+                            'Requires service support. Does not change inbound access or create a private DNS zone. '
+                            'Cannot be used with VNet-integrated private access.')
+
     # Advanced Threat Protection
     with self.argument_context('mysql flexible-server advanced-threat-protection-setting update') as c:
         c.argument('state',
@@ -425,6 +435,12 @@ def load_arguments(self, _):    # pylint: disable=too-many-statements, too-many-
 
     with self.argument_context('mysql flexible-server delete') as c:
         c.argument('yes', arg_type=yes_arg_type)
+
+    with self.argument_context('mysql flexible-server rename') as c:
+        c.argument('new_name', options_list=['--new-name'], required=True, validator=validate_server_rename,
+                   help='New name for the existing server. The subscription, resource group, and location do not change.')
+        c.extra('no_wait', action='store_true',
+                help='Accepted for compatibility. Rename always returns the initial response without waiting for completion.')
 
     with self.argument_context('mysql flexible-server restore') as c:
         c.argument('restore_point_in_time', arg_type=restore_point_in_time_arg_type)

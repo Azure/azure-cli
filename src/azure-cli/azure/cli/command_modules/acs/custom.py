@@ -114,7 +114,7 @@ from azure.cli.core.commands import LongRunningOperation
 from azure.cli.core.commands.client_factory import get_subscription_id, get_mgmt_service_client
 from azure.cli.core.profiles import ResourceType
 from azure.mgmt.core.polling.arm_polling import ARMPolling
-from azure.cli.core.util import in_cloud_console, sdk_no_wait
+from azure.cli.core.util import get_safe_executable_path, in_cloud_console, sdk_no_wait
 from azure.core.exceptions import ResourceNotFoundError as ResourceNotFoundErrorAzCore
 from azure.mgmt.containerservice.models import KubernetesSupportPlan
 from humanfriendly.terminal.spinners import Spinner
@@ -357,14 +357,13 @@ def _aks_browse(
         return return_msg
 
     # otherwise open the kube-dashboard addon
-    # Resolve kubectl to an absolute path from PATH so subprocess does not
+    # Resolve kubectl to a trusted absolute path so subprocess does not
     # fall back to searching the current working directory (Windows
     # CreateProcess), which could execute a repo-controlled kubectl(.exe)
     # against the temporary kubeconfig.
-    kubectl_path = which('kubectl')
+    kubectl_path = get_safe_executable_path('kubectl')
     if not kubectl_path:
         raise FileOperationError('Can not find kubectl executable in PATH')
-    kubectl_path = os.path.abspath(kubectl_path)
 
     fd, browse_path = tempfile.mkstemp()
     try:
@@ -2064,19 +2063,24 @@ def aks_get_credentials(cmd, client, resource_group_name, name, admin=False,
             path, kubeconfig, overwrite_existing, context_name)
 
         # Check if kubeconfig requires kubelogin with devicecode and convert it
-        if uses_kubelogin_devicecode(kubeconfig):
-            if which("kubelogin"):
+        if path != "-" and uses_kubelogin_devicecode(kubeconfig):
+            kubelogin_path = get_safe_executable_path("kubelogin")
+            if kubelogin_path:
                 try:
-                    # Run kubelogin convert-kubeconfig -l azurecli
+                    # Resolve directory symlinks after merging has rejected a symlink file.
                     subprocess.run(
-                        ["kubelogin", "convert-kubeconfig", "-l", "azurecli"],
-                        cwd=os.path.dirname(path),
+                        [
+                            kubelogin_path,
+                            "convert-kubeconfig",
+                            "-l", "azurecli",
+                            "--kubeconfig", os.path.realpath(path),
+                        ],
                         check=True,
                     )
                     logger.warning("Converted kubeconfig to use Azure CLI authentication.")
                 except subprocess.CalledProcessError as e:
                     logger.warning("Failed to convert kubeconfig with kubelogin: %s", str(e))
-                except Exception as e:  # pylint: disable=broad-except
+                except OSError as e:
                     logger.warning("Error running kubelogin: %s", str(e))
             else:
                 logger.warning(
@@ -2338,14 +2342,13 @@ def aks_update_credentials(cmd, client, resource_group_name, name,
 
 
 def aks_check_acr(cmd, client, resource_group_name, name, acr, node_name=None):
-    # Resolve kubectl to an absolute path from PATH. Passing a bare "kubectl"
+    # Resolve kubectl to a trusted absolute path. Passing a bare "kubectl"
     # to subprocess lets Windows CreateProcess search the current working
     # directory first, allowing a repo-controlled kubectl(.exe) to run and read
     # the temporary kubeconfig credentials. Always invoke the resolved path.
-    kubectl_path = which("kubectl")
+    kubectl_path = get_safe_executable_path("kubectl")
     if not kubectl_path:
         raise ValidationError("Can not find kubectl executable in PATH")
-    kubectl_path = os.path.abspath(kubectl_path)
 
     return_msg = None
     fd, browse_path = tempfile.mkstemp()
@@ -2409,9 +2412,9 @@ def aks_check_acr(cmd, client, resource_group_name, name, acr, node_name=None):
                             }
                         ],
                         "volumeMounts": [
-                            {"name": "azurejson", "mountPath": "/etc/kubernetes"},
-                            {"name": "sslcerts", "mountPath": "/etc/ssl/certs"},
-                            {"name": "sfcerts", "mountPath": "/etc/pki"},
+                            {"name": "azurejson", "mountPath": "/etc/kubernetes", "readOnly": True},
+                            {"name": "sslcerts", "mountPath": "/etc/ssl/certs", "readOnly": True},
+                            {"name": "sfcerts", "mountPath": "/etc/pki", "readOnly": True},
                         ],
                     }
                 ],
@@ -2591,15 +2594,16 @@ def _select_aks_desktop_asset(release, version, system, arch, prefer_deb=True):
         ('linux', 'armv7l'): ['aks-desktop-{}-linux-armv7l.tar.gz'.format(version)],
     }.get((system, arch), [])
 
-    if (prefer_deb and (system, arch) == ('linux', 'x64') and
+    deb_arch = {'x64': 'amd64', 'arm64': 'arm64'}.get(arch)
+    if (prefer_deb and system == 'linux' and deb_arch and
             (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'))):
         try:
             os_release = platform.freedesktop_os_release()
         except OSError:
             os_release = {}
         distro_ids = {os_release.get('ID'), *os_release.get('ID_LIKE', '').split()}
-        if distro_ids.intersection(('debian', 'ubuntu')) and shutil.which('xdg-open'):
-            names.insert(0, 'aks-desktop_{}-1_amd64.deb'.format(version))
+        if distro_ids.intersection(('debian', 'ubuntu')) and get_safe_executable_path('xdg-open'):
+            names.insert(0, 'aks-desktop_{}-1_{}.deb'.format(version, deb_arch))
 
     assets = release.get('assets') or []
     for name in names:
@@ -2757,6 +2761,33 @@ def _extract_aks_desktop_archive(archive_path, destination):
             'Failed to extract the AKS Desktop archive ({}).'.format(ex))
 
 
+def _check_aks_desktop_dependencies(executable: str) -> None:
+    from azure.cli.core.util import run_cmd
+
+    try:
+        ldd = get_safe_executable_path('ldd')
+        if not ldd:
+            logger.warning('Could not check AKS Desktop dependencies: ldd was not found. Attempting to launch.')
+            return
+        environment = os.environ.copy()
+        environment['LC_ALL'] = 'C'
+        result = run_cmd([ldd, os.path.abspath(executable)], capture_output=True, encoding='utf-8',
+                         check=False, timeout=30, env=environment)
+    except (OSError, subprocess.TimeoutExpired, UnicodeError) as ex:
+        logger.warning('Could not check AKS Desktop dependencies (%s). Attempting to launch.', ex)
+        return
+
+    output = '\n'.join((result.stdout or '', result.stderr or ''))
+    # ldd can report missing libraries even with a nonzero exit status.
+    missing = sorted(set(re.findall(r'^[ \t]*(\S+)[ \t]+=>[ \t]+not found[ \t\r]*$', output, re.MULTILINE)))
+    if missing:
+        raise ValidationError(
+            'AKS Desktop is missing required Linux libraries: {}. '
+            'Install the packages that provide these library files, then retry.'.format(', '.join(missing)))
+    if result.returncode or not re.search(r'^[ \t]*\S+[ \t]+=>[ \t]+/\S+', output, re.MULTILINE):
+        logger.warning('Could not determine AKS Desktop dependencies from ldd output. Attempting to launch.')
+
+
 def _install_aks_desktop_archive(installer_path, version):
     install_root = os.path.join(os.path.expanduser('~'), '.local', 'share', 'aks-desktop')
     install_dir = os.path.join(install_root, version)
@@ -2780,6 +2811,7 @@ def _install_aks_desktop_archive(installer_path, version):
             raise FileOperationError(
                 'The AKS Desktop archive does not contain the expected executable.')
         os.chmod(executable, os.stat(executable).st_mode | stat.S_IXUSR)
+        _check_aks_desktop_dependencies(executable)
         executable_path = os.path.join(install_dir, os.path.relpath(executable, staging_dir))
 
         try:
@@ -2827,10 +2859,13 @@ def _launch_aks_desktop_installer(installer_path, system, version):
     try:
         if system == 'win':
             subprocess.run([installer_path], check=True)
-        elif system == 'mac':
-            subprocess.run(['open', installer_path], check=True)
-        elif installer_path.endswith('.deb'):
-            subprocess.run(['xdg-open', installer_path], check=True)
+        elif system == 'mac' or installer_path.endswith('.deb'):
+            launcher_name = 'open' if system == 'mac' else 'xdg-open'
+            launcher = get_safe_executable_path(launcher_name)
+            if not launcher:
+                raise FileOperationError(
+                    "The required installer launcher '{}' was not found.".format(launcher_name))
+            subprocess.run([launcher, installer_path], check=True)
         else:
             executable = _install_aks_desktop_archive(installer_path, version)
             subprocess.Popen([executable])
@@ -2919,14 +2954,16 @@ def get_arch_for_cli_binary():
 
 # get the user path environment variable
 def get_windows_user_path():
-    reg_query_exp = "reg query HKCU\\Environment /v path"
+    reg = get_safe_executable_path("reg.exe")
+    if not reg:
+        raise FileOperationError("Can not find reg.exe executable in PATH")
     reg_regex_exp = r"REG\w+"
     try:
-        reg_result = subprocess.run(reg_query_exp.split(
-            " "), shell=True, check=True, capture_output=True, text=True)
-    except Exception as e:
+        reg_result = subprocess.run(
+            [reg, "query", "HKCU\\Environment", "/v", "path"], check=True, capture_output=True, text=True)
+    except (OSError, subprocess.CalledProcessError, UnicodeError) as e:
         raise CLIInternalError(
-            "failed to perfrom reg query, error: {}".format(e))
+            "Failed to query the Windows user PATH: {}".format(e))
     raw_user_path = reg_result.stdout.strip()
     # find the identifier where the user's path really starts
     m = re.search(reg_regex_exp, raw_user_path)
@@ -2944,7 +2981,7 @@ def append_install_dir_to_windows_user_path(install_dir, binary_name):
     try:
         user_path = get_windows_user_path()
 
-    except Exception as e:  # pylint: disable=broad-exception-caught
+    except (CLIInternalError, FileOperationError) as e:
         logger.debug("failed to get user path, error: %s", e)
         log_windows_post_installation_manual_steps_warning(
             install_dir, binary_name)
@@ -2956,13 +2993,16 @@ def append_install_dir_to_windows_user_path(install_dir, binary_name):
         return
     # keep user path style (with or without semicolon at the end)
     flag = user_path.endswith(";")
-    setxexp = ["setx", "path", "{}{}{}{}".format(
-        user_path, "" if flag else ";", install_dir, ";" if flag else "")]
     try:
-        subprocess.run(setxexp, shell=True, check=True, capture_output=True)
+        setx = get_safe_executable_path("setx.exe")
+        if not setx:
+            raise FileOperationError("Can not find setx.exe executable in PATH")
+        setxexp = [setx, "path", "{}{}{}{}".format(
+            user_path, "" if flag else ";", install_dir, ";" if flag else "")]
+        subprocess.run(setxexp, check=True, capture_output=True)
         log_windows_successful_installation_warning(install_dir)
 
-    except Exception as e:  # pylint: disable=broad-exception-caught
+    except (FileOperationError, OSError, subprocess.CalledProcessError) as e:
         logger.debug("failed to set user path, error: %s", e)
         log_windows_post_installation_manual_steps_warning(
             install_dir, binary_name)
@@ -3028,10 +3068,11 @@ def k8s_install_kubectl(cmd, client_version='latest', install_location=None, sou
     """
 
     if not source_url:
+        if cmd.cli_ctx.cloud.name.lower() == 'azurechinacloud':
+            _k8s_install_cli_from_registry('kubectl', _KUBECTL_REPOSITORY, client_version, install_location,
+                                           arch, _KUBECTL_INSTALL_OPTIONS)
+            return
         source_url = "https://dl.k8s.io/release"
-        cloud_name = cmd.cli_ctx.cloud.name
-        if cloud_name.lower() == 'azurechinacloud':
-            source_url = 'https://mirror.azure.cn/kubernetes/kubectl'
 
     if client_version == 'latest':
         latest_version_url = source_url + '/stable.txt'
@@ -3087,14 +3128,7 @@ def k8s_install_kubectl(cmd, client_version='latest', install_location=None, sou
 
 
 # get the latest version of kubelogin
-def _get_latest_kubelogin_version(cloud_name, gh_token=None):
-    if cloud_name.lower() == 'azurechinacloud':
-        latest_release_url = 'https://mirror.azure.cn/kubernetes/kubelogin/latest'
-        logger.warning(
-            'No version specified, will get the latest version of kubelogin from "%s"', latest_release_url)
-        latest_release = _urlopen_read(latest_release_url, gh_token=gh_token)
-        return json.loads(latest_release)['tag_name'].strip()
-
+def _get_latest_kubelogin_version(gh_token=None):
     latest_release_url = 'https://api.github.com/repos/Azure/kubelogin/releases/latest'
     fallback_url = 'https://github.com/Azure/kubelogin/releases/latest/download/kubelogin-version.txt'
     logger.warning(
@@ -3132,12 +3166,20 @@ def k8s_install_kubelogin(cmd, client_version='latest', install_location=None, s
     cloud_name = cmd.cli_ctx.cloud.name
 
     if not source_url:
-        source_url = 'https://github.com/Azure/kubelogin/releases/download'
         if cloud_name.lower() == 'azurechinacloud':
-            source_url = 'https://mirror.azure.cn/kubernetes/kubelogin'
+            _k8s_install_cli_from_registry('kubelogin', _KUBELOGIN_REPOSITORY, client_version, install_location,
+                                           arch, _KUBELOGIN_INSTALL_OPTIONS)
+            return
+        source_url = 'https://github.com/Azure/kubelogin/releases/download'
 
     if client_version == 'latest':
-        client_version = _get_latest_kubelogin_version(cloud_name, gh_token=gh_token)
+        if cloud_name.lower() == 'azurechinacloud':
+            # The latest version is the highest vX.Y.Z tag in the CLI registry, also when downloading from
+            # --kubelogin-base-src-url.
+            client_version = _get_latest_version_from_registry('kubelogin', _KUBELOGIN_REPOSITORY,
+                                                               _KUBELOGIN_INSTALL_OPTIONS)
+        else:
+            client_version = _get_latest_kubelogin_version(gh_token=gh_token)
     else:
         client_version = "v%s" % client_version
 
@@ -3181,6 +3223,84 @@ def k8s_install_kubelogin(cmd, client_version='latest', install_location=None, s
         shutil.move(download_path, install_location)
     os.chmod(install_location, os.stat(install_location).st_mode |
              stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    if system == 'Windows':
+        handle_windows_post_install(install_dir, cli)
+    else:
+        logger.warning('Please ensure that %s is in your search PATH, so the `%s` command can be found.',
+                       install_dir, cli)
+
+
+_CLI_REGISTRY = 'mcr.azure.cn'
+_KUBELOGIN_REPOSITORY = 'aks/packages/cli/azure/kubelogin'
+_KUBECTL_REPOSITORY = 'aks/packages/cli/kubernetes/kubectl'
+# `az aks install-cli` options of each CLI, and its upstream release URL (for --*-base-src-url), named in error
+# recommendations.
+_KUBECTL_INSTALL_OPTIONS = {
+    'version': '--client-version', 'source_url': '--base-src-url', 'install_location': '--install-location',
+    'upstream_url': 'https://dl.k8s.io/release'}
+_KUBELOGIN_INSTALL_OPTIONS = {
+    'version': '--kubelogin-version', 'source_url': '--kubelogin-base-src-url',
+    'install_location': '--kubelogin-install-location',
+    'upstream_url': 'https://github.com/Azure/kubelogin/releases/download'}
+
+
+def _get_latest_version_from_registry(cli_name, repository, options):
+    """Highest vX.Y.Z tag of `repository` in the CLI registry."""
+    from azure.cli.command_modules.acs._oci_binary_installer import OciRegistryClient
+    reference = '{}/{}'.format(_CLI_REGISTRY, repository)
+    logger.warning('No version specified, will get the latest version of %s from "%s"', cli_name, reference)
+    try:
+        return OciRegistryClient(_CLI_REGISTRY, repository).resolve_latest_version()
+    except ClientRequestError as ex:
+        raise ClientRequestError(
+            'Failed to get the latest version of {} from {}: {}'.format(cli_name, reference, ex),
+            recommendation='Please retry later, or specify a version with {}.'.format(options['version'])) from ex
+
+
+def _k8s_install_cli_from_registry(cli_name, repository, client_version, install_location, arch, options):
+    """Install `cli_name` from the CLI OCI registry. `options` (_KUBECTL_INSTALL_OPTIONS / _KUBELOGIN_INSTALL_OPTIONS)
+    names the command options and the upstream release URL used in error recommendations."""
+    from azure.cli.command_modules.acs._oci_binary_installer import install_binary_from_registry
+
+    system = platform.system()
+    if system == 'Windows':
+        os_name, binary_name, arch = 'windows', cli_name + '.exe', 'amd64'
+    elif system in ('Linux', 'Darwin'):
+        os_name, binary_name = system.lower(), cli_name
+        if arch is None:
+            arch = get_arch_for_cli_binary()
+    else:
+        raise UnknownError("Unsupported system '{}'.".format(system))
+
+    validate_install_location(install_location, binary_name)
+    install_dir, cli = os.path.dirname(install_location), os.path.basename(install_location)
+
+    version = client_version if client_version == 'latest' else 'v{}'.format(client_version.lstrip('vV'))
+    try:
+        if not os.path.exists(install_dir):
+            os.makedirs(install_dir)
+        install_binary_from_registry(_CLI_REGISTRY, repository, cli_name, version, os_name, arch, install_location)
+        os.chmod(install_location, os.stat(install_location).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    except ResourceNotFoundError as ex:
+        # The version (or this platform of it) is not published to the registry: point to the upstream release.
+        example_version = version.lstrip('v') if version != 'latest' else '<version>'
+        raise ResourceNotFoundError(
+            'Failed to install {} from {}/{}: {}'.format(cli_name, _CLI_REGISTRY, repository, ex),
+            recommendation='To install this version from its upstream release instead, specify the version and '
+                           'the source explicitly, for example: az aks install-cli {} {} {} {}'.format(
+                               options['version'], example_version, options['source_url'],
+                               options['upstream_url'])) from ex
+    except ClientRequestError as ex:
+        raise ClientRequestError(
+            'Failed to install {} from {}/{}: {}'.format(cli_name, _CLI_REGISTRY, repository, ex),
+            recommendation='Please retry later, or use {} to download {} from another source.'.format(
+                options['source_url'], cli_name)) from ex
+    except OSError as ex:
+        raise FileOperationError(
+            'Failed to install {} to "{}": {}'.format(cli_name, install_location, ex),
+            recommendation='Use {} to install to a writable directory, or make sure {} is not running.'.format(
+                options['install_location'], cli_name)) from ex
 
     if system == 'Windows':
         handle_windows_post_install(install_dir, cli)
@@ -3583,7 +3703,7 @@ def aks_agentpool_add(
     gpu_instance_profile=None,
     allowed_host_ports=None,
     asg_ids=None,
-    enable_managed_dranet=False,
+    enable_managed_dranet=None,
     node_public_ip_tags=None,
     disable_windows_outbound_nat=False,
     workload_runtime=None,
@@ -3652,7 +3772,7 @@ def aks_agentpool_update(
     aks_custom_headers=None,
     allowed_host_ports=None,
     asg_ids=None,
-    enable_managed_dranet=False,
+    enable_managed_dranet=None,
     os_sku=None,
     enable_fips_image=False,
     disable_fips_image=False,
@@ -3672,6 +3792,7 @@ def aks_agentpool_update(
     # ssh access
     ssh_access=None,
     yes=False,
+    node_vm_size=None,
 ):
     # DO NOT MOVE: get all the original parameters and save them as a dictionary
     raw_parameters = locals()
