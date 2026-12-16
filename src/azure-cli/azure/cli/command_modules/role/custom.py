@@ -2075,20 +2075,9 @@ def _reset_credential(cmd, graph_object, add_password_func, remove_password_func
     # Created certificate
     cert_file = None
 
-    if not append:
-        # Delete all existing password
-        for cred in graph_object['passwordCredentials']:
-            body = {"keyId": cred['keyId']}
-            remove_password_func(graph_object[ID], body)
-
-    # By default, add password
-    if not (cert or create_cert):
-        body = _build_add_password_credential_body(display_name, app_start_date, app_end_date)
-        add_password_result = add_password_func(graph_object[ID], body)
-        password = add_password_result['secretText']
-        # key_id = add_password_result['keyId']
-
-    else:
+    use_cert = cert or create_cert
+    if use_cert:
+        # Get and validate the new certificate before changing any existing credentials
         public_cert_string, cert_file, cert_start_date, cert_end_date = \
             _process_certificate(cmd.cli_ctx, years, app_start_date, app_end_date, cert, create_cert,
                                  keyvault)
@@ -2096,6 +2085,20 @@ def _reset_credential(cmd, graph_object, add_password_func, remove_password_func
         app_start_date, app_end_date, cert_start_date, cert_end_date = \
             _validate_app_dates(app_start_date, app_end_date, cert_start_date, cert_end_date)
 
+    if not append:
+        # Delete all existing password
+        for cred in graph_object['passwordCredentials']:
+            body = {"keyId": cred['keyId']}
+            remove_password_func(graph_object[ID], body)
+
+    # By default, add password
+    if not use_cert:
+        body = _build_add_password_credential_body(display_name, app_start_date, app_end_date)
+        add_password_result = add_password_func(graph_object[ID], body)
+        password = add_password_result['secretText']
+        # key_id = add_password_result['keyId']
+
+    else:
         key_creds = []
         if append:
             key_creds = graph_object['keyCredentials']

@@ -60,11 +60,8 @@ class TestRoleCustomCommands(unittest.TestCase):
         pipeline_response.http_response.text.return_value = json.dumps(body)
         return pipeline_response
 
-    def _run_create_cert_with_keyvault(self, poller_result, create_csr, later_csr=None):
-        from azure.cli.command_modules.role.custom import _create_self_signed_cert_with_keyvault
-        cli_ctx = mock.Mock()
-        cli_ctx.cloud.suffixes.keyvault_dns = '.vault.azure.net'
-
+    @contextlib.contextmanager
+    def _mock_keyvault_create(self, poller_result, create_csr, later_csr=None):
         def begin_create_certificate(_name, _policy, raw_response_hook=lambda _: None):
             # Simulate the SDK: a key vault challenge, this request's create response, then polling reads by name
             raw_response_hook(self._pipeline_response('POST', 401, None))
@@ -79,8 +76,39 @@ class TestRoleCustomCommands(unittest.TestCase):
             kv_client = get_client_mock.return_value
             kv_client.begin_create_certificate.side_effect = begin_create_certificate
             kv_client.get_certificate_operation.return_value.csr = later_csr
+            yield kv_client, policy_mock
+
+    def _run_create_cert_with_keyvault(self, poller_result, create_csr, later_csr=None):
+        from azure.cli.command_modules.role.custom import _create_self_signed_cert_with_keyvault
+        cli_ctx = mock.Mock()
+        cli_ctx.cloud.suffixes.keyvault_dns = '.vault.azure.net'
+        with self._mock_keyvault_create(poller_result, create_csr, later_csr) as (kv_client, policy_mock):
             result = _create_self_signed_cert_with_keyvault(cli_ctx, 1, 'myvault', 'mycert')
         return result, policy_mock, kv_client
+
+    def test_reset_credential_keeps_passwords_when_keyvault_cert_is_rejected(self):
+        from azure.cli.command_modules.role.custom import _reset_credential
+        from azure.cli.core.azclierror import AzureResponseError
+        _, own_csr = self._make_cert_and_csr()
+        other_cer, other_csr = self._make_cert_and_csr()
+        cases = {
+            'mismatched CSR': (own_csr, other_csr),
+            'missing CSR': (None, other_csr),
+        }
+        for case, (create_csr, later_csr) in cases.items():
+            with self.subTest(case):
+                cmd = mock.Mock()
+                cmd.cli_ctx.cloud.suffixes.keyvault_dns = '.vault.azure.net'
+                graph_object = {'id': 'object-id', 'appId': 'app-id', 'keyCredentials': [],
+                                'passwordCredentials': [{'keyId': 'password-key-id'}]}
+                add_password, remove_password, patch = mock.Mock(), mock.Mock(), mock.Mock()
+                with self._mock_keyvault_create(self._kv_certificate(other_cer), create_csr, later_csr), \
+                        self.assertRaisesRegex(AzureResponseError, 'does not match the certificate created'):
+                    _reset_credential(cmd, graph_object, add_password, remove_password, patch,
+                                      create_cert=True, cert='mycert', keyvault='myvault')
+                remove_password.assert_not_called()
+                add_password.assert_not_called()
+                patch.assert_not_called()
 
     @staticmethod
     def _kv_certificate(cer):
