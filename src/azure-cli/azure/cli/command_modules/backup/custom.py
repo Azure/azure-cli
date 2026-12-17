@@ -1637,7 +1637,8 @@ def restore_disks(cmd, client, resource_group_name, vault_name, container_name, 
     _validate_restore_disk_parameters(restore_only_osdisk, diskslist)
     restore_disk_lun_list = None
     if restore_only_osdisk:
-        restore_disk_lun_list = []
+        # The service identifies the OS disk by LUN -1, an empty list means restore all disks
+        restore_disk_lun_list = [-1]
 
     if diskslist:
         restore_disk_lun_list = diskslist
