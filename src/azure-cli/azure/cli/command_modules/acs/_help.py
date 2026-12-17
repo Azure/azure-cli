@@ -1619,10 +1619,10 @@ long-summary: |
   setup may still be needed. Azure CLI installs no prerequisites and performs no Azure login or resource operations.
 
   Installs kubectl first, then kubelogin. Plugin setup runs only after both succeed and requires
-  --install-azure-plugin true with --plugin-hosts; it never prompts. Omission performs no setup or host/runtime
-  probes and may show one opt-in hint on TTY stdin. False, non-TTY stdin, sudo, core.disable_confirm_prompt=true
-  and --only-show-errors suppress that hint. Explicit setup under sudo is rejected; run as the intended host
-  user with writable --install-location and --kubelogin-install-location paths.
+  --install-azure-plugin with --plugin-hosts; it never prompts. The option accepts no true/false value.
+  Omission performs no setup or host/runtime probes and may show one opt-in hint on TTY stdin. Non-TTY stdin,
+  sudo, core.disable_confirm_prompt=true and --only-show-errors suppress that hint. Explicit setup under sudo is
+  rejected; run as the intended host user with writable --install-location and --kubelogin-install-location paths.
 
   Reported existing Azure plugins, including disabled ones, stay unchanged. Inventory absence authorizes native
   installation and enablement, including changes to hidden/stale disable preferences or registrations. A marketplace
@@ -1635,10 +1635,10 @@ long-summary: |
   successful plugin installations in place. No automatic retry or rollback occurs; recover with native plugin commands.
   --gh-token is used only for kubelogin downloads, not passed to plugin hosts.
 examples:
-  - name: Install binaries only, without any Azure plugin hint or setup
-    text: az aks install-cli --install-azure-plugin false
+  - name: Install binaries without showing the optional Azure plugin hint
+    text: az aks install-cli --only-show-errors
   - name: Install binaries and explicitly authorize full Azure plugin setup for Codex CLI
-    text: az aks install-cli --install-azure-plugin true --plugin-hosts codex
+    text: az aks install-cli --install-azure-plugin --plugin-hosts codex
   - name: Install binaries and authorize full Azure plugin setup for Claude Code and GitHub Copilot CLI
     text: az aks install-cli --install-azure-plugin --plugin-hosts claude-code github-copilot
 """

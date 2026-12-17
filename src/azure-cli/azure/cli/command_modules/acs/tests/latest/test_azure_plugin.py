@@ -89,10 +89,8 @@ class AzurePluginOptionsTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_omitted_and_false_without_hosts_are_noop_options(self):
-        for enabled in (None, False):
-            with self.subTest(enabled=enabled):
-                self.assertIsNone(plugin.validate_plugin_options(enabled))
+    def test_omitted_without_hosts_is_noop_option(self):
+        self.assertIsNone(plugin.validate_plugin_options())
 
     def test_explicit_hosts_are_deduplicated_in_supported_order(self):
         self.assertEqual(plugin.validate_plugin_options(True, ['codex', 'claude-code', 'codex', 'github-copilot']),
@@ -101,7 +99,7 @@ class AzurePluginOptionsTest(unittest.TestCase):
 
     def test_invalid_option_relationships_fail_before_any_external_work(self):
         cases = [(True, None), (True, []), (True, ['']), (True, ['pi']), (True, ['codex', 'other']),
-                 (None, ['codex']), (False, ['codex']), (None, []), (False, [])]
+                 (None, ['codex']), (False, None), (False, ['codex']), (None, []), (False, [])]
         with mock.patch.object(plugin, 'get_safe_executable_path') as which, \
                 mock.patch.object(plugin.subprocess, 'Popen') as run:
             for enabled, hosts in cases:
@@ -116,7 +114,6 @@ class AzurePluginOptionsTest(unittest.TestCase):
                 with self.assertRaisesRegex(InvalidArgumentValueError, 'sudo'):
                     plugin.validate_plugin_options(True, ['codex'])
                 self.assertIsNone(plugin.validate_plugin_options())
-                self.assertIsNone(plugin.validate_plugin_options(False))
 
 
 class AzurePluginConsentTest(unittest.TestCase):
@@ -149,8 +146,8 @@ class AzurePluginConsentTest(unittest.TestCase):
         self.assertIn('MCP', self.stderr.getvalue())
         return True
 
-    def test_false_no_tty_disabled_confirmation_and_sudo_do_not_hint_or_probe(self):
-        for condition in ('false', 'no-tty', 'disabled', 'sudo-user', 'sudo-uid'):
+    def test_no_tty_disabled_confirmation_and_sudo_do_not_hint_or_probe(self):
+        for condition in ('no-tty', 'disabled', 'sudo-user', 'sudo-uid'):
             with self.subTest(condition=condition), self.assertNoLogs('cli.' + plugin.__name__, level='WARNING'):
                 self.mocks[1].return_value = condition != 'no-tty'
                 self.cmd.cli_ctx.config.getboolean.return_value = condition == 'disabled'
@@ -158,7 +155,7 @@ class AzurePluginConsentTest(unittest.TestCase):
                 if condition == 'sudo-uid':
                     environment = {'SUDO_UID': '0'}
                 with mock.patch.dict(os.environ, environment, clear=True):
-                    plugin.maybe_install_azure_plugin(self.cmd, False if condition == 'false' else None)
+                    plugin.maybe_install_azure_plugin(self.cmd)
                 self.assertEqual(self.installed, [])
                 self.assertEqual(self.stderr.getvalue(), '')
                 self.assertEqual(self.stdout.getvalue(), '')
@@ -897,6 +894,30 @@ class AzurePluginExecutableTest(unittest.TestCase):
                 self.assertFalse(plugin.install_plugin(host))
                 self.assertEqual(process.calls, [(executable, *args)])
 
+    @unittest.skipIf(sys.platform.startswith('win'), 'POSIX env-node launcher regression')
+    def test_env_node_host_does_not_resolve_interpreter_from_cwd_on_existing_plugin(self):
+        launcher = self.trusted / 'codex'
+        launcher.write_text('#!/usr/bin/env node\n// owned launcher fixture\n')
+        launcher.chmod(0o755)
+        trusted_node = self.trusted / 'node'
+        trusted_node.write_text(
+            '#!/bin/sh\n'
+            "printf '%s' '{\"installed\":[{\"pluginId\":\"azure@fixture\",\"name\":\"azure\","
+            "\"marketplaceName\":\"fixture\",\"version\":\"1\",\"installed\":true,"
+            "\"enabled\":false}],\"available\":[]}'\n")
+        trusted_node.chmod(0o755)
+        decoy = Path.cwd() / 'node'
+        marker = Path.cwd() / 'planted-node-ran'
+        decoy.write_text(f'#!/bin/sh\nprintf planted > {marker}\n')
+        decoy.chmod(0o755)
+
+        for entry in ('.', '', str(Path.cwd())):
+            with self.subTest(path_entry=entry), mock.patch.dict(
+                    os.environ, {'PATH': os.pathsep.join((entry, str(self.trusted))), 'PATHEXT': '.exe'}):
+                marker.unlink(missing_ok=True)
+                self.assertFalse(plugin.install_plugin('codex'))
+                self.assertFalse(marker.exists(), f'Planted node ran for PATH entry {entry!r}')
+
     def test_node_lookup_ignores_cwd_decoy_and_uses_trusted_path(self):
         executable = str(self.trusted / ('node' + self.suffix))
         process = NativeProcessFixture({(executable, '--version'): 'v22.0.0\n'})
@@ -1076,11 +1097,22 @@ class AzurePluginProcessTest(unittest.TestCase):
 
     def test_runner_has_no_shell_and_finite_default_timeout(self):
         communicate = subprocess.Popen.communicate
-        with mock.patch.object(subprocess.Popen, 'communicate', autospec=True, side_effect=communicate) as exchange, \
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.dict(os.environ, {
+                    'PATH': os.pathsep.join(('.', '', directory, '/trusted/bin')),
+                    'KEEP_ME': 'unchanged',
+                }), mock.patch.object(subprocess.Popen, 'communicate', autospec=True, side_effect=communicate) as exchange, \
                 mock.patch.object(plugin.subprocess, 'Popen', wraps=subprocess.Popen) as popen:
-            plugin._run('codex', [sys.executable, '-c', 'print("ok")'], 'test inventory')
+            previous = os.getcwd()
+            try:
+                os.chdir(directory)
+                plugin._run('codex', [sys.executable, '-c', 'print("ok")'], 'test inventory')
+            finally:
+                os.chdir(previous)
         kwargs = popen.call_args.kwargs
         self.assertFalse(kwargs.get('shell', False))
         self.assertEqual(kwargs['stdin'], subprocess.DEVNULL)
         self.assertGreater(exchange.call_args.kwargs['timeout'], 0)
         self.assertLessEqual(exchange.call_args.kwargs['timeout'], 300)
+        self.assertEqual(kwargs['env']['PATH'], '/trusted/bin')
+        self.assertEqual(kwargs['env']['KEEP_ME'], 'unchanged')

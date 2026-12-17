@@ -1134,13 +1134,13 @@ def load_arguments(self, _):
         c.argument('gh_token', help='GitHub authentication token used when downloading kubelogin binaries from GitHub releases. Supplying a token helps avoid GitHub API rate limits.')
 
     with self.argument_context('aks install-cli', arg_group='Azure Plugin') as c:
-        c.argument('install_azure_plugin', arg_type=get_three_state_flag(), validator=validate_install_azure_plugin,
+        c.argument('install_azure_plugin', action='store_true', default=None,
+                   validator=validate_install_azure_plugin,
                    help='Install Azure plugin skills, MCP configuration and hooks in native user/global scope. '
-                   'True requires --plugin-hosts and authorizes setup without prompts after both binaries install. '
-                   'Omission only allows an opt-in hint; false suppresses it. See command help for prerequisites '
-                   'and native enablement behavior.')
+                   'Requires --plugin-hosts and authorizes setup without prompts after both binaries install. '
+                   'Omission only allows an opt-in hint. See command help for prerequisites and native enablement behavior.')
         c.argument('plugin_hosts', arg_type=get_enum_type(HOST_IDS), nargs='+',
-                   help='Installed host CLIs to configure. Requires --install-azure-plugin true; '
+                   help='Installed host CLIs to configure. Requires --install-azure-plugin; '
                    'new plugins also require Node.js 22+ with npx on PATH.')
 
     with self.argument_context('aks install-desktop') as c:

@@ -47,13 +47,15 @@ _HOST_UPGRADE_GUIDANCE = {
 
 def validate_plugin_options(install_azure_plugin=None, plugin_hosts=None):
     """Validate consent and normalize explicit hosts before binary installation."""
-    if install_azure_plugin is not True:
+    if install_azure_plugin is not None and install_azure_plugin is not True:
+        raise InvalidArgumentValueError('--install-azure-plugin is a switch; do not supply a true/false value.')
+    if install_azure_plugin is None:
         if plugin_hosts is not None:
-            raise InvalidArgumentValueError('--plugin-hosts requires --install-azure-plugin true.')
+            raise InvalidArgumentValueError('--plugin-hosts requires --install-azure-plugin.')
         return None
     if not plugin_hosts or any(host not in HOST_IDS for host in plugin_hosts):
         raise InvalidArgumentValueError(
-            '--install-azure-plugin true requires --plugin-hosts with one or more of: ' + ', '.join(HOST_IDS))
+            '--install-azure-plugin requires --plugin-hosts with one or more of: ' + ', '.join(HOST_IDS))
     if _under_sudo():
         raise InvalidArgumentValueError(
             'Azure plugin setup cannot run under sudo. Run as the intended host user with writable binary paths.')
@@ -67,13 +69,11 @@ def _under_sudo():
 def maybe_install_azure_plugin(cmd, install_azure_plugin=None, plugin_hosts=None):
     """Hint after both binaries succeed; only explicit flags authorize setup."""
     hosts = validate_plugin_options(install_azure_plugin, plugin_hosts)
-    if install_azure_plugin is False:
-        return
     if install_azure_plugin is None:
         if (_under_sudo() or not sys.stdin.isatty() or
                 cmd.cli_ctx.config.getboolean('core', 'disable_confirm_prompt', fallback=False)):
             return
-        logger.warning('For optional Azure plugin setup, use --install-azure-plugin true --plugin-hosts <host>.')
+        logger.warning('For optional Azure plugin setup, use --install-azure-plugin --plugin-hosts <host>.')
         return
     _disclose_setup()
     _install_selected_hosts(hosts)
@@ -304,11 +304,52 @@ def _stop_process_tree(process):
     return output
 
 
+def _safe_child_environment():
+    environment = os.environ.copy()
+    path = environment.get('PATH')
+    if path is None:
+        return environment
+    try:
+        cwd = os.path.normcase(os.path.realpath(os.getcwd()))
+    except OSError:
+        environment['PATH'] = ''
+        return environment
+    entries = []
+    for entry in path.split(os.pathsep):
+        candidate = entry.strip('"')
+        if not candidate or not os.path.isabs(candidate):
+            continue
+        if os.path.normcase(os.path.realpath(candidate)) == cwd:
+            continue
+        entries.append(entry)
+    environment['PATH'] = os.pathsep.join(entries)
+    return environment
+
+
+def _trusted_argv(host_id, argv, operation):
+    if sys.platform == 'win32' or not os.path.isabs(argv[0]):
+        return argv
+    try:
+        with open(argv[0], 'rb') as executable:
+            shebang = executable.readline(256).rstrip(b'\r\n')
+    except OSError:
+        return argv
+    if shebang != b'#!/usr/bin/env node':
+        return argv
+    node = get_safe_executable_path('node')
+    if not node:
+        raise ResourceNotFoundError(_failure(
+            host_id, operation, 'Install Node.js 22 or later with node and npx available on PATH.'))
+    return [node, *argv]
+
+
 def _run(host_id, argv, operation, timeout=300, *, sensitive=False):
+    argv = _trusted_argv(host_id, argv, operation)
     try:
         windows = sys.platform == 'win32'
         process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   encoding='utf-8', errors='replace', start_new_session=not windows,
+                                   encoding='utf-8', errors='replace', env=_safe_child_environment(),
+                                   start_new_session=not windows,
                                    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if windows else 0)
         try:
             stdout, stderr = process.communicate(timeout=timeout)

@@ -172,8 +172,8 @@ def _run_cli_scenario(mode):
 
         if mode == 'invalid-options':
             invalid = [
-                ['--install-azure-plugin', 'true'],
-                ['--install-azure-plugin', 'false', '--plugin-hosts', 'codex'],
+                ['--install-azure-plugin'],
+                ['--plugin-hosts', 'codex'],
             ]
             handler = mock.Mock()
 
@@ -356,7 +356,7 @@ class AKSInstallPluginScenarioTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('Invalid plugin option combinations failed before the handler', result.stdout)
         self.assertIn('--plugin-hosts', result.stderr)
-        self.assertIn('--install-azure-plugin true', result.stderr)
+        self.assertIn('--install-azure-plugin', result.stderr)
         self.assertNotIn('Traceback', result.stderr)
 
 

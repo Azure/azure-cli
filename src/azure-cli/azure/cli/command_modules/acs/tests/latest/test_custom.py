@@ -135,13 +135,9 @@ class AcsInstallCliPluginTest(unittest.TestCase):
             mock.call.maybe_install_azure_plugin(self.cmd, True, ['claude-code', 'codex']),
         ])
 
-    def test_false_is_forwarded_after_both_binaries(self):
-        k8s_install_cli(self.cmd, install_azure_plugin=False)
-        self.assertEqual(self.calls.mock_calls[-1], mock.call.maybe_install_azure_plugin(self.cmd, False, None))
-        self.assertEqual(len(self.calls.mock_calls), 4)
-
     def test_invalid_plugin_options_are_rejected_before_binary_side_effects(self):
-        for enabled, hosts in ((True, None), (True, []), (True, ['pi']), (False, ['codex']), (None, ['codex'])):
+        for enabled, hosts in ((True, None), (True, []), (True, ['pi']),
+                               (False, None), (False, ['codex']), (None, ['codex'])):
             with self.subTest(enabled=enabled, hosts=hosts), self.assertRaises(InvalidArgumentValueError):
                 k8s_install_cli(self.cmd, install_azure_plugin=enabled, plugin_hosts=hosts)
             self.assertEqual(self.calls.mock_calls, [])
@@ -235,18 +231,24 @@ class AcsInstallCliPluginParserTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
-    def test_real_parser_registers_three_states_and_all_host_choices(self):
+    def test_real_parser_registers_install_switch_and_all_host_choices(self):
         for arguments, enabled, hosts in (
-                ([], None, None), (['--install-azure-plugin', 'false'], False, None),
+                ([], None, None),
                 (['--install-azure-plugin', '--plugin-hosts', 'claude-code', 'github-copilot', 'codex'],
-                 True, ['claude-code', 'github-copilot', 'codex']),
-                (['--install-azure-plugin', 'true', '--plugin-hosts', 'codex'], True, ['codex'])):
+                 True, ['claude-code', 'github-copilot', 'codex'])):
             with self.subTest(arguments=arguments):
                 result = self.invoke_isolated(arguments)
                 self.assertEqual(result['code'], 0, result['stderr'])
                 self.assertEqual(len(result['calls']), 1)
                 self.assertEqual(result['calls'][0]['install_azure_plugin'], enabled)
                 self.assertEqual(result['calls'][0]['plugin_hosts'], hosts)
+
+    def test_real_parser_rejects_boolean_values_before_handler(self):
+        for value in ('true', 'false'):
+            with self.subTest(value=value):
+                result = self.invoke_isolated(['--install-azure-plugin', value, '--plugin-hosts', 'codex'])
+                self.assertEqual(result['code'], 2)
+                self.assertEqual(result['calls'], [])
 
     def test_real_parser_rejects_unknown_or_empty_hosts_before_handler(self):
         for hosts in (['pi'], ['vscode'], ['aks'], []):
