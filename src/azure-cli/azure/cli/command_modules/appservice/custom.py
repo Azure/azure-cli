@@ -1532,6 +1532,8 @@ def migrate_consumption_to_flex(cmd, source_resource_group, source_name, resourc
     _validate_flex_migration_storage_arguments(storage_account, deployment_storage_name,
                                                deployment_storage_auth_type, deployment_storage_auth_value)
 
+    print(f"Starting migration of function app '{source_name}' from Consumption to Flex Consumption...")
+
     web_client = get_mgmt_service_client(cmd.cli_ctx, WebSiteManagementClient)
 
     # Validate that the app is eligible for Flex Consumption migration
