@@ -41,7 +41,9 @@ def build_persistence(location, encrypt):
         if sys.platform.startswith('win'):
             return FilePersistenceWithDataProtection(location)
         if sys.platform.startswith('darwin'):
-            return KeychainPersistence(location, "my_service_name", "my_account_name")
+            # MSAL derives the account from the signal path, keeping stores and
+            # AZURE_CONFIG_DIRs separate under one recognizable Keychain service.
+            return KeychainPersistence(location, service_name="Microsoft Azure CLI")
         if sys.platform.startswith('linux'):
             return LibsecretPersistence(
                 location,
