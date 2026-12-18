@@ -1385,12 +1385,25 @@ def is_trusted_cloud_endpoint(url, cli_ctx):
     ``https://management.azure.com//attacker.example/leak``, whose path can be re-interpreted as
     a protocol-relative URL.
 
+    URLs with userinfo (``user@host``) or with ``{``/``}`` are rejected too. Trusted endpoints never
+    contain either, and the HTTP pipeline treats braces as URL template placeholders, so the
+    request URL may differ from the validated one.
+
     :param url: The URL to validate, e.g., ``https://management.azure.com/subscriptions/...``.
     :param cli_ctx: The CLI context whose active cloud's endpoints are treated as trusted.
     :return: ``True`` if ``url`` shares the same origin as any cloud endpoint, otherwise ``False``.
     :rtype: bool
     """
+    from urllib.parse import urlsplit
+
     if not isinstance(url, str) or normalize_url(url) != url:
+        return False
+    if '{' in url or '}' in url:
+        return False
+    try:
+        if '@' in urlsplit(url).netloc:
+            return False
+    except ValueError:
         return False
     return match_cloud_endpoint(url, cli_ctx) is not None
 
