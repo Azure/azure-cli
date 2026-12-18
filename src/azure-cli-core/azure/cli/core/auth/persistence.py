@@ -7,6 +7,7 @@
 # https://github.com/AzureAD/microsoft-authentication-extensions-for-python/blob/dev/sample/token_cache_sample.py
 
 import json
+import os
 import sys
 
 from msal_extensions import (FilePersistenceWithDataProtection, KeychainPersistence, LibsecretPersistence,
@@ -41,8 +42,10 @@ def build_persistence(location, encrypt):
         if sys.platform.startswith('win'):
             return FilePersistenceWithDataProtection(location)
         if sys.platform.startswith('darwin'):
-            # MSAL derives the account from the signal path, keeping stores and
-            # AZURE_CONFIG_DIRs separate under one recognizable Keychain service.
+            # MSAL hashes the signal path for the account. Resolve config directory
+            # aliases without following symlinks for individual store files.
+            directory, filename = os.path.split(location)
+            location = os.path.join(os.path.realpath(directory), filename)
             return KeychainPersistence(location, service_name="Microsoft Azure CLI")
         if sys.platform.startswith('linux'):
             return LibsecretPersistence(
