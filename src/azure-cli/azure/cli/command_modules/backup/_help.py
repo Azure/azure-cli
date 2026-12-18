@@ -485,6 +485,17 @@ examples:
           --restore-mode OriginalLocation \\
           --storage-account mystorageaccount \\
           --storage-account-resource-group MyStorageAccountResourceGroup
+  - name: Restore only selected disks of the backed up VM. -1 selects the OS disk and 0 and 1 select the data disks at those LUNs. Omit -1 to restore only the data disks.
+    text: |
+        az backup restore restore-disks \\
+          --resource-group MyResourceGroup \\
+          --vault-name MyVault \\
+          --container-name MyContainer \\
+          --item-name MyItem \\
+          --rp-name MyRp \\
+          --storage-account mystorageaccount \\
+          --target-resource-group MyTargetResourceGroup \\
+          --diskslist -1 0 1
 """
 
 helps['backup restore restore-azurefileshare'] = """

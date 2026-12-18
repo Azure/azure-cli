@@ -1548,6 +1548,148 @@ class BackupTests(ScenarioTest, unittest.TestCase):
             self.check("resourceGroup", '{rg}')
         ])
 
+    def _get_vm_disks_by_lun(self, vm_name):
+        """Returns (name, lower-cased id) of the managed disks of a VM keyed by LUN, with -1 for the OS disk."""
+        self.kwargs['disks_vm'] = vm_name
+        storage_profile = self.cmd('vm show -g {rg} -n {disks_vm} --query storageProfile').get_output_in_json()
+        disks = {-1: storage_profile['osDisk']}
+        for data_disk in storage_profile['dataDisks']:
+            disks[data_disk['lun']] = data_disk
+        return {lun: (disk['name'], disk['managedDisk']['id'].lower()) for lun, disk in disks.items()}
+
+    def _trigger_restore_and_get_job(self, restore_args):
+        """Triggers restore-disks with the given arguments, waits for the job and returns the completed job."""
+        trigger_restore_job_json = self.cmd('backup restore restore-disks -g {rg} -v {vault} -c {vm} -i {vm} -r {rp} --storage-account {sa} ' + restore_args, checks=[
+            self.check("properties.entityFriendlyName", '{vm}'),
+            self.check("properties.operation", "Restore"),
+            self.check("properties.status", "InProgress")
+        ]).get_output_in_json()
+        self.kwargs['job'] = trigger_restore_job_json['name']
+        self.cmd('backup job wait -g {rg} -v {vault} -n {job}')
+
+        return self.cmd('backup job show -g {rg} -v {vault} -n {job}', checks=[
+            self.check("properties.entityFriendlyName", '{vm}'),
+            self.check("properties.operation", "Restore"),
+            self.check("properties.status", "Completed")
+        ]).get_output_in_json()
+
+    @staticmethod
+    def _get_restored_disk_names(job):
+        """Returns the sorted source names of the restored disks listed under "Restored disk(s)" of a restore job."""
+        restored_disks = job['properties']['extendedInfo']['propertyBag']['Restored disk(s)']
+        return sorted(name.strip() for name in restored_disks.split(';') if name.strip())
+
+    @AllowLargeResponse()
+    @ResourceGroupPreparer(name_prefix="AzureBackupRG_clitest_", location="eastus2euap")
+    @ResourceGroupPreparer(name_prefix="AzureBackupRG_clitest_", parameter_name="target_resource_group", location="eastus2euap")
+    @VaultPreparer()
+    @VMPreparer()
+    @StorageAccountPreparer(location="eastus2euap")
+    def test_backup_selective_disk_restore(self, resource_group, target_resource_group, vault_name, vm_name, storage_account):
+        # Restores a selection of disks, identified by LUN with -1 for the OS disk, through ALR, RestoreDisks and OLR
+        # from a recovery point of a VM with the OS disk and data disks at LUN 0, 1 and 2.
+        # target_resource_group stays empty apart from the RestoreDisks output so the restored disks can be counted.
+        self.kwargs.update({
+            'vault': vault_name,
+            'vm': vm_name,
+            'rg': resource_group,
+            'target_rg': target_resource_group,
+            'sa': storage_account,
+            'target_vm_name': self.create_random_name('clitest-tvm', 15)
+        })
+        for lun in range(3):
+            self.kwargs['lun'] = lun
+            self.cmd('vm disk attach -g {rg} --vm-name {vm} --name sdrdisk{lun} --new --size-gb 10 --lun {lun}')
+
+        self.cmd('backup protection enable-for-vm -g {rg} -v {vault} --vm {vm} -p DefaultPolicy', checks=[
+            self.check("properties.entityFriendlyName", '{vm}'),
+            self.check("properties.operation", "ConfigureBackup"),
+            self.check("properties.status", "Completed"),
+            self.check("resourceGroup", '{rg}')
+        ])
+
+        self.kwargs['retain_date'] = (datetime.utcnow() + timedelta(days=30)).strftime('%d-%m-%Y')
+        self.kwargs['job'] = self.cmd('backup protection backup-now -g {rg} -v {vault} -c {vm} -i {vm} --backup-management-type AzureIaasVM --workload-type VM --retain-until {retain_date} --query name').get_output_in_json()
+        self.cmd('backup job wait -g {rg} -v {vault} -n {job}')
+
+        self.kwargs['rp'] = self.cmd('backup recoverypoint list --backup-management-type AzureIaasVM --workload-type VM -g {rg} -v {vault} -c {vm} -i {vm} --query [0].name').get_output_in_json()
+
+        source_disks = self._get_vm_disks_by_lun(vm_name)
+        self.assertEqual(sorted(source_disks), [-1, 0, 1, 2])
+
+        def expected_disk_names(luns):
+            return sorted(source_disks[lun][0] for lun in luns)
+
+        # ALR with --restore-only-osdisk, which restores only the OS disk (LUN -1)
+        vnet = self.cmd('network vnet list -g {rg} --query [0]').get_output_in_json()
+        self.kwargs['vnet_name'] = vnet['name']
+        self.kwargs['subnet_name'] = vnet['subnets'][0]['name']
+
+        alr_luns = [-1]
+        alr_job = self._trigger_restore_and_get_job('--restore-mode AlternateLocation --target-vm-name {target_vm_name} --target-vnet-name {vnet_name} --target-subnet-name {subnet_name} --target-vnet-resource-group {rg} -t {rg} --restore-only-osdisk')
+        self.assertEqual(alr_job['properties']['extendedInfo']['internalPropertyBag']['restoreLocationType'], 'AlternateLocation')
+        self.assertEqual(self._get_restored_disk_names(alr_job), expected_disk_names(alr_luns))
+
+        # The new VM has exactly the requested data LUNs, and every requested disk is a new disk, not the source disk
+        alr_disks = self._get_vm_disks_by_lun(self.kwargs['target_vm_name'])
+        self.assertEqual(sorted(lun for lun in alr_disks if lun != -1), sorted(lun for lun in alr_luns if lun != -1))
+        for lun in alr_luns:
+            self.assertIn(lun, alr_disks)
+            self.assertNotEqual(alr_disks[lun][1], source_disks[lun][1])
+
+        # RestoreDisks with the OS disk and LUN 1, only those two disks are created along with the VM template
+        rd_luns = [-1, 1]
+        rd_job = self._trigger_restore_and_get_job('-t {target_rg} --restore-to-staging-storage-account --diskslist -1 1')
+        self.assertEqual(self._get_restored_disk_names(rd_job), expected_disk_names(rd_luns))
+
+        rd_property_bag = rd_job['properties']['extendedInfo']['propertyBag']
+        self.assertTrue(rd_property_bag.get('Config Blob Uri'))
+        self.assertTrue(rd_property_bag.get('Create VM Template Blob Uri'))
+
+        restored_disks = self.cmd('disk list -g {target_rg}').get_output_in_json()
+        self.assertEqual(len(restored_disks), 2)
+        self.assertEqual(len([disk for disk in restored_disks if '-osdisk-' in disk['name']]), 1)
+        self.assertEqual(len([disk for disk in restored_disks if '-datadisk-001-' in disk['name']]), 1)
+
+        # Data-only RestoreDisks with LUN 0, only that disk is created and no VM template is generated
+        rd_data_luns = [0]
+        rd_data_job = self._trigger_restore_and_get_job('-t {target_rg} --restore-to-staging-storage-account --diskslist 0')
+        self.assertEqual(self._get_restored_disk_names(rd_data_job), expected_disk_names(rd_data_luns))
+        self.assertFalse(rd_data_job['properties']['extendedInfo']['propertyBag'].get('Create VM Template Blob Uri'))
+
+        restored_disk_ids = {disk['id'].lower() for disk in restored_disks}
+        new_disks = [disk for disk in self.cmd('disk list -g {target_rg}').get_output_in_json()
+                     if disk['id'].lower() not in restored_disk_ids]
+        self.assertEqual(len(new_disks), 1)
+        self.assertIn('-datadisk-000-', new_disks[0]['name'])
+
+        # OLR with data disks at LUN 0 and 1 only, the OS disk and LUN 2 stay attached unchanged
+        olr_luns = [0, 1]
+        disks_before_olr = self._get_vm_disks_by_lun(vm_name)
+        olr_job = self._trigger_restore_and_get_job('--restore-mode OriginalLocation --diskslist 0 1')
+        self.assertEqual(olr_job['properties']['extendedInfo']['internalPropertyBag']['restoreLocationType'], 'OriginalLocation')
+        self.assertEqual(self._get_restored_disk_names(olr_job), expected_disk_names(olr_luns))
+
+        # LUNs after the restore are the LUNs from before plus the requested ones
+        disks_after_olr = self._get_vm_disks_by_lun(vm_name)
+        self.assertEqual(sorted(disks_after_olr), sorted(set(disks_before_olr) | set(olr_luns)))
+        for lun, (_, disk_id) in disks_before_olr.items():
+            if lun in olr_luns:
+                self.assertNotEqual(disks_after_olr[lun][1], disk_id)
+            else:
+                self.assertEqual(disks_after_olr[lun][1], disk_id)
+
+        # The VM is running after OLR, the power state can take a few minutes to be reported
+        power_state = None
+        for _ in range(10):
+            statuses = self.cmd('vm get-instance-view -g {rg} -n {vm} --query instanceView.statuses').get_output_in_json()
+            power_state = next((status['code'] for status in statuses if status['code'].startswith('PowerState/')), None)
+            if power_state == 'PowerState/running':
+                break
+            if self.in_recording or self.is_live:
+                time.sleep(30)
+        self.assertEqual(power_state, 'PowerState/running')
+
     # @ResourceGroupPreparer(name_prefix="AzureBackupRG_clitest_", location="eastus2euap")
     # @VaultPreparer()
     # @VMPreparer()
@@ -2207,6 +2349,61 @@ class BackupRestoreFilesMountRpTests(unittest.TestCase):
         client.list_instant_item_recovery_operation_result.assert_called_once()
         windows_runner_mock.assert_called_once_with(windows_scripts)
         linux_runner_mock.assert_not_called()
+
+
+class BackupRestoreDisksLunListTests(unittest.TestCase):
+    """Unit tests for the restoreDiskLunList sent by 'az backup restore restore-disks'. The service identifies
+    the OS disk by LUN -1 and restores all disks when the list is null or empty, so --restore-only-osdisk must
+    send [-1] and --diskslist values (including -1) must be passed through unchanged."""
+
+    def _run_restore_disks(self, restore_only_osdisk=None, diskslist=None):
+        from azure.cli.command_modules.backup import custom
+
+        item = SimpleNamespace(
+            id='/subscriptions/sub/resourceGroups/rg/providers/Microsoft.RecoveryServices/vaults/vault/'
+               'backupFabrics/Azure/protectionContainers/container/protectedItems/item',
+            properties=SimpleNamespace(source_resource_id='/subscriptions/sub/resourceGroups/rg/providers/'
+                                                          'Microsoft.Compute/virtualMachines/vm'))
+        recovery_point = SimpleNamespace(
+            properties=SimpleNamespace(recovery_point_tier_details=None, is_managed_virtual_machine=True))
+        client = mock.MagicMock()
+
+        with mock.patch.object(custom, 'vaults_cf') as vaults_cf_mock, \
+                mock.patch.object(custom, 'get_subscription_id', return_value='sub'), \
+                mock.patch.object(custom, 'show_item', return_value=item), \
+                mock.patch.object(custom, 'backup_protected_items_cf'), \
+                mock.patch.object(custom.cust_help, 'validate_item'), \
+                mock.patch.object(custom, 'show_recovery_point', return_value=recovery_point), \
+                mock.patch.object(custom, 'recovery_points_cf'), \
+                mock.patch.object(custom, 'backup_resource_encryption_config_cf'), \
+                mock.patch.object(custom, '_get_storage_account_id', return_value='sa-id'), \
+                mock.patch.object(custom, '_set_trigger_restore_properties'), \
+                mock.patch.object(custom, '_set_edge_zones_trigger_restore_properties',
+                                  side_effect=lambda cmd, properties, *_: properties), \
+                mock.patch.object(custom, '_set_pe_restore_trigger_restore_properties',
+                                  side_effect=lambda cmd, properties, *_: properties), \
+                mock.patch.object(custom.cust_help, 'has_resource_guard_mapping', return_value=False), \
+                mock.patch.object(custom.cust_help, 'track_backup_job'):
+            vaults_cf_mock.return_value.get.return_value = SimpleNamespace(location='eastus', identity=None)
+
+            custom.restore_disks(
+                SimpleNamespace(cli_ctx=SimpleNamespace()), client, 'rg', 'vault', 'container', 'item', 'rp', 'sa',
+                target_resource_group='rg', restore_to_staging_storage_account=True,
+                restore_only_osdisk=restore_only_osdisk, diskslist=diskslist)
+
+        return client.begin_trigger.call_args.args[6].properties.restore_disk_lun_list
+
+    def test_restore_only_osdisk_sends_os_disk_lun(self):
+        self.assertEqual(self._run_restore_disks(restore_only_osdisk=True), [-1])
+
+    def test_diskslist_with_os_disk_is_passed_through(self):
+        self.assertEqual(self._run_restore_disks(diskslist=['-1', '0', '1']), [-1, 0, 1])
+
+    def test_diskslist_without_os_disk_is_passed_through(self):
+        self.assertEqual(self._run_restore_disks(diskslist=['0', '1']), [0, 1])
+
+    def test_no_disk_selection_restores_all_disks(self):
+        self.assertIsNone(self._run_restore_disks())
 
 
 if __name__ == '__main__':
