@@ -1730,7 +1730,8 @@ def restore_files_mount_rp(cmd, client, resource_group_name, vault_name, contain
     result = client.provision(vault_name, resource_group_name, fabric_name, container_uri, item_uri, rp_name,
                               file_restore_request, cls=cust_help.get_pipeline_response)
 
-    operation_id = cust_help.track_backup_ilr(cmd.cli_ctx, result, vault_name, resource_group_name)
+    operation_id = cust_help.track_backup_ilr(cmd.cli_ctx, result, vault_name, resource_group_name, fabric_name,
+                                              container_uri, item_uri)
     mount_script_request = InstantItemRecoveryOperationResultRequest(
         provision_instant_item_recovery_operation_id=operation_id)
     recovery_target = client.list_instant_item_recovery_operation_result(

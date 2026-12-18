@@ -2157,7 +2157,8 @@ class BackupRestoreFilesMountRpTests(unittest.TestCase):
                 mock.patch.object(custom.cust_help, 'validate_item'), \
                 mock.patch.object(custom, 'backup_protected_items_cf'), \
                 mock.patch.object(custom, 'recovery_points_cf') as recovery_points_cf_mock, \
-                mock.patch.object(custom.cust_help, 'track_backup_ilr', return_value='provision-operation-id'), \
+                mock.patch.object(custom.cust_help, 'track_backup_ilr',
+                                  return_value='provision-operation-id') as track_ilr_mock, \
                 mock.patch.object(custom, '_run_client_script_for_linux') as linux_runner_mock, \
                 mock.patch.object(custom, '_run_client_script_for_windows') as windows_runner_mock:
             recovery_points_cf_mock.return_value.get.return_value = recovery_point
@@ -2165,6 +2166,8 @@ class BackupRestoreFilesMountRpTests(unittest.TestCase):
             custom.restore_files_mount_rp(
                 SimpleNamespace(cli_ctx=SimpleNamespace()), client, 'rg', 'vault', 'container', 'item', 'rp')
 
+        track_ilr_mock.assert_called_once_with(
+            mock.ANY, 'provision-response', 'vault', 'rg', 'Azure', 'container', 'item')
         return client, linux_runner_mock, windows_runner_mock, recovery_point
 
     def test_mount_rp_lists_scripts_after_provision(self):
@@ -2207,6 +2210,38 @@ class BackupRestoreFilesMountRpTests(unittest.TestCase):
         client.list_instant_item_recovery_operation_result.assert_called_once()
         windows_runner_mock.assert_called_once_with(windows_scripts)
         linux_runner_mock.assert_not_called()
+
+
+class BackupTrackIlrTests(unittest.TestCase):
+    def _track(self, statuses):
+        from azure.cli.command_modules.backup import custom_help
+
+        result = SimpleNamespace(http_response=SimpleNamespace(headers={
+            'Azure-AsyncOperation': 'https://management.azure.com/subscriptions/sub/resourceGroups/rg/providers/'
+                                    'Microsoft.RecoveryServices/vaults/vault/backupFabrics/Azure/protectionContainers/'
+                                    'container/protectedItems/item/operationsStatus/op-id?api-version=x'}))
+        status_client = mock.MagicMock()
+        status_client.get.side_effect = [SimpleNamespace(status=s) for s in statuses]
+        with mock.patch.object(custom_help, 'protected_item_operation_statuses_cf', return_value=status_client), \
+                mock.patch.object(custom_help, 'backup_operation_statuses_cf') as vault_status_cf_mock, \
+                mock.patch.object(custom_help.time, 'sleep'):
+            try:
+                return custom_help.track_backup_ilr(
+                    SimpleNamespace(), result, 'vault', 'rg', 'Azure', 'container', 'item'), status_client
+            finally:
+                vault_status_cf_mock.assert_not_called()
+
+    def test_track_ilr_polls_item_scoped_status_until_complete(self):
+        operation_id, status_client = self._track(['InProgress', 'Succeeded'])
+
+        self.assertEqual(operation_id, 'op-id')
+        self.assertEqual(status_client.get.call_count, 2)
+        status_client.get.assert_called_with('vault', 'rg', 'Azure', 'container', 'item', 'op-id')
+
+    def test_track_ilr_raises_on_failed_status(self):
+        from knack.util import CLIError
+        with self.assertRaises(CLIError):
+            self._track(['Failed'])
 
 
 if __name__ == '__main__':
