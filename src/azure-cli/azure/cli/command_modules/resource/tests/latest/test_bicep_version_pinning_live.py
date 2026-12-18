@@ -249,7 +249,8 @@ class TestBicepVersionPinningLive(unittest.TestCase):
         default = Path(self.config_dir, "bin", Path(source).name)
         shutil.copy2(source, default)
         self.write("project/bicepconfig.json", "{}")
-        for preference, executable in (("false", str(default)), ("true", "bicep")):
+        # Both settings run the same file: the PATH lookup resolves to its absolute path in default.parent.
+        for preference, executable in (("false", str(default)), ("true", str(default))):
             with self.subTest(preference=preference):
                 report = self.invoke(
                     ["bicep", "build", "--file", self.entrypoint, "--stdout"], offline=True,

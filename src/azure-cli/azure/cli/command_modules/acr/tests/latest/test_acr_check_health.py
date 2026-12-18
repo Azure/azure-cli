@@ -159,3 +159,28 @@ class TestAcrCheckHealth(unittest.TestCase):
                     self.assertIn(check_health.FAQ_MESSAGE, diagnostic)
                 else:
                     self.assertNotIn(check_health.FAQ_MESSAGE, diagnostic)
+
+
+class TestGetHelmCommand(unittest.TestCase):
+    helm_path = '/opt/tools/helm'
+
+    def _resolve(self, resolved):
+        return mock.patch('azure.cli.core.util.get_safe_executable_path', side_effect=resolved.get)
+
+    def test_helm_runs_by_resolved_path(self):
+        from azure.cli.command_modules.acr import helm
+        process = mock.Mock()
+        process.communicate.return_value = (b'', b'')
+        for name in ('helm', 'helm.exe'):
+            with self.subTest(name=name), self._resolve({name: self.helm_path}), \
+                    mock.patch('subprocess.Popen', return_value=process) as popen:
+                self.assertEqual(helm.get_helm_command(), (self.helm_path, None))
+                popen.assert_called_once_with([self.helm_path, '--help'], stdout=mock.ANY, stderr=mock.ANY)
+
+    def test_helm_bare_name_is_never_run(self):
+        from azure.cli.command_modules.acr import helm
+        with self._resolve({}), mock.patch('subprocess.Popen') as popen:
+            self.assertEqual(helm.get_helm_command(is_diagnostics_context=True), (None, HELM_COMMAND_ERROR))
+            with self.assertRaises(CLIError):
+                helm.get_helm_command()
+        popen.assert_not_called()

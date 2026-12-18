@@ -253,24 +253,26 @@ def acr_helm_install_cli(client_version='2.16.3', install_location=None, yes=Fal
 
 def get_helm_command(is_diagnostics_context=False):
     from ._errors import HELM_COMMAND_ERROR
-    helm_command = 'helm'
+    from azure.cli.core.util import get_safe_executable_path
 
     from subprocess import PIPE, Popen
-    try:
-        p = Popen([helm_command, "--help"], stdout=PIPE, stderr=PIPE)
-        _, stderr = p.communicate()
-    except OSError as e:
-        logger.debug("Could not run '%s' command. Exception: %s", helm_command, str(e))
-        # The executable may not be discoverable in WSL so retry *.exe once
+    stderr = None
+    for name in ('helm', 'helm.exe'):  # The executable may not be discoverable in WSL so retry *.exe once
+        # Resolve to an absolute path so a helm executable in the current directory is never run.
+        helm_command = get_safe_executable_path(name)
+        if not helm_command:
+            logger.debug("Could not find '%s' on PATH.", name)
+            continue
         try:
-            helm_command = 'helm.exe'
             p = Popen([helm_command, "--help"], stdout=PIPE, stderr=PIPE)
             _, stderr = p.communicate()
-        except OSError as inner:
-            logger.debug("Could not run '%s' command. Exception: %s", helm_command, str(inner))
-            if is_diagnostics_context:
-                return None, HELM_COMMAND_ERROR
-            raise CLIError(HELM_COMMAND_ERROR.get_error_message())
+            break
+        except OSError as e:
+            logger.debug("Could not run '%s' command. Exception: %s", helm_command, str(e))
+    else:
+        if is_diagnostics_context:
+            return None, HELM_COMMAND_ERROR
+        raise CLIError(HELM_COMMAND_ERROR.get_error_message())
 
     if stderr:
         if is_diagnostics_context:

@@ -137,7 +137,7 @@ class TestBicep(unittest.TestCase):
         set_use_binary_from_path_config_mock.assert_called_once_with(self.cli_ctx, "false")
 
     @mock.patch("azure.cli.command_modules.resource._bicep.get_use_binary_from_path_config")
-    @mock.patch("shutil.which")
+    @mock.patch("azure.cli.command_modules.resource._bicep.get_safe_executable_path")
     def test_run_bicep_command_raise_error_if_bicep_cli_not_found_when_use_binary_from_path_is_true(self, which_stub, get_use_binary_from_path_config_stub):
         which_stub.return_value = None
         get_use_binary_from_path_config_stub.return_value = "true"
@@ -152,7 +152,7 @@ class TestBicep(unittest.TestCase):
     @mock.patch("azure.cli.command_modules.resource._bicep.get_use_binary_from_path_config")
     @mock.patch("azure.cli.command_modules.resource._bicep._logger.debug")
     @mock.patch("azure.cli.command_modules.resource._bicep._run_command")
-    @mock.patch("shutil.which")
+    @mock.patch("azure.cli.command_modules.resource._bicep.get_safe_executable_path")
     def test_run_bicep_command_use_bicep_cli_from_path_in_ci(self, which_stub, run_command_stub, debug_mock, get_use_binary_from_path_config_stub):
         which_stub.return_value = True
         run_command_stub.return_value = "Bicep CLI version 0.13.1 (e3ac80d678)"
@@ -242,7 +242,7 @@ class TestBicep(unittest.TestCase):
 
     @mock.patch("azure.cli.command_modules.resource._bicep.get_use_binary_from_path_config")
     @mock.patch("azure.cli.command_modules.resource._bicep._get_bicep_installation_path")
-    @mock.patch("shutil.which")
+    @mock.patch("azure.cli.command_modules.resource._bicep.get_safe_executable_path")
     def test_ensure_bicep_installation_skip_download_if_use_binary_from_path_is_true_and_no_version_is_specified(
         self, which_stub, _get_bicep_installation_path_mock, get_use_binary_from_path_config_stub
     ):
@@ -314,16 +314,17 @@ class TestBicep(unittest.TestCase):
         with self.assertRaises(CLIError):
             _get_bicep_download_url("Made Up", "x64", "v0.26.54")
 
+    @mock.patch("azure.cli.command_modules.resource._bicep.get_safe_executable_path", return_value="/usr/bin/bicep")
     @mock.patch("azure.cli.command_modules.resource._bicep._run_command")
     @mock.patch("azure.cli.command_modules.resource._bicep._use_binary_from_path")
-    def test_bicep_version_greater_than_or_equal_to_use_binary_from_path(self, use_binary_from_path_mock, run_command_mock):
+    def test_bicep_version_greater_than_or_equal_to_use_binary_from_path(self, use_binary_from_path_mock, run_command_mock, _):
         use_binary_from_path_mock.return_value = True
         run_command_mock.return_value = "Bicep CLI version 0.13.1 (e3ac80d678)"
 
         result = bicep_version_greater_than_or_equal_to(self.cli_ctx, "0.13.1")
 
         self.assertTrue(result)
-        run_command_mock.assert_called_once_with("bicep", ["--version"])
+        run_command_mock.assert_called_once_with("/usr/bin/bicep", ["--version"])
 
     @mock.patch("azure.cli.command_modules.resource._bicep._run_command")
     @mock.patch("azure.cli.command_modules.resource._bicep._get_bicep_installation_path")
@@ -346,6 +347,7 @@ class _BicepVersionPinningTestCase(unittest.TestCase):
         self.root = directory.name
         self.bin_dir = os.path.join(self.root, "bin")
         self.legacy_path = self.write_file(os.path.join("bin", "bicep.exe"), "default compiler")
+        self.path_compiler = os.path.join(self.root, "path", "bicep.exe")
         environment = mock.patch.dict(os.environ, {"AZURE_CONFIG_DIR": os.path.join(self.root, "cli-config")})
         environment.start()
         self.addCleanup(environment.stop)
@@ -387,7 +389,7 @@ class _BicepVersionPinningTestCase(unittest.TestCase):
 
     def run_compiler(self, executable, args, custom_env=None):
         if args == ["--version"]:
-            version = ("9.0.0" if executable in ("bicep", self.legacy_path) else
+            version = ("9.0.0" if executable in (self.path_compiler, self.legacy_path) else
                        os.path.basename(os.path.dirname(os.path.dirname(executable))))
             return f"Bicep CLI version {version}"
         return "compiled output"
@@ -480,8 +482,8 @@ class TestBicepLifecycleVersionPinning(_BicepVersionPinningTestCase):
         self.run_command.assert_called_once_with(self.legacy_path, ["--version"])
 
     def test_version_reports_default_or_path_compiler_instead_of_project_pin(self):
-        with mock.patch("shutil.which", return_value="external-bicep"):
-            for setting, executable in (("false", self.legacy_path), ("true", "bicep")):
+        with mock.patch("azure.cli.command_modules.resource._bicep.get_safe_executable_path", return_value=self.path_compiler):
+            for setting, executable in (("false", self.legacy_path), ("true", self.path_compiler)):
                 with self.subTest(setting=setting):
                     self.run_command.reset_mock()
                     self.cli_ctx.config.set_value("bicep", "use_binary_from_path", setting)
@@ -617,15 +619,15 @@ class TestBicepBuildVersionPinning(_BicepVersionPinningTestCase):
         self.cli_ctx.config.set_value("bicep", "use_binary_from_path", "true")
         acquire = self.patch("ensure_bicep_version_installation")
         with mock.patch("azure.cli.command_modules.resource._bicep_config.find_bicep_config_file", return_value=None), \
-                mock.patch("shutil.which", return_value="path compiler"):
+                mock.patch("azure.cli.command_modules.resource._bicep.get_safe_executable_path", return_value=self.path_compiler):
             for handler, command, filename in self.commands:
                 with self.subTest(command=command):
                     self.run_command.reset_mock()
                     entrypoint = self.write_file(filename, "")
                     handler(self.cmd, entrypoint)
                     self.assertEqual([
-                        mock.call("bicep", ["--version"]),
-                        mock.call("bicep", [command, entrypoint], None),
+                        mock.call(self.path_compiler, ["--version"]),
+                        mock.call(self.path_compiler, [command, entrypoint], None),
                     ], self.run_command.call_args_list)
         acquire.assert_not_called()
         self.get.assert_not_called()
@@ -634,7 +636,7 @@ class TestBicepBuildVersionPinning(_BicepVersionPinningTestCase):
     def test_pin_takes_precedence_over_path_without_changing_settings(self):
         self.config({"bicep": {"version": "0.31.92"}})
         selected = self.cache("0.31.92")
-        with mock.patch("shutil.which") as which:
+        with mock.patch("azure.cli.command_modules.resource._bicep.get_safe_executable_path") as which:
             for setting in ("true", "false", "if_found_in_ci"):
                 self.cli_ctx.config.set_value("bicep", "use_binary_from_path", setting)
                 for handler, command, filename in self.commands:
@@ -867,8 +869,8 @@ class TestBicepDeploymentVersionPinning(_BicepVersionPinningTestCase):
         self.config({})
         template_file = self.write_file("main.bicep", "")
         param_file = self.write_file("main.bicepparam", "using './main.bicep'")
-        with mock.patch("shutil.which", return_value="path compiler"):
-            for setting, executable in (("false", self.legacy_path), ("true", "bicep")):
+        with mock.patch("azure.cli.command_modules.resource._bicep.get_safe_executable_path", return_value=self.path_compiler):
+            for setting, executable in (("false", self.legacy_path), ("true", self.path_compiler)):
                 self.cli_ctx.config.set_value("bicep", "use_binary_from_path", setting)
                 for stack in (False, True):
                     for parameters in (None, [[param_file, "name=changed"]]):
@@ -1162,8 +1164,8 @@ class TestBicepFileCommandVersionPinning(_BicepVersionPinningTestCase):
     @mock.patch("builtins.print")
     def test_unpinned_commands_preserve_default_and_path_execution(self, _):
         self.config({})
-        with mock.patch("shutil.which", return_value="path compiler"):
-            for setting, executable in (("false", self.legacy_path), ("true", "bicep")):
+        with mock.patch("azure.cli.command_modules.resource._bicep.get_safe_executable_path", return_value=self.path_compiler):
+            for setting, executable in (("false", self.legacy_path), ("true", self.path_compiler)):
                 self.cli_ctx.config.set_value("bicep", "use_binary_from_path", setting)
                 for handler, command, filename, _, options, flags in self.file_commands:
                     with self.subTest(setting=setting, command=command):

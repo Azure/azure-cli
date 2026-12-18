@@ -1833,9 +1833,14 @@ def format_location(location=None):
 
 
 def is_docker_running():
+    from azure.cli.core.util import get_safe_executable_path
+    # Resolve to an absolute path so a docker executable in the current directory is never run.
+    docker_path = get_safe_executable_path("docker")
+    if not docker_path:
+        return False
     try:
         # Run a simple 'docker stats --no-stream' command to check if the Docker daemon is running
-        command = ["docker", "stats", "--no-stream"]
+        command = [docker_path, "stats", "--no-stream"]
         with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
             _, _ = process.communicate()
             return process.returncode == 0
