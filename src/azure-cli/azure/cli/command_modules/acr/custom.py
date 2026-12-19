@@ -858,7 +858,7 @@ def _configure_role_assignment_mode(cmd, registry, role_assignment_mode):
             "an assigned identity for source registry access will not have data plane access to the "
             "registry. To configure source registry data plane access for your existing Tasks, you "
             "must explicitly assign an Entra identity for accessing the source registry using the "
-            "'--source-registry-auth-id' flag in 'az acr task update'. Please refer to "
+            "'--source-acr-auth-id' flag in 'az acr task update'. Please refer to "
             "https://aka.ms/acr/auth/abac for more details.")
     registry.role_assignment_mode = mode
 
