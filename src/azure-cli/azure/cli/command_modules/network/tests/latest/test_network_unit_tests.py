@@ -90,6 +90,38 @@ class TestNetworkUnitTests(unittest.TestCase):
         self.assertEqual(ag['apiVersion'], AG_VERSION)
         self.assertNotIn('enableConfidentialCompute', ag['properties'])
 
+    def test_application_gateway_update_disable_default_server_header(self):
+        from azure.cli.command_modules.network.custom import ApplicationGatewayUpdate
+        from azure.cli.core import AzCli
+        from azure.cli.core.aaz._command_ctx import AAZCommandCtx
+
+        cli = mock.MagicMock(spec=AzCli)
+        cli.data = {}
+        cli.cloud = mock.MagicMock()
+        argument = 'disable_default_server_header_in_response'
+        field = 'disableDefaultServerHeaderInResponse'
+        config = {'enableRequestBuffering': True, field: True}
+        cases = [
+            ({}, {argument: True}, {field: True}),
+            ({'globalConfiguration': config}, {argument: False}, {**config, field: False}),
+            ({'globalConfiguration': config}, {'tags': {'purpose': 'test'}}, config),
+        ]
+        for properties, arguments, expected in cases:
+            with self.subTest(arguments=arguments):
+                command = ApplicationGatewayUpdate(cli_ctx=cli)
+                command.ctx = AAZCommandCtx(cli, command.get_arguments_schema(), {
+                    'name': 'gateway', 'resource_group': 'rg', **arguments,
+                })
+                command.ctx.get_http_client = mock.Mock()
+                command.ctx.format_args()
+                command.ctx.set_var(
+                    'instance', {'properties': properties}, command.ApplicationGatewaysGet._build_schema_on_200)
+                with mock.patch.object(command.ApplicationGatewaysGet, '__call__'), \
+                        mock.patch.object(command.ApplicationGatewaysCreateOrUpdate, '__call__',
+                                          new=lambda operation: operation.content):
+                    body, = command._execute_operations()
+                self.assertEqual(body['properties']['globalConfiguration'], expected)
+
     def test_network_get_nic_ip_config(self):
         from azure.cli.command_modules.network.custom import _get_nic_ip_config
 
