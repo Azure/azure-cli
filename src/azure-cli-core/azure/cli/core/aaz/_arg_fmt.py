@@ -766,7 +766,8 @@ class AAZPaginationTokenArgFormat(AAZBaseArgFormat):
             # the token from being sent to an attacker-controlled host such as
             # `https://management.azure.com.attacker`. URLs that are not normalized, such as
             # `https://management.azure.com//attacker.example/leak`, are rejected as well, since they
-            # may be resolved to a different host by a downstream parser, proxy or server.
+            # may be resolved to a different host by a downstream parser, proxy or server. URLs with
+            # userinfo or `{`/`}` are rejected too, as they aren't used by trusted endpoints.
             if next_link is not None:
                 from azure.cli.core.util import is_trusted_cloud_endpoint
                 if not is_trusted_cloud_endpoint(next_link, ctx.cli_ctx):

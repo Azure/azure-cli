@@ -297,6 +297,12 @@ class AAZHttpOperation(AAZOperation):
                 "GET", urljoin(self.ctx.next_link, _parsed_next_link.path), _next_request_params,
                 self.header_parameters, self.content, self.form_content, None)
 
+            # Make sure the request built by the client still targets the origin of `next_link`.
+            from azure.cli.core.util import is_same_origin
+            if _parsed_next_link.netloc and not is_same_origin(request.url, self.ctx.next_link):
+                raise InvalidArgumentValueError(
+                    "The request URL '{}' doesn't match the next link '{}'.".format(request.url, self.ctx.next_link))
+
         elif self.method in ("GET",):
             request = self.client._request(
                 self.method, self.url, self.query_parameters, self.header_parameters,
