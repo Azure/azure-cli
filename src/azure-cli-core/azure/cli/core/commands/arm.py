@@ -112,7 +112,7 @@ def handle_template_based_exception(ex):
             try:
                 # Read the body via the azure-core response, which caches it once loaded. The SDK may have already
                 # consumed the underlying `internal_response` stream, so reading from it raises RuntimeError.
-                error_message = ex.response.text()
+                error_message = ex.response.text() or str(ex)
             except Exception:  # pylint: disable=broad-except
                 error_message = str(ex)
             raise_subdivision_deployment_error(error_message, ex.error.code if ex.error else None)
