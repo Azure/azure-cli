@@ -149,6 +149,10 @@ def backup_operation_statuses_cf(cli_ctx, *_):
     return _backup_client_factory(cli_ctx).backup_operation_statuses
 
 
+def protected_item_operation_statuses_cf(cli_ctx, *_):
+    return _backup_client_factory(cli_ctx).protected_item_operation_statuses
+
+
 def crr_operation_status_cf(cli_ctx, *_):
     return _backup_passive_client_factory(cli_ctx).crr_operation_status
 
