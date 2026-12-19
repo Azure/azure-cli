@@ -108,5 +108,53 @@ class ServiceFabricApplicationTests(ScenarioTest):
         self._app_service_test()
 
 
+class ServiceFabricApplicationUnitTests(unittest.TestCase):
+    def test_set_upgrade_policy_health_policy_fields(self):
+        from azure.cli.command_modules.servicefabric.operations.applications import _set_uprade_policy
+        from azure.mgmt.servicefabric.models import (
+            ApplicationUpgradePolicy,
+            ArmApplicationHealthPolicy,
+            ArmServiceTypeHealthPolicy,
+        )
+
+        # Sets max_percent_unhealthy_deployed_applications without AttributeError
+        policy = _set_uprade_policy(
+            None, False, None, None, None, None, None, None, None, False,
+            None, None, None, 10, None
+        )
+        self.assertEqual(policy.application_health_policy.max_percent_unhealthy_deployed_applications, 10)
+
+        # Updates max_percent_unhealthy_services without overwriting partitions
+        existing = ApplicationUpgradePolicy(
+            application_health_policy=ArmApplicationHealthPolicy(
+                max_percent_unhealthy_deployed_applications=10,
+                default_service_type_health_policy=ArmServiceTypeHealthPolicy(
+                    max_percent_unhealthy_partitions_per_service=5,
+                    max_percent_unhealthy_replicas_per_partition=6,
+                    max_percent_unhealthy_services=7,
+                ),
+            )
+        )
+        updated = _set_uprade_policy(
+            existing, False, None, None, None, None, None, None, None, False,
+            None, None, 25, None, None
+        )
+        default_policy = updated.application_health_policy.default_service_type_health_policy
+        self.assertEqual(default_policy.max_percent_unhealthy_partitions_per_service, 5)
+        self.assertEqual(default_policy.max_percent_unhealthy_replicas_per_partition, 6)
+        self.assertEqual(default_policy.max_percent_unhealthy_services, 25)
+
+        # Zero values are preserved instead of ignored
+        reset = _set_uprade_policy(
+            updated, False, None, None, None, None, None, None, None, False,
+            0, 0, 0, 0, None
+        )
+        reset_default = reset.application_health_policy.default_service_type_health_policy
+        self.assertEqual(reset.application_health_policy.max_percent_unhealthy_deployed_applications, 0)
+        self.assertEqual(reset_default.max_percent_unhealthy_partitions_per_service, 0)
+        self.assertEqual(reset_default.max_percent_unhealthy_replicas_per_partition, 0)
+        self.assertEqual(reset_default.max_percent_unhealthy_services, 0)
+
+
 if __name__ == '__main__':
     unittest.main()
