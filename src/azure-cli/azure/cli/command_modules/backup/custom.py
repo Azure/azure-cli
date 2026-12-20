@@ -1637,7 +1637,8 @@ def restore_disks(cmd, client, resource_group_name, vault_name, container_name, 
     _validate_restore_disk_parameters(restore_only_osdisk, diskslist)
     restore_disk_lun_list = None
     if restore_only_osdisk:
-        restore_disk_lun_list = []
+        # The service identifies the OS disk by LUN -1, an empty list means restore all disks
+        restore_disk_lun_list = [-1]
 
     if diskslist:
         restore_disk_lun_list = diskslist
@@ -2128,7 +2129,7 @@ def _run_client_script_for_linux(client_scripts):
 
 def _validate_restore_disk_parameters(restore_only_osdisk, diskslist):
     if restore_only_osdisk and diskslist is not None:
-        logger.warning("Value of diskslist parameter will be ignored as restore-only-osdisk is set to be true.")
+        logger.warning("Value of restore-only-osdisk parameter will be ignored as diskslist is provided.")
 
 
 def reconfigure_vm_protection(cmd, item, source_vault_name, source_vault_resource_group,
