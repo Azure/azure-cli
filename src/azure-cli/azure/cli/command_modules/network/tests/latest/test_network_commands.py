@@ -937,6 +937,21 @@ class NetworkAppGatewayDefaultScenarioTest(ScenarioTest):
         self.cmd('network application-gateway delete --resource-group {rg} -n ag1')
         self.cmd('network application-gateway list --resource-group {rg}', checks=self.check('length(@)', ag_count - 1))
 
+    @ResourceGroupPreparer(name_prefix='cli_test_ag_confidential_compute')
+    def test_network_app_gateway_with_confidential_compute(self, resource_group):
+        # enabling it is gated by the service (VMSS-based deployment only), so the recording uses false
+        self.cmd('network vnet create -n vnet1 -g {rg} --address-prefix 10.0.0.0/16')
+        self.cmd('network vnet subnet create -n subnet1 -g {rg} --vnet-name vnet1 --address-prefix 10.0.0.0/24 --default-outbound-access false')
+        self.cmd('network public-ip create -g {rg} -n pubip1 --sku standard')
+        self.cmd('network application-gateway create -g {rg} -n ag1 --sku Standard_v2 --priority 1001 --vnet-name vnet1 --subnet subnet1 --public-ip-address pubip1 --enable-confidential-compute false')
+        self.cmd('network application-gateway show -g {rg} -n ag1', checks=self.check('enableConfidentialCompute', False))
+        self.cmd('network application-gateway list -g {rg}', checks=self.check('[0].enableConfidentialCompute', False))
+        # immutable property: update should keep the existing value
+        self.cmd('network application-gateway update -g {rg} -n ag1 --tags foo=bar', checks=[
+            self.check('tags.foo', 'bar'),
+            self.check('enableConfidentialCompute', False)
+        ])
+
     @ResourceGroupPreparer(name_prefix='cli_test_ag_basic_with_waf_v2_sku')
     def test_network_app_gateway_with_waf_v2_sku(self, resource_group):
         self.cmd('network public-ip create -g {rg} -n pubip1 --sku Standard --ip-tags FirstPartyUsage=/NonProd')

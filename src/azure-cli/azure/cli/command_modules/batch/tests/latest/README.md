@@ -31,16 +31,17 @@ Before you record:
   resource group, and the accounts in it, when the test ends (`az group delete --no-wait`).
 - Each scenario test creates one or two Batch accounts, all in `eastus2`. Check the region's Batch account quota first:
   `az batch location quotas show -l eastus2`.
-- Tests that run VMs cost money. `test_batch_file_download_cmd` starts 3 VMs (the test doesn't delete its pool) and
-  `test_batch_pools_and_nodes` 1 VM. `test_batch_job_list_cmd` and the `test_batch_pool_*_cmd` tests ask for nodes
-  too, but delete the pool or cancel the resize a few commands later.
+- Tests that run VMs cost money. `test_batch_file_download_cmd` starts 3 Windows VMs and `test_batch_pools_and_nodes`
+  1 Linux VM, each for several minutes; both delete their pools at the end. `test_batch_job_list_cmd` and the
+  `test_batch_pool_*_cmd` tests ask for nodes too, but delete the pool or cancel the resize a few commands later.
 - `test_batch_byos_account_cmd` needs a subscription that
   [allows Batch to access it](https://learn.microsoft.com/azure/batch/batch-account-create-portal#allow-batch-to-access-the-subscription).
 
 After you record:
 
-- Recordings must not hold keys or SAS tokens. `recording_processors.py` replaces Batch account keys and SAS
-  signatures with fake values. Check the new recording with `azdev scan` before you commit it:
+- Recordings must not hold keys or SAS tokens. `recording_processors.py` replaces Batch account keys, SAS
+  signatures and the container URL that `node service-logs upload` sends with fake values. Check the new recording
+  with `azdev scan` before you commit it:
 
   ```powershell
   azdev scan -f src\azure-cli\azure\cli\command_modules\batch\tests\latest\recordings\test_batch_pool_cmd.yaml

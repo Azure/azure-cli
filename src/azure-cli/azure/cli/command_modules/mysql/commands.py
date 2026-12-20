@@ -7,6 +7,7 @@ from azure.cli.command_modules.mysql._client_factory import (
     cf_mysql_advanced_threat_protection,
     cf_mysql_flexible_servers,
     cf_mysql_flexible_servers_rename,
+    cf_mysql_flexible_servers_private_outbound,
     cf_mysql_flexible_firewall_rules,
     cf_mysql_flexible_config,
     cf_mysql_flexible_db,
@@ -115,7 +116,8 @@ def load_command_table(self, _):
     with self.command_group('mysql flexible-server', mysql_flexible_servers_sdk,
                             custom_command_type=mysql_custom,
                             client_factory=cf_mysql_flexible_servers) as g:
-        g.custom_command('create', 'flexible_server_create', table_transformer=table_transform_output)
+        g.custom_command('create', 'flexible_server_create', table_transformer=table_transform_output,
+                         client_factory=cf_mysql_flexible_servers_private_outbound)
         g.custom_command('restore', 'flexible_server_restore', supports_no_wait=True)
         g.custom_command('geo-restore', 'flexible_server_georestore', supports_no_wait=True)
         g.command('start', 'begin_start', supports_no_wait=True)
@@ -127,7 +129,8 @@ def load_command_table(self, _):
                                  getter_name='flexible_server_update_get', getter_type=mysql_custom,
                                  setter_name='flexible_server_update_set', setter_type=mysql_custom,
                                  setter_arg_name='parameters',
-                                 custom_func_name='flexible_server_update_custom_func')
+                                 custom_func_name='flexible_server_update_custom_func',
+                                 client_factory=cf_mysql_flexible_servers_private_outbound)
         g.custom_command('upgrade', 'flexible_server_version_upgrade', custom_command_type=mysql_custom)
         g.custom_wait_command('wait', 'flexible_server_mysql_get')
         g.custom_command('restart', 'flexible_server_restart')

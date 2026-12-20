@@ -140,10 +140,10 @@ def resource_file_format(value):
 
 # COMMAND NAMESPACE VALIDATORS
 
-def validate_required_parameter(namespace, parser):
+def validate_required_parameter(cmd, namespace, parser):
     """Validates required parameters in Batch complex objects"""
     if not parser.done:
-        parser.parse(namespace)
+        parser.parse(namespace, cmd)
 
 
 def storage_account_id(cmd, namespace):
@@ -360,5 +360,19 @@ def validate_retained_data_option(namespace, _=None):
             from azure.cli.core.breaking_change import print_conditional_breaking_change
             from azure.cli.command_modules.batch._breaking_change import RETAINED_DATA_TAG
             print_conditional_breaking_change(None, RETAINED_DATA_TAG, command_name=namespace.command,
+                                              custom_logger=logger)
+            return
+
+
+def validate_true_false_option(namespace):
+    """Warn that '--allow-updates false' and '--mi-system-assigned false' will mean false, and that only 'true' or
+    'false' will be accepted, only when the value isn't 'true' (see _breaking_change.py). Today any value except an
+    empty one means true; that doesn't change."""
+    for name in ('allow_updates', 'mi_system_assigned'):
+        value = getattr(namespace, name, None)
+        if isinstance(value, str) and value.lower() != 'true':
+            from azure.cli.core.breaking_change import print_conditional_breaking_change
+            from azure.cli.command_modules.batch._breaking_change import TRUE_FALSE_TAG
+            print_conditional_breaking_change(None, TRUE_FALSE_TAG, command_name=namespace.command,
                                               custom_logger=logger)
             return

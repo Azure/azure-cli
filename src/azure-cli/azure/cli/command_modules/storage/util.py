@@ -102,7 +102,8 @@ def glob_files_remotely_track2(client, share_name, pattern, snapshot=None, is_sh
                 queue.appendleft(new_path)
 
 
-def create_short_lived_blob_sas_v2(cmd, account_name, container, blob, account_key=None, user_delegation_key=None):
+def create_short_lived_blob_sas_v2(cmd, account_name, container, blob, account_key=None, user_delegation_key=None,
+                                   protocol='https'):
     from datetime import timedelta
 
     t_sas = cmd.get_models('_shared_access_signature#BlobSharedAccessSignature',
@@ -116,10 +117,12 @@ def create_short_lived_blob_sas_v2(cmd, account_name, container, blob, account_k
         sas = t_sas(account_name, user_delegation_key=user_delegation_key)
     else:
         raise ValueError("Either account key or user delegation key need to be provided.")
-    return sas.generate_blob(container, blob, permission=t_blob_permissions(read=True), expiry=expiry, protocol='https')
+    return sas.generate_blob(container, blob, permission=t_blob_permissions(read=True), expiry=expiry,
+                             protocol=protocol)
 
 
-def create_short_lived_file_sas_v2(cmd, account_name, account_key, share, directory_name, file_name):
+def create_short_lived_file_sas_v2(cmd, account_name, account_key, share, directory_name, file_name,
+                                   protocol='https'):
     from datetime import timedelta
 
     t_sas = cmd.get_models('_shared_access_signature#FileSharedAccessSignature',
@@ -129,39 +132,44 @@ def create_short_lived_file_sas_v2(cmd, account_name, account_key, share, direct
     expiry = (datetime.utcnow() + timedelta(days=1)).strftime('%Y-%m-%dT%H:%M:%SZ')
     sas = t_sas(account_name, account_key)
     return sas.generate_file(share, directory_name=directory_name, file_name=file_name,
-                             permission=t_file_permissions(read=True), expiry=expiry, protocol='https')
+                             permission=t_file_permissions(read=True), expiry=expiry, protocol=protocol)
 
 
-def create_short_lived_container_sas_track2(cmd, account_name, account_key, container):
+def create_short_lived_container_sas_track2(cmd, account_name, account_key, container, permission='r',
+                                            protocol='https'):
     from datetime import timedelta
     t_generate_container_sas = cmd.get_models('_shared_access_signature#generate_container_sas',
                                               resource_type=ResourceType.DATA_STORAGE_BLOB)
     expiry = (datetime.utcnow() + timedelta(days=1)).strftime('%Y-%m-%dT%H:%M:%SZ')
-    return t_generate_container_sas(account_name, container, account_key, permission='r', expiry=expiry,
-                                    protocol='https')
+    return t_generate_container_sas(account_name, container, account_key, permission=permission, expiry=expiry,
+                                    protocol=protocol)
 
 
-def create_short_lived_share_sas_track2(cmd, account_name, account_key, share):
+def create_short_lived_share_sas_track2(cmd, account_name, account_key, share, permission='r', protocol='https'):
     from datetime import timedelta
     t_generate_share_sas = cmd.get_models('#generate_share_sas', resource_type=ResourceType.DATA_STORAGE_FILESHARE)
     expiry = (datetime.utcnow() + timedelta(days=1)).strftime('%Y-%m-%dT%H:%M:%SZ')
-    return t_generate_share_sas(account_name, share, account_key, permission='r', expiry=expiry,
-                                protocol='https')
+    return t_generate_share_sas(account_name, share, account_key, permission=permission, expiry=expiry,
+                                protocol=protocol)
 
 
-def create_short_lived_blob_service_sas_track2(cmd, account_name, account_key, resource_types, permission='r'):
+def create_short_lived_blob_service_sas_track2(cmd, account_name, account_key, resource_types, permission='r',
+                                               protocol=None):
     from datetime import timedelta
     t_generate_blob_service_sas = cmd.get_models('#generate_account_sas', resource_type=ResourceType.DATA_STORAGE_BLOB)
     expiry = (datetime.utcnow() + timedelta(days=1)).strftime('%Y-%m-%dT%H:%M:%SZ')
-    return t_generate_blob_service_sas(account_name, account_key, resource_types, permission=permission, expiry=expiry)
+    return t_generate_blob_service_sas(account_name, account_key, resource_types, permission=permission, expiry=expiry,
+                                       protocol=protocol)
 
 
-def create_short_lived_file_service_sas_track2(cmd, account_name, account_key, resource_types, permission='r'):
+def create_short_lived_file_service_sas_track2(cmd, account_name, account_key, resource_types, permission='r',
+                                               protocol=None):
     from datetime import timedelta
     t_generate_file_service_sas = cmd.get_models('#generate_account_sas',
                                                  resource_type=ResourceType.DATA_STORAGE_FILESHARE)
     expiry = (datetime.utcnow() + timedelta(days=1)).strftime('%Y-%m-%dT%H:%M:%SZ')
-    return t_generate_file_service_sas(account_name, account_key, resource_types, permission=permission, expiry=expiry)
+    return t_generate_file_service_sas(account_name, account_key, resource_types, permission=permission, expiry=expiry,
+                                       protocol=protocol)
 
 
 def mkdir_p(path):

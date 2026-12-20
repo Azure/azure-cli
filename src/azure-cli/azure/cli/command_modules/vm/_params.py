@@ -1322,7 +1322,7 @@ def load_arguments(self, _):
                                'or specify individual disks. {} {}'.format(usage, allowed_values)
 
             c.argument('os_disk_name', help='The name of the new VM OS disk.')
-            c.argument('os_type', help='Type of OS installed on a custom VHD. Do not use when specifying an URN or URN alias.', arg_type=get_enum_type(OperatingSystemTypesLower))
+            c.argument('os_type', help='Type of OS installed on a custom VHD or gallery image. Required for gallery images when the image definition cannot be read. Do not use when specifying an URN or URN alias.', arg_type=get_enum_type(OperatingSystemTypesLower))
             c.argument('storage_account', help="Only applicable when used with `--use-unmanaged-disk`. The name to use when creating a new storage account or referencing an existing one. If omitted, an appropriate storage account in the same resource group and location will be used, or a new one will be created.")
             c.argument('storage_sku', nargs='+', help=storage_sku_help)
             c.argument('storage_container_name', help="Only applicable when used with `--use-unmanaged-disk`. Name of the storage container for the VM OS disk. Default: vhds")
@@ -1480,6 +1480,7 @@ def load_arguments(self, _):
             c.argument('wire_server_use_local_file_rules', options_list=['--wire-server-use-local-file-rules', '--wire-local-rules'], arg_type=get_three_state_flag(), help='When set to true, instructs the GuestProxyAgent inside the VM to load additional access control rules defined in a local file on the VM.')
             c.argument('wire_server_access_control_profile_reference_id', options_list=['--wire-server-access-control-profile-reference-id', '--wire-server-profile-id'], help='Specify the access control profile version resource id of wire server.')
             c.argument('imds_mode', arg_type=get_enum_type(ProxyAgentMode), help='Specify the mode that proxy agent will execute on if the feature is enabled.')
+            c.argument('imds_use_local_file_rules', options_list=['--imds-use-local-file-rules', '--imds-local-rules'], arg_type=get_three_state_flag(), help='When set to true, instructs the GuestProxyAgent inside the VM to load additional IMDS access control rules defined in a local file on the VM.')
             c.argument('imds_access_control_profile_reference_id', options_list=['--imds-access-control-profile-reference-id', '--imds-profile-id'], help='Specify the access control profile version resource id resource id of imds.')
             c.argument('add_proxy_agent_extension', options_list=['--add-proxy-agent-extension', '--add-proxy-agent-ext'], arg_type=get_three_state_flag(), help="Specify whether to implicitly install the ProxyAgent Extension. This option is currently applicable only for Linux OS. Use with --enable-proxy-agent.")
 
@@ -1505,8 +1506,8 @@ def load_arguments(self, _):
         c.argument('hyper_v_generation', arg_type=get_enum_type(HyperVGenerationTypes), help='The hypervisor generation of the Virtual Machine. Applicable to OS disks only.')
         c.argument('minimum_cpu_core', type=int, arg_group='Recommendation', help='minimum cpu cores')
         c.argument('maximum_cpu_core', type=int, arg_group='Recommendation', help='maximum cpu cores')
-        c.argument('minimum_memory', type=int, arg_group='Recommendation', help='minimum memory in MB')
-        c.argument('maximum_memory', type=int, arg_group='Recommendation', help='maximum memory in MB')
+        c.argument('minimum_memory', type=int, arg_group='Recommendation', help='minimum memory in GB')
+        c.argument('maximum_memory', type=int, arg_group='Recommendation', help='maximum memory in GB')
 
         c.argument('plan_publisher', help='plan publisher', arg_group='Purchase plan')
         c.argument('plan_name', help='plan name', arg_group='Purchase plan')

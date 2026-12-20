@@ -4,6 +4,10 @@
 # --------------------------------------------------------------------------------------------
 # pylint: disable=wrong-import-position
 
+import os
+# Run child Python processes in safe path mode as well (Python 3.11+).
+os.environ['PYTHONSAFEPATH'] = '1'
+
 import timeit
 # Log the start time
 start_time = timeit.default_timer()
@@ -19,7 +23,7 @@ from knack.events import EVENT_CLI_PRE_EXECUTE
 from knack.log import get_logger
 
 __author__ = "Microsoft Corporation <python@microsoft.com>"
-__version__ = "2.93.0"
+__version__ = "2.94.1"
 
 
 logger = get_logger(__name__)
@@ -100,7 +104,6 @@ finally:
                         else:
                             upgrade_exit_code = subprocess.call(cmd, shell=platform.system() == 'Windows')
                     else:
-                        import os
                         devnull = open(os.devnull, 'w')
                         cmd.append('-y')
                         upgrade_exit_code = subprocess.call(cmd, shell=platform.system() == 'Windows', stdout=devnull)

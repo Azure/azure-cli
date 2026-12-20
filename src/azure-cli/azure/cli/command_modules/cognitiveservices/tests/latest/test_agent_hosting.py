@@ -7,12 +7,19 @@ import unittest
 from itertools import combinations
 from unittest import mock
 
-from azure.cli.core.azclierror import InvalidArgumentValueError, RequiredArgumentMissingError
+from azure.core.exceptions import HttpResponseError, ResourceNotFoundError as CoreResourceNotFoundError
+from azure.mgmt.cognitiveservices.models import Account as CognitiveServicesAccount
+from azure.cli.core.azclierror import (
+    AzureResponseError,
+    InvalidArgumentValueError,
+    RequiredArgumentMissingError,
+)
 from azure.cli.testsdk import ScenarioTest
 from azure.cli.testsdk.scenario_tests.const import MOCKED_SUBSCRIPTION_ID
 
 from azure.cli.command_modules.cognitiveservices.custom import (
     create as account_create,
+    recover as account_recover,
     update as account_update,
 )
 
@@ -183,6 +190,95 @@ class CognitiveServicesAgentHostingUnitTests(unittest.TestCase):
         self.assertNotIn('agentHostingConfigurations', request['properties'])
         self.assertNotIn('networkInjections', request['properties'])
 
+    @classmethod
+    def _deleted_byo_account(cls, identity='default', extra_uami=None):
+        payload = {
+            'location': 'canadacentral',
+            'properties': {
+                'agentHostingConfigurations': [{
+                    'name': 'default',
+                    'hostingType': 'ManagedCluster',
+                    'clusterResourceId': cls.CLUSTER_ID,
+                    'storageAccountResourceId': cls.STORAGE_ID,
+                    'hostingManagementIdentityResourceId': cls.MANAGEMENT_IDENTITY,
+                    'workloadIdentityResourceId': cls.WORKLOAD_IDENTITY,
+                }],
+            },
+        }
+        if identity == 'default':
+            uamis = {cls.MANAGEMENT_IDENTITY: {'principalId': 'p1', 'clientId': 'c1'}}
+            if extra_uami:
+                uamis[extra_uami] = {'principalId': 'p2', 'clientId': 'c2'}
+            identity = {'type': 'SystemAssigned, UserAssigned', 'principalId': 'p0',
+                        'tenantId': 't0', 'userAssignedIdentities': uamis}
+        if identity is not None:
+            payload['identity'] = identity
+        return CognitiveServicesAccount(payload)
+
+    def _call_recover(self, deleted_account=None, side_effect=None, location='canadacentral'):
+        client = mock.Mock()
+        with mock.patch('azure.cli.command_modules.cognitiveservices.custom.cf_deleted_accounts') as cf_deleted:
+            cf_deleted.return_value.get.return_value = deleted_account
+            cf_deleted.return_value.get.side_effect = side_effect
+            result = account_recover(mock.Mock(), client, location, self.RESOURCE_GROUP, self.ACCOUNT_NAME)
+        return client, cf_deleted.return_value.get, result
+
+    def test_agent_hosting_recover_replays_original_identities_for_byo_aks(self):
+        extra_uami = f'{self.MANAGEMENT_IDENTITY}-cmk'
+        for identity_type in ('SystemAssigned, UserAssigned', 'UserAssigned'):
+            with self.subTest(identity_type=identity_type):
+                deleted = self._deleted_byo_account(extra_uami=extra_uami)
+                deleted.identity.type = identity_type
+                client, get_deleted, result = self._call_recover(deleted_account=deleted)
+
+                self.assertIs(result, client.begin_create.return_value)
+                get_deleted.assert_called_once_with('canadacentral', self.RESOURCE_GROUP, self.ACCOUNT_NAME)
+                self.assertEqual(client.begin_create.call_args.args[2].as_dict(), {
+                    'location': 'canadacentral',
+                    'identity': {
+                        'type': identity_type,
+                        'userAssignedIdentities': {self.MANAGEMENT_IDENTITY: {}, extra_uami: {}},
+                    },
+                    'properties': {'restore': True},
+                })
+
+    def test_agent_hosting_recover_preserves_minimal_payload_for_other_cases(self):
+        forbidden = HttpResponseError('Forbidden')
+        forbidden.status_code = 403
+        cases = [
+            ({'deleted_account': CognitiveServicesAccount({
+                'location': 'westus',
+                'identity': {'type': 'SystemAssigned, UserAssigned',
+                             'userAssignedIdentities': {self.MANAGEMENT_IDENTITY: {'principalId': 'p1'}}},
+                'properties': {},
+            })}),
+            ({'deleted_account': CognitiveServicesAccount({
+                'location': 'westus',
+                'properties': {'agentHostingConfigurations': [{'name': 'default', 'hostingType': 'FutureType'}]},
+            })}),
+            ({'side_effect': CoreResourceNotFoundError('Not found')}),
+            ({'side_effect': forbidden}),
+        ]
+        for index, kwargs in enumerate(cases):
+            with self.subTest(case=index):
+                client, _, _ = self._call_recover(location='westus', **kwargs)
+                self.assertEqual(client.begin_create.call_args.args[2].as_dict(),
+                                 {'location': 'westus', 'properties': {'restore': True}})
+
+        unavailable = HttpResponseError('Service unavailable')
+        unavailable.status_code = 503
+        with self.assertRaisesRegex(HttpResponseError, 'Service unavailable'):
+            self._call_recover(location='westus', side_effect=unavailable)
+
+    def test_agent_hosting_recover_rejects_byo_aks_missing_identity_metadata(self):
+        for identity in (None, {'type': 'UserAssigned', 'userAssignedIdentities': {}}):
+            with self.subTest(identity=identity):
+                deleted = self._deleted_byo_account(identity=identity)
+                with self.assertRaisesRegex(
+                    AzureResponseError, 'response is missing user-assigned managed identity metadata'
+                ):
+                    self._call_recover(deleted_account=deleted)
+
 
 class CognitiveServicesAgentHostingScenarioTests(ScenarioTest):
     def setUp(self):
@@ -263,3 +359,26 @@ class CognitiveServicesAgentHostingScenarioTests(ScenarioTest):
                 CognitiveServicesAgentHostingUnitTests.WORKLOAD_IDENTITY,
             )
             accounts_client.begin_create.assert_called_once()
+
+    def test_cognitiveservices_agent_hosting_recover_command(self):
+        with mock.patch(
+            'azure.cli.command_modules.cognitiveservices._client_factory.'
+            'get_cognitiveservices_management_client'
+        ) as get_management_client:
+            accounts_client = mock.Mock()
+            accounts_client.begin_create.return_value = None
+            get_management_client.return_value.accounts = accounts_client
+            get_management_client.return_value.deleted_accounts.get.return_value = (
+                CognitiveServicesAgentHostingUnitTests._deleted_byo_account()
+            )
+
+            self.cmd('az cognitiveservices account recover -l canadacentral -g myResourceGroup -n myAccount')
+
+            self.assertEqual(accounts_client.begin_create.call_args.args[2].as_dict(), {
+                'location': 'canadacentral',
+                'identity': {
+                    'type': 'SystemAssigned, UserAssigned',
+                    'userAssignedIdentities': {CognitiveServicesAgentHostingUnitTests.MANAGEMENT_IDENTITY: {}},
+                },
+                'properties': {'restore': True},
+            })

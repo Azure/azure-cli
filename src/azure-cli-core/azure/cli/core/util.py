@@ -1678,6 +1678,11 @@ def get_safe_executable_path(executable):
     return None
 
 
+def get_python_module_cmd(module):
+    """Return a command that runs ``python -m <module>`` with the current interpreter in safe path mode (``-P``)."""
+    return [sys.executable, '-P', '-m', module]
+
+
 def run_cmd(args, *, capture_output=False, timeout=None, check=False, encoding=None, env=None):
     """Run command in a subprocess. It reduces (not eliminates) shell injection by forcing args to be a list
     and shell=False. Other arguments are keyword-only. For their documentation, see

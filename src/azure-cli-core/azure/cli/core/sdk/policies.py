@@ -112,14 +112,21 @@ def get_custom_hook_policy(cli_ctx):
         http_request = request.http_request
         if getattr(http_request, 'method', '') == 'GET':
             return
-        ACQUIRE_POLICY_TOKEN_URL = '/subscriptions/{subscriptionId}/providers/Microsoft.Authorization/acquirePolicyToken?api-version=2025-11-01'
         policy_token = None
+        response_content = None
 
         from azure.cli.core.azclierror import ServiceError
         try:
             import json
+            from urllib.parse import urlsplit
             from azure.cli.core.util import send_raw_request
             uri = getattr(http_request, 'url')
+            scope_match = re.match(
+                r'^(/subscriptions/[^/]+(?:/resourceGroups/[^/]+)?)(?:/|$)',
+                urlsplit(uri).path, re.IGNORECASE)
+            scope = scope_match.group(1) if scope_match else '/subscriptions/{subscriptionId}'
+            acquire_policy_token_url = (
+                f'{scope}/providers/Microsoft.Authorization/acquirePolicyToken?api-version=2026-07-01')
             method = getattr(http_request, 'method')
             content = getattr(http_request, 'content') if hasattr(http_request, 'content') else getattr(http_request, 'body')
             if content and isinstance(content, str):
@@ -146,16 +153,18 @@ def get_custom_hook_policy(cli_ctx):
             headers.append('x-ms-correlation-request-id={}'.format(correlation_id))
 
             acquire_policy_token_response = send_raw_request(cli_ctx, 'POST',
-                                                             ACQUIRE_POLICY_TOKEN_URL,
+                                                             acquire_policy_token_url,
                                                              headers=headers,
                                                              body=json.dumps(acquire_policy_token_body))
             if acquire_policy_token_response.status_code == 200 and acquire_policy_token_response.content:
                 response_content = json.loads(acquire_policy_token_response.content)
                 policy_token = response_content.get('token', None)
-                if not policy_token:
-                    raise ServiceError(f"No token returned. Response:{acquire_policy_token_response.content}")
         except Exception as ex:
             raise ServiceError(f"Failed to acquire policy token, exception: {ex}")
+        if response_content is not None and not policy_token:
+            raise ServiceError(
+                "(RequestDisallowedByPolicy) The operation was disallowed by policy. "
+                f"See the policy response for more details. Response: {json.dumps(response_content)}")
         if policy_token:
             request.http_request.headers['x-ms-policy-external-evaluations'] = policy_token
 
