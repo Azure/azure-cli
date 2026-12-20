@@ -443,16 +443,16 @@ def get_target_path(resource_type, path, logical_name, data_directory_paths):
 
 # Tracking Utilities
 # pylint: disable=inconsistent-return-statements
-def track_backup_ilr(cli_ctx, result, vault_name, resource_group, fabric_name, container_name, item_name):
+def track_backup_ilr(cli_ctx, result, vault_name, resource_group, item_fabric_name, container_name, item_name):
     # ILR operation status is bound to the protected item, so poll the item-scoped endpoint.
     operation_statuses_client = protected_item_operation_statuses_cf(cli_ctx)
     operation_id = get_operation_id_from_header(result.http_response.headers['Azure-AsyncOperation'])
-    operation_status = operation_statuses_client.get(vault_name, resource_group, fabric_name, container_name,
+    operation_status = operation_statuses_client.get(vault_name, resource_group, item_fabric_name, container_name,
                                                      item_name, operation_id)
     while operation_status.status == OperationStatusValues.in_progress.value:
         time.sleep(5)
-        operation_status = operation_statuses_client.get(vault_name, resource_group, fabric_name, container_name,
-                                                         item_name, operation_id)
+        operation_status = operation_statuses_client.get(vault_name, resource_group, item_fabric_name,
+                                                         container_name, item_name, operation_id)
 
     if operation_status.status != OperationStatusValues.succeeded.value:
         raise CLIError('Provisioning access to the recovery point failed with status: {}.'.format(
