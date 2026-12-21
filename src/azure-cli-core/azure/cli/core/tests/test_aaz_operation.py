@@ -57,6 +57,25 @@ class TestAAZHttpOperation(unittest.TestCase):
         with self.assertRaises(ValueError):
             AAZHttpOperation.serialize_content(v)
 
+    def test_aaz_http_operation_next_link_origin(self):
+        from types import SimpleNamespace
+        from azure.core.pipeline.transport._base import PipelineClientBase
+        from azure.cli.core.aaz._operation import AAZHttpOperation
+        from azure.cli.core.azclierror import InvalidArgumentValueError
+
+        def make_request(next_link):
+            op = AAZHttpOperation.__new__(AAZHttpOperation)
+            op.ctx = SimpleNamespace(next_link=next_link)
+            op.client = PipelineClientBase(base_url="https://management.azure.com")
+            return op.make_request()
+
+        request = make_request("https://management.azure.com/subscriptions/01/resources?api-version=2025-09-01")
+        self.assertEqual(request.url, "https://management.azure.com/subscriptions/01/resources?api-version=2025-09-01")
+
+        # The request URL built by the client doesn't share the origin of the next link
+        with self.assertRaises(InvalidArgumentValueError):
+            make_request("https://{x}@management.azure.com/subscriptions/01/resources?api-version=2025-09-01")
+
 
 class TestAAZGenericUpdateOperation(unittest.TestCase):
 

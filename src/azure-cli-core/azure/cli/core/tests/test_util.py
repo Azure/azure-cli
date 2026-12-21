@@ -491,6 +491,11 @@ class TestUtils(unittest.TestCase):
         self.assertFalse(is_trusted_cloud_endpoint('https://management.azure.com//attacker.example/leak', cli_ctx))
         self.assertFalse(is_trusted_cloud_endpoint('https://management.azure.com/../..//attacker.example', cli_ctx))
         self.assertFalse(is_trusted_cloud_endpoint(None, cli_ctx))
+        # Braces and userinfo are never part of a trusted endpoint
+        self.assertFalse(is_trusted_cloud_endpoint('https://{x}@management.azure.com/path', cli_ctx))
+        self.assertFalse(is_trusted_cloud_endpoint('https://management.azure.com/{x}/path', cli_ctx))
+        self.assertFalse(is_trusted_cloud_endpoint('https://user@management.azure.com/path', cli_ctx))
+        self.assertFalse(is_trusted_cloud_endpoint('https://user:pass@management.azure.com/path', cli_ctx))
 
     @mock.patch("psutil.Process")
     def test_get_parent_proc_name(self, mock_process_type):
