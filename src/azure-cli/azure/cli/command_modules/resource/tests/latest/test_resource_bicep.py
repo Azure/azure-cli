@@ -240,6 +240,70 @@ class TestBicep(unittest.TestCase):
 
         dirname_mock.assert_not_called()
 
+    @mock.patch("builtins.print")
+    @mock.patch("azure.cli.command_modules.resource._bicep._logger")
+    @mock.patch("azure.cli.command_modules.resource._bicep._use_binary_from_path")
+    @mock.patch("os.path.isfile")
+    @mock.patch("azure.cli.command_modules.resource._bicep._get_bicep_installed_version")
+    @mock.patch("azure.cli.command_modules.resource._bicep._get_bicep_installation_path")
+    def test_ensure_bicep_installation_logs_status_instead_of_printing(
+        self, installation_path_stub, installed_version_stub, isfile_stub, use_binary_from_path_stub, logger_mock, print_mock
+    ):
+        installation_path_stub.return_value = "/home/user/.azure/bin/bicep"
+        installed_version_stub.return_value = semver.VersionInfo.parse("0.1.0")
+        isfile_stub.return_value = True
+        use_binary_from_path_stub.return_value = False
+
+        for release_tag, message in (
+            (None, "Bicep CLI is already installed at '/home/user/.azure/bin/bicep'. "
+                   "Skipping installation as no specific version was requested."),
+            ("v0.1.0", "Bicep CLI 0.1.0 is already installed at '/home/user/.azure/bin/bicep'."),
+        ):
+            with self.subTest(release_tag=release_tag):
+                logger_mock.reset_mock()
+                ensure_bicep_installation(self.cli_ctx, release_tag=release_tag)
+                logger_mock.warning.assert_called_once_with(message)
+
+                logger_mock.reset_mock()
+                ensure_bicep_installation(self.cli_ctx, release_tag=release_tag, stdout=False)
+                logger_mock.info.assert_called_once_with(message)
+                logger_mock.warning.assert_not_called()
+
+        print_mock.assert_not_called()
+
+    @mock.patch("builtins.print")
+    @mock.patch("azure.cli.command_modules.resource._bicep._logger")
+    @mock.patch("azure.cli.command_modules.resource._bicep.set_use_binary_from_path_config")
+    @mock.patch("azure.cli.command_modules.resource._bicep.get_use_binary_from_path_config")
+    @mock.patch("azure.cli.command_modules.resource._bicep._use_binary_from_path")
+    @mock.patch("azure.cli.command_modules.resource._bicep._get_bicep_installation_path")
+    @mock.patch("os.chmod")
+    @mock.patch("os.stat")
+    @mock.patch("os.makedirs")
+    @mock.patch("os.path.isfile")
+    @mock.patch("azure.cli.command_modules.resource._bicep.urlopen")
+    def test_ensure_bicep_installation_logs_download_progress_instead_of_printing(
+        self, urlopen_stub, isfile_stub, makedirs_stub, stat_stub, chmod_stub, installation_path_stub,
+        use_binary_from_path_stub, get_use_binary_from_path_config_stub, set_use_binary_from_path_config_stub,
+        logger_mock, print_mock
+    ):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            installation_path = os.path.join(temp_dir, "bicep")
+            installation_path_stub.return_value = installation_path
+            isfile_stub.return_value = False
+            stat_stub.return_value = mock.Mock(st_mode=0)
+            urlopen_stub.return_value = mock.Mock(read=mock.Mock(return_value=b"bicep"))
+            use_binary_from_path_stub.return_value = False
+            get_use_binary_from_path_config_stub.return_value = "false"
+
+            ensure_bicep_installation(self.cli_ctx, release_tag="v0.14.85")
+
+        self.assertEqual([
+            mock.call("Installing Bicep CLI v0.14.85..."),
+            mock.call(f'Successfully installed Bicep CLI to "{installation_path}".'),
+        ], logger_mock.warning.call_args_list)
+        print_mock.assert_not_called()
+
     @mock.patch("azure.cli.command_modules.resource._bicep.get_use_binary_from_path_config")
     @mock.patch("azure.cli.command_modules.resource._bicep._get_bicep_installation_path")
     @mock.patch("shutil.which")
