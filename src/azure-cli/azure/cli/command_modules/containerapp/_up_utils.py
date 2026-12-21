@@ -15,6 +15,7 @@ from azure.cli.core.azclierror import (
     ValidationError,
     InvalidArgumentValueError,
     MutuallyExclusiveArgumentError,
+    FileOperationError,
     CLIError,
 )
 from azure.cli.core.commands.client_factory import get_subscription_id
@@ -49,6 +50,7 @@ from ._utils import (
     validate_environment_location,
     list_environment_locations,
     format_location,
+    _resolve_docker_executable,
     is_docker_running,
     get_pack_exec_path,
     get_latest_buildpack_run_tag,
@@ -435,41 +437,55 @@ class ContainerApp(Resource):  # pylint: disable=too-many-instance-attributes
         )
 
     def _docker_push_to_container_registry(self, image_name, forced_acr_login=False):
-        from azure.cli.command_modules.acr.custom import acr_login
+        from azure.cli.command_modules.acr.custom import _acr_login
         from azure.cli.core.profiles import ResourceType
 
-        command = ['docker', 'push', image_name]
+        docker_exec_path = _resolve_docker_executable()
+        if not docker_exec_path:
+            raise FileOperationError(
+                "Docker executable could not be found in a safe location to push the built image. "
+                "Ensure Docker's directory is on PATH outside the current working directory.")
+
+        command = [docker_exec_path, 'push', image_name]
         logger.debug(f"Calling '{' '.join(command)}'")
         logger.warning(f"Built image {image_name} locally using buildpacks, attempting to push to registry...")
         try:
-            with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
-                _, stderr = process.communicate()
-                if process.returncode != 0:
+            for attempt in range(2):
+                with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+                    _, stderr = process.communicate()
+                    if process.returncode == 0:
+                        logger.debug(f"Successfully pushed image {image_name} to the container registry.")
+                        return
+
                     docker_push_error = stderr.decode('utf-8')
                     authentication_required = any(message in docker_push_error for message in (
                         "unauthorized: authentication required",
                         "error from registry: authentication required",
                     ))
-                    if not forced_acr_login and ".azurecr.io/" in image_name and authentication_required:
+                    if not forced_acr_login and attempt == 0 and ".azurecr.io/" in image_name and authentication_required:
                         # Couldn't push to ACR because the user isn't authenticated. Let's try to login to ACR and retrigger the docker push
                         logger.warning(
                             f"The current user isn't authenticated to the {self.acr.name} ACR instance. Triggering an ACR login and retrying to push the image...")
                         # Logic to login to ACR
                         task_command_kwargs = {"resource_type": ResourceType.MGMT_CONTAINERREGISTRY,
                                                'operation_group': 'webhooks'}
+                        missing = object()
                         old_command_kwargs = {}
                         for k, v in task_command_kwargs.items():
-                            old_command_kwargs[k] = self.cmd.command_kwargs.get(k)
+                            old_command_kwargs[k] = self.cmd.command_kwargs.get(k, missing)
                             self.cmd.command_kwargs[k] = v
-                        if self.acr and self.acr.name is not None:
-                            acr_login(self.cmd, self.acr.name)
-                        for k, v in old_command_kwargs.items():
-                            self.cmd.command_kwargs[k] = v
+                        try:
+                            if self.acr and self.acr.name is not None:
+                                _acr_login(self.cmd, self.acr.name, docker_command=docker_exec_path)
+                        finally:
+                            for k, v in old_command_kwargs.items():
+                                if v is missing:
+                                    self.cmd.command_kwargs.pop(k, None)
+                                else:
+                                    self.cmd.command_kwargs[k] = v
 
-                        self._docker_push_to_container_registry(image_name, True)
                     else:
                         raise CLIError(f"Error thrown when running 'docker push': {docker_push_error}")
-                logger.debug(f"Successfully pushed image {image_name} to the container registry.")
         except Exception as ex:
             raise CLIError(f"Unable to run 'docker push' command to push image to the container registry: {ex}") from ex
 

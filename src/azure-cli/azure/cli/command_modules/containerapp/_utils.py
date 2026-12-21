@@ -34,6 +34,7 @@ from azure.cli.command_modules.acr.custom import acr_show
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
 from azure.cli.core._profile import Profile
 from azure.cli.core.profiles import ResourceType
+from azure.cli.core.util import get_safe_executable_path
 from azure.mgmt.containerregistry import ContainerRegistryManagementClient
 from azure.mgmt.resource import ResourceManagementClient
 from azure.mgmt.servicelinker import ServiceLinkerManagementClient
@@ -1949,10 +1950,18 @@ def format_location(location=None):
     return location
 
 
+def _resolve_docker_executable():
+    return get_safe_executable_path("docker")
+
+
 def is_docker_running():
+    docker_exec_path = _resolve_docker_executable()
+    if not docker_exec_path:
+        return False
+
     try:
         # Run a simple 'docker stats --no-stream' command to check if the Docker daemon is running
-        command = ["docker", "stats", "--no-stream"]
+        command = [docker_exec_path, "stats", "--no-stream"]
         with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
             _, _ = process.communicate()
             return process.returncode == 0
