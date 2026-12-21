@@ -206,6 +206,34 @@ class TestBicepInstallation(unittest.TestCase):
                       stream=True, verify=False),
         ])
 
+    def test_download_validation_uses_non_hidden_executable_before_publication(self):
+        cases = (
+            ("Windows", "AMD64", "win-x64"),
+            ("Linux", "x86_64", "linux-x64"),
+            ("Darwin", "arm64", "osx-arm64"),
+        )
+        for system, machine, target in cases:
+            with self.subTest(system=system):
+                self.system.return_value = system
+                self.machine.return_value = machine
+                self.get.side_effect = [self.catalog, self.response(chunks=(b"compiler",))]
+                destination = self.cache_path(target_platform=target)
+
+                def verify_temporary(path):
+                    filename = os.path.basename(path)
+                    self.assertFalse(filename.startswith("."), filename)
+                    self.assertEqual(system == "Windows", filename.endswith(".exe"), filename)
+                    self.assertEqual(os.path.dirname(destination), os.path.dirname(path))
+                    self.assertFalse(os.path.exists(destination))
+                    with open(path, "rb") as file:
+                        self.assertEqual(b"compiler", file.read())
+                    return semver.VersionInfo(0, 31, 92)
+
+                self.get_version.side_effect = verify_temporary
+                installation = self.acquire()
+                self.assertEqual(destination, installation.executable_path)
+                self.assertEqual([os.path.basename(destination)], os.listdir(os.path.dirname(destination)))
+
     def test_interrupted_download_cleans_temporary_file_without_publishing(self):
         def interrupted():
             yield b"partial"

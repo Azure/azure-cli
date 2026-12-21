@@ -39,7 +39,8 @@ jobs:
     displayName: Install PowerShell 7.4.x
 
   - pwsh: |
-      dotnet tool run pwsh -NoLogo -NoProfile -NonInteractive -File ./tools/Github/ParseSquadMappingList.ps1 -AccessToken $env:SYSTEM_ACCESSTOKEN
+      # Read the job token inside the pinned PowerShell process, not on the dotnet command line.
+      dotnet tool run pwsh -NoLogo -NoProfile -NonInteractive -Command '& ./tools/Github/ParseSquadMappingList.ps1 -AccessToken $env:SYSTEM_ACCESSTOKEN'
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
     displayName: Update resourceManagement.yml file locally
@@ -55,41 +56,48 @@ jobs:
       }
     displayName: Check if Wiki table has any changes
 
+  - pwsh: |
+      git checkout -b "sync_squad_mapping_$env:Build_BuildId" &&
+        git add -- .github/policies/resourceManagement.yml &&
+        git -c user.email=AzPyCLI@microsoft.com -c 'user.name=Azure CLI Team' commit -m "Sync resourceManagement.yml for squad mapping"
+    displayName: Commit squad mapping changes
+    condition: and(succeeded(), eq(variables['ChangesDetected'], 'true'))
+
   - task: AzurePowerShell@5
+    displayName: Push squad mapping changes and create PR to azure/azure-cli dev branch
+    condition: and(succeeded(), eq(variables['ChangesDetected'], 'true'))
+    env:
+      GITHUB_VAULT: $(GithubPATKeyVaultName)
+      GITHUB_PAT_NAME: $(GithubPATKeyVaultAccount)
+      GIT_TERMINAL_PROMPT: '0'
     inputs:
       pwsh: true
       azureSubscription: '$(AZURE_SDK_INFRA_SUB_CONNECTED_SERVICE)'
+      azurePowerShellVersion: 'LatestVersion'
       ScriptType: 'InlineScript'
       Inline: |
-        $GithubToken = Get-AzKeyVaultSecret -VaultName $(GithubPATKeyVaultName) -Name $(GithubPATKeyVaultAccount) -AsPlainText
-        Write-Host "##vso[task.setvariable variable=GithubToken;issecret=true]$GithubToken"
-      azurePowerShellVersion: 'LatestVersion'
-    displayName: Get Github PAT from Key Vault
-    condition: and(succeeded(), eq(variables['ChangesDetected'], 'true'))
+        $token = (Get-AzKeyVaultSecret -VaultName $env:GITHUB_VAULT -Name $env:GITHUB_PAT_NAME -ErrorAction Stop).SecretValue
+        if (!$token -or !$token.Length) { throw 'GitHub credential is unavailable.' }
 
-  - pwsh: |
-      git config --global user.email "AzPyCLI@microsoft.com"
-      git config --global user.name "Azure CLI Team"
-      git checkout -b "sync_squad_mapping_$env:Build_BuildId"
+        $branch = "sync_squad_mapping_$env:Build_BuildId"
+        $remote = 'https://github.com/azclibot/azure-cli.git'
+        # Scope the authorization header to this repository and this push only.
+        $credential = [System.Net.NetworkCredential]::new('azclibot', $token)
+        try {
+            $env:GIT_AUTH_HEADER = 'Authorization: Basic ' + [Convert]::ToBase64String(
+                [Text.Encoding]::UTF8.GetBytes("azclibot:$($credential.Password)"))
+            git -c credential.helper= "--config-env=http.$remote.extraHeader=GIT_AUTH_HEADER" push $remote $branch --force
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to push squad mapping changes.' }
+        } finally {
+            $env:GIT_AUTH_HEADER = $null
+        }
 
-      git add .github/policies
-      git commit -m "Sync resourceManagement.yml for squad mapping"
-
-      git remote add azclibot https://azclibot:$(GithubToken)@github.com/azclibot/azure-cli.git
-      git push azclibot "sync_squad_mapping_$env:Build_BuildId" --force
-    displayName: Git commit and push
-    condition: and(succeeded(), eq(variables['ChangesDetected'], 'true'))
-
-  - pwsh: |
-      $Title = "{CI} Sync squad mapping labels from ADO Wiki to resourceManagement.yml"
-      $HeadBranch = "azclibot:sync_squad_mapping_$env:Build_BuildId"
-      $BaseBranch = "dev"
-      $Description = "This PR synchronizes squad labels in resourceManagement.yml based on the Squad Mapping ADO wiki page."
-
-      $Headers = @{"Accept" = "application/vnd.github+json"; "Authorization" = "Bearer $(GithubToken)" }
-      $RequestBody = @{"title" = $Title; "body" = $Description; "head" = $HeadBranch; "base" = $BaseBranch;}
-      $Uri = "https://api.github.com/repos/Azure/azure-cli/pulls"
-
-      Invoke-WebRequest -Uri $Uri -Method POST -Headers $Headers -Body ($RequestBody | ConvertTo-Json)
-    displayName: Create PR to azure/azure-cli dev branch
-    condition: and(succeeded(), eq(variables['ChangesDetected'], 'true'))
+        $request = @{
+            title = '{CI} Sync squad mapping labels from ADO Wiki to resourceManagement.yml'
+            body = 'This PR synchronizes squad labels in resourceManagement.yml based on the Squad Mapping ADO wiki page.'
+            head = "azclibot:$branch"
+            base = 'dev'
+        }
+        Invoke-WebRequest -Uri 'https://api.github.com/repos/Azure/azure-cli/pulls' -Method POST `
+            -Authentication Bearer -Token $token -Headers @{ Accept = 'application/vnd.github+json' } `
+            -ContentType 'application/json' -Body ($request | ConvertTo-Json) -ErrorAction Stop

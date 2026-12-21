@@ -458,6 +458,102 @@ class TestVMBootLog(unittest.TestCase):
         blob_client_mock.download_blob.return_value.readinto.assert_called_once()
 
 
+class TestVmGenericUpdatePatchSettings(unittest.TestCase):
+    """Regression tests for https://github.com/Azure/azure-cli/issues/32671"""
+
+    _PATCH_SETTINGS_PATH = 'osProfile.windowsConfiguration.patchSettings'
+
+    def _update_request(self, patch_settings, expressions):
+        from azure.cli.core.commands.arm import set_properties
+
+        cmd = _get_test_cmd()
+        show_result = {
+            'location': 'australiaeast',
+            'tags': {},
+            'osProfile': {
+                'windowsConfiguration': {
+                    'enableAutomaticUpdates': True,
+                    'patchSettings': patch_settings,
+                }
+            },
+        }
+        with mock.patch.object(vm_operations.VMShow, '_output', return_value=show_result), \
+                mock.patch.object(vm_operations.VMShowForUpdate, '__call__', autospec=True,
+                                  side_effect=lambda show, **kwargs: show._output()):
+            vm = custom.get_vm_to_update_by_aaz(cmd, 'rg1', 'vm1')
+
+        for expression in expressions:
+            set_properties(vm, expression, False)
+
+        create_type = vm_operations.VMCreate
+        with mock.patch.object(vm_operations, 'VMCreate') as create:
+            custom.update_vm(cmd, 'rg1', 'vm1', parameters=vm)
+        command_args = create.return_value.call_args.kwargs['command_args']
+
+        with PipelineClient(base_url='https://management.azure.com') as client, \
+                mock.patch('azure.cli.core.aaz._command_ctx.Profile'), \
+                mock.patch.object(AAZCommandCtx, 'get_http_client', return_value=client), \
+                mock.patch.object(AAZCommandCtx, 'subscription_id', new_callable=mock.PropertyMock,
+                                  return_value='00000000-0000-0000-0000-000000000000'):
+            ctx = AAZCommandCtx(cli_ctx=cmd.cli_ctx, schema=create_type.get_arguments_schema(),
+                                command_args=command_args)
+            ctx.format_args()
+            request = create_type.VirtualMachinesCreateOrUpdate(ctx).make_request()
+
+        return json.loads(request.data)
+
+    def test_vm_generic_update_whole_patch_settings_object(self):
+        for spelling in ('automaticByPlatformSettings', 'automatic_by_platform_settings'):
+            with self.subTest(spelling=spelling):
+                settings = {'patchMode': 'AutomaticByPlatform', 'assessmentMode': 'ImageDefault'}
+                value = {'bypassPlatformSafetyChecksOnUserSchedule': True, 'rebootSetting': 'Never'}
+                body = self._update_request(settings, [
+                    '{}.{}={}'.format(self._PATCH_SETTINGS_PATH, spelling, json.dumps(value)),
+                ])
+
+                self.assertEqual(body['properties']['osProfile']['windowsConfiguration']['patchSettings'], {
+                    'patchMode': 'AutomaticByPlatform',
+                    'assessmentMode': 'ImageDefault',
+                    'automaticByPlatformSettings': value,
+                })
+
+    def test_vm_generic_update_nested_patch_settings(self):
+        for initial in ({}, {'automaticByPlatformSettings': None},
+                        {'automaticByPlatformSettings': {'rebootSetting': 'Never'}}):
+            for bypass in (True, False):
+                with self.subTest(initial=initial, bypass=bypass):
+                    import copy
+                    settings = {'patchMode': 'AutomaticByOS', 'assessmentMode': 'ImageDefault'}
+                    settings.update(copy.deepcopy(initial))
+                    body = self._update_request(settings, [
+                        '{}.patchMode=AutomaticByPlatform'.format(self._PATCH_SETTINGS_PATH),
+                        '{}.automaticByPlatformSettings.bypassPlatformSafetyChecksOnUserSchedule={}'.format(
+                            self._PATCH_SETTINGS_PATH, json.dumps(bypass)),
+                    ])
+
+                    expected = dict(initial.get('automaticByPlatformSettings') or {})
+                    expected['bypassPlatformSafetyChecksOnUserSchedule'] = bypass
+                    self.assertEqual(body['properties']['osProfile']['windowsConfiguration']['patchSettings'], {
+                        'patchMode': 'AutomaticByPlatform',
+                        'assessmentMode': 'ImageDefault',
+                        'automaticByPlatformSettings': expected,
+                    })
+
+    def test_vm_generic_update_unrelated_setting_preserves_patch_settings(self):
+        for initial in ({}, {'automaticByPlatformSettings': {
+                'bypassPlatformSafetyChecksOnUserSchedule': False, 'rebootSetting': 'Never'}}):
+            with self.subTest(initial=initial):
+                import copy
+                settings = {'patchMode': 'AutomaticByOS', 'assessmentMode': 'ImageDefault'}
+                settings.update(copy.deepcopy(initial))
+                expected = copy.deepcopy(settings)
+                body = self._update_request(settings, ['tags.owner=test'])
+
+                self.assertEqual(body['tags'], {'owner': 'test'})
+                actual = body['properties']['osProfile']['windowsConfiguration']['patchSettings']
+                self.assertEqual(actual, expected)
+
+
 class TestVmssGenericUpdateOptionalCollections(unittest.TestCase):
     """Regression tests for https://github.com/Azure/azure-cli/issues/34133"""
 

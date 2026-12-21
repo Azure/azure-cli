@@ -88,6 +88,14 @@ helps['containerapp update'] = """
               --scale-rule-type my-custom-type \\
               --scale-rule-metadata key=value key2=value2 \\
               --scale-rule-auth triggerparam=secretref triggerparam=secretref
+    - name: Add or update environment variables from a JSON file such as {"KEY1":"value1","KEY2":"secretref:mysecret"}. In PowerShell, quote the argument ('@env.json').
+      text: |
+          az containerapp update -n my-containerapp -g MyResourceGroup \\
+              --set-env-vars @env.json
+    - name: Replace all environment variables with the ones in a JSON file, such as the env list of another container app exported with 'az containerapp show'.
+      text: |
+          az containerapp update -n my-containerapp -g MyResourceGroup \\
+              --replace-env-vars @env.json
 """
 
 helps['containerapp delete'] = """
@@ -1269,6 +1277,9 @@ helps['containerapp secret set'] = """
     - name: Update a secret.
       text: |
           az containerapp secret set -n my-containerapp -g MyResourceGroup --secrets MyExistingSecretName=MyNewSecretValue MyExistingSecretName2=keyvaultref:https://example.vault.azure.net/secrets/mysecret,identityref:/subscriptions/sub/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/myidentity
+    - name: Add or update secrets from a JSON file such as {"mysecret1":"value1","mysecret2":"keyvaultref:https://example.vault.azure.net/secrets/mysecret,identityref:system"}. In PowerShell, quote the argument ('@secrets.json').
+      text: |
+          az containerapp secret set -n my-containerapp -g MyResourceGroup --secrets @secrets.json
 """
 
 helps['containerapp github-action'] = """

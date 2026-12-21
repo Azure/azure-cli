@@ -839,3 +839,11 @@ class TestAAZArgBaseFmt(unittest.TestCase):
 
         self.assertEqual(str(e.exception), "InvalidArgumentValue: --next-token: `next_link` '{}' is not a valid endpoint.".format(userinfo_next_link))
 
+        # next_link with a placeholder must be rejected
+        placeholder_next_link = "https://{x}@management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resources?api-version=2025-09-01"
+        data = _encode({"next_link": placeholder_next_link, "offset": 0})
+        with self.assertRaises(azclierror.InvalidArgumentValueError) as e:
+            self.format_arg(schema, {"token": data})
+
+        self.assertEqual(str(e.exception), "InvalidArgumentValue: --next-token: `next_link` '{}' is not a valid endpoint.".format(placeholder_next_link))
+
