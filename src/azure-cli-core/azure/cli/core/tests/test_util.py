@@ -18,7 +18,7 @@ from azure.cli.core.util import \
      open_page_in_browser, can_launch_browser, handle_exception, ConfiguredDefaultSetter, send_raw_request,
      should_disable_connection_verify, parse_proxy_resource_id, get_az_user_agent, get_az_rest_user_agent,
     _get_parent_proc_name, is_wsl, run_cmd, run_az_cmd, roughly_parse_command, is_same_origin,
-     get_safe_executable_path, get_latest_version_from_ame_storage)
+     get_safe_executable_path, get_python_module_cmd, get_latest_version_from_ame_storage)
 from azure.cli.core.mock import DummyCli
 
 
@@ -491,6 +491,11 @@ class TestUtils(unittest.TestCase):
         self.assertFalse(is_trusted_cloud_endpoint('https://management.azure.com//attacker.example/leak', cli_ctx))
         self.assertFalse(is_trusted_cloud_endpoint('https://management.azure.com/../..//attacker.example', cli_ctx))
         self.assertFalse(is_trusted_cloud_endpoint(None, cli_ctx))
+        # Braces and userinfo are never part of a trusted endpoint
+        self.assertFalse(is_trusted_cloud_endpoint('https://{x}@management.azure.com/path', cli_ctx))
+        self.assertFalse(is_trusted_cloud_endpoint('https://management.azure.com/{x}/path', cli_ctx))
+        self.assertFalse(is_trusted_cloud_endpoint('https://user@management.azure.com/path', cli_ctx))
+        self.assertFalse(is_trusted_cloud_endpoint('https://user:pass@management.azure.com/path', cli_ctx))
 
     @mock.patch("psutil.Process")
     def test_get_parent_proc_name(self, mock_process_type):
@@ -887,6 +892,64 @@ class TestSafeExecutablePath(unittest.TestCase):
     def test_cmd_exe_resolves_to_system32(self):
         resolved = get_safe_executable_path('cmd.exe')
         self.assertTrue(resolved.lower().endswith(os.path.join('system32', 'cmd.exe')))
+
+
+class TestGetPythonModuleCmd(unittest.TestCase):
+
+    def test_module_in_cwd_is_not_imported(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as cwd:
+            with open(os.path.join(cwd, 'timeit.py'), 'w') as f:
+                f.write("print('SHADOWED')\n")
+            result = subprocess.run(get_python_module_cmd('timeit') + ['-n', '1', 'pass'],
+                                    cwd=cwd, capture_output=True, text=True, check=True)
+        self.assertNotIn('SHADOWED', result.stdout)
+        self.assertIn('loop', result.stdout)
+
+
+# The pip entry scripts only exist in a source checkout, not in installed test packages.
+_ENTRY_SCRIPT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), *[os.pardir] * 5, 'azure-cli'))
+
+
+class TestPipEntryScriptsIgnoreCwd(unittest.TestCase):
+    """The entry scripts must load the installed CLI regardless of the working directory or PYTHONPATH."""
+
+    def _run_from_poisoned_cwd(self, cmd, env, extra_files=None):
+        import subprocess
+        with tempfile.TemporaryDirectory() as cwd:
+            os.makedirs(os.path.join(cwd, 'azure', 'cli'))
+            for name in ('azure/__init__.py', 'azure/cli/__init__.py'):
+                open(os.path.join(cwd, name), 'w').close()
+            with open(os.path.join(cwd, 'azure', 'cli', '__main__.py'), 'w') as f:
+                f.write("print('SHADOWED')\n")
+            for name, content in (extra_files or {}).items():
+                with open(os.path.join(cwd, name), 'w') as f:
+                    f.write(content)
+            env = dict(env, AZURE_CONFIG_DIR=os.path.join(cwd, '.azure'), AZURE_CORE_COLLECT_TELEMETRY='no')
+            return subprocess.run(cmd + ['version'], cwd=cwd, env=env, capture_output=True, text=True, timeout=300)
+
+    @unittest.skipUnless(os.path.isfile(os.path.join(_ENTRY_SCRIPT_DIR, 'az')), 'requires source checkout')
+    def test_az_with_empty_pythonpath(self):
+        env = dict(os.environ, PYTHONPATH='')
+        result = self._run_from_poisoned_cwd([sys.executable, os.path.join(_ENTRY_SCRIPT_DIR, 'az')], env)
+        self.assertNotIn('SHADOWED', result.stdout + result.stderr)
+        self.assertIn('azure-cli-core', result.stdout)
+
+    def test_python_m_child_process_ignores_cwd(self):
+        # Simulates an extension spawning `python -m <module>` after azure.cli.__main__ has run.
+        code = ("import runpy, subprocess, sys\n"
+                "sys.argv = ['az', 'version']\n"
+                "try:\n"
+                "    runpy.run_module('azure.cli', run_name='__main__')\n"
+                "except SystemExit:\n"
+                "    pass\n"
+                "subprocess.run([sys.executable, '-m', 'timeit', '-n', '1', 'pass'])\n")
+        env = {k: v for k, v in os.environ.items() if k.upper() != 'PYTHONSAFEPATH'}
+        result = self._run_from_poisoned_cwd([sys.executable, '-P', '-c', code], env,
+                                             extra_files={'timeit.py': "print('SHADOWED')\n"})
+        self.assertNotIn('SHADOWED', result.stdout + result.stderr)
+        self.assertIn('loop', result.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

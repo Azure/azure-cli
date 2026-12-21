@@ -370,7 +370,7 @@ def create_webapp(cmd, resource_group_name, name, plan, runtime=None, startup_fi
 
     if site_config.app_settings:
         for setting in site_config.app_settings:
-            logger.info('Will set appsetting %s', setting)
+            logger.info('Will set appsetting %s', setting.name)
     if using_webapp_up:  # when the routine is invoked as a help method for webapp up
         if name_validation.name_available:
             logger.info("will set appsetting for enabling build")
@@ -5742,25 +5742,17 @@ def create_functionapp_slot(cmd, resource_group_name, name, slot, configuration_
     return result
 
 
-def _resolve_storage_account_resource_group(cmd, name):
-    from azure.cli.command_modules.storage.operations.account import list_storage_accounts
-    accounts = [a for a in list_storage_accounts(cmd) if a.name == name]
-    if accounts:
-        return parse_resource_id(accounts[0].id).get("resource_group")
-
-
-def _set_site_config_storage_keys(cmd, site_config):
-    from azure.cli.command_modules.storage._client_factory import cf_sa_for_keys
-
-    for _, acct in site_config.azure_storage_accounts.items():
+def _set_site_config_storage_keys(cmd, resource_group_name, webapp, source_slot, site_config):
+    # The site config response omits storage mount access keys. Copy the access keys stored on the
+    # configuration source itself, matched by mount name.
+    stored = _generic_site_operation(cmd.cli_ctx, resource_group_name, webapp,
+                                     'list_azure_storage_accounts', source_slot)
+    stored_mounts = (stored.properties if stored else None) or {}
+    for custom_id, acct in site_config.azure_storage_accounts.items():
         if acct.access_key is None:
-            scf = cf_sa_for_keys(cmd.cli_ctx, None)
-            acct_rg = _resolve_storage_account_resource_group(cmd, acct.account_name)
-            keys = scf.list_keys(acct_rg, acct.account_name, logging_enable=False).keys_property
-            if keys:
-                key = keys[0]
-                logger.info("Retreived key %s", key.key_name)
-                acct.access_key = key.value
+            source_mount = stored_mounts.get(custom_id)
+            if source_mount is not None:
+                acct.access_key = source_mount.access_key
 
 
 def update_slot_configuration_from_source(cmd, client, resource_group_name, webapp, slot, configuration_source=None,
@@ -5771,8 +5763,9 @@ def update_slot_configuration_from_source(cmd, client, resource_group_name, weba
     site_config = get_site_configs(cmd, resource_group_name, webapp,
                                    None if clone_from_prod else configuration_source)
     if site_config.azure_storage_accounts:
-        logger.warning("The configuration source has storage accounts. Looking up their access keys...")
-        _set_site_config_storage_keys(cmd, site_config)
+        logger.warning("The configuration source has storage accounts. Copying their settings from the source...")
+        _set_site_config_storage_keys(cmd, resource_group_name, webapp,
+                                      None if clone_from_prod else configuration_source, site_config)
 
     _generic_site_operation(cmd.cli_ctx, resource_group_name, webapp,
                             'update_configuration', slot, site_config)
@@ -8514,6 +8507,69 @@ def troubleshoot_status(cmd, resource_group, name, slot=None, instance=None, rep
         _troubleshoot_status_report.render_report(payload)
         return None
     return payload
+
+
+def show_webapp_runtime_version(cmd, resource_group_name, name, slot=None):
+    from azure.cli.core.azclierror import HTTPError
+    from azure.cli.core.commands.client_factory import get_subscription_id
+
+    _ensure_linux_webapp(
+        cmd, resource_group_name, name, slot,
+        command_label="'az webapp show-runtime-version'")
+
+    subscription_id = get_subscription_id(cmd.cli_ctx)
+    api_version = '2024-11-01'
+    slot_segment = '/slots/{}'.format(quote(slot, safe='')) if slot else ''
+    arm_url = (
+        '{rm}/subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.Web'
+        '/sites/{name}{slot_seg}/runtimeVersion?api-version={ver}'
+    ).format(
+        rm=cmd.cli_ctx.cloud.endpoints.resource_manager.rstrip('/'),
+        sub=quote(subscription_id, safe=''),
+        rg=quote(resource_group_name, safe=''),
+        name=quote(name, safe=''),
+        slot_seg=slot_segment,
+        ver=api_version)
+
+    target = "slot '{}' of web app '{}'".format(slot, name) if slot else "web app '{}'".format(name)
+    unavailable_recommendation = (
+        'Ensure the web app uses a built-in Linux runtime stack and has started at least once. '
+        'Custom container images do not report a platform runtime version.')
+
+    try:
+        response = send_raw_request(cmd.cli_ctx, 'GET', arm_url)
+    except (HTTPError, HttpResponseError) as ex:
+        resp = getattr(ex, 'response', None)
+        status_code = getattr(resp, 'status_code', None) or getattr(ex, 'status_code', None)
+        if status_code == 404:
+            raise ResourceNotFoundError(
+                'Runtime version information is not available for {}.'.format(target),
+                recommendation=unavailable_recommendation) from ex
+        if status_code == 503:
+            raise AzureResponseError(
+                'Unable to read runtime version information for {} because the SCM container '
+                'or site is currently unavailable.'.format(target)) from ex
+        raise
+
+    try:
+        payload = response.json()
+    except ValueError as ex:
+        raise AzureResponseError('The runtimeVersion endpoint returned invalid JSON.') from ex
+
+    if not isinstance(payload, dict):
+        raise AzureResponseError('The runtimeVersion endpoint returned an unexpected response.')
+
+    runtime_version = payload.get('runtimeVersion')
+    if runtime_version is None and isinstance(payload.get('properties'), dict):
+        runtime_version = payload['properties'].get('runtimeVersion')
+    if isinstance(runtime_version, str):
+        runtime_version = runtime_version.strip()
+    if not runtime_version:
+        raise ResourceNotFoundError(
+            'Runtime version information is not available for {}.'.format(target),
+            recommendation=unavailable_recommendation)
+
+    return {'runtimeVersion': runtime_version}
 
 
 def config_slot_auto_swap(cmd, resource_group_name, webapp, slot, auto_swap_slot=None, disable=None):

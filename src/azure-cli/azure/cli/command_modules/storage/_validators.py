@@ -2007,8 +2007,216 @@ def _is_valid_uri(uri):
     return False
 
 
+_AZCOPY_TRUE_VALUES = ('1', 't', 'T', 'TRUE', 'true', 'True')
+_AZCOPY_FALSE_VALUES = ('0', 'f', 'F', 'FALSE', 'false', 'False')
+# options of `azcopy copy` (including the global ones) that take a value, as registered in AzCopy 10.34.2
+_AZCOPY_COPY_VALUE_OPTIONS = frozenset((
+    'include-before', 'include-after', 'include-pattern', 'include-path', 'exclude-path', 'include-regex',
+    'exclude-regex', 'exclude-pattern', 'overwrite', 'from-to', 'exclude-blob-type', 'block-size-mb',
+    'put-blob-size-mb', 'blob-type', 'block-blob-tier', 'page-blob-tier', 'metadata', 'content-type',
+    'content-encoding', 'content-disposition', 'content-language', 'cache-control', 'posix-properties-style',
+    'check-md5', 'include-attributes', 'exclude-attributes', 'exclude-container', 's2s-handle-invalid-metadata',
+    'list-of-versions', 'blob-tags', 'trailing-dot', 'cpk-by-name', 'include', 'exclude', 'list-of-files',
+    'flush-threshold', 'hardlinks', 'request-priority', 'cap-mbps', 'output-type', 'output-level', 'log-level',
+    'trusted-microsoft-suffixes', 'debug-skip-files', 'retry-status-codes', 'memory-profile'))
+_AZCOPY_COPY_BOOL_OPTIONS = frozenset((
+    'follow-symlinks', 'decompress', 'recursive', 'no-guess-mime-type', 'preserve-last-modified-time',
+    'as-subdir', 'preserve-owner', 'preserve-info', 'preserve-posix-properties', 'preserve-symlinks',
+    'force-if-read-only', 'backup', 'put-md5', 'check-length', 's2s-preserve-properties',
+    's2s-preserve-access-tier', 's2s-detect-source-changed', 's2s-preserve-blob-tags', 'include-directory-stub',
+    'disable-auto-decoding', 'dry-run', 'cpk-by-value', 'preserve-permissions', 'preserve-smb-info',
+    'preserve-smb-permissions', 'delete-destination-file', 's2s-get-properties-in-backend', 'skip-version-check',
+    'cancel-from-stdin', 'await-continue', 'await-open', 'await-enumeration', 'display-dev', 'check-version',
+    'disable-telemetry', 'help'))
+_AZCOPY_COPY_SOURCE_OPTIONS = ('recursive', 'include-path', 'list-of-files', 'preserve-permissions',
+                               'preserve-smb-permissions')
+
+
+def _azcopy_copy_source_flags(namespace):
+    """Return how AzCopy will read the copy source, from the exact options storage_copy passes to AzCopy.
+    Options are read the way AzCopy's flag parser does: the last value of a repeated option wins, an option
+    that takes a value consumes the next argument when written without '=', and '--' ends the options.
+    When an option AzCopy doesn't register here is written without '=', both readings are considered and the
+    wider scope is used, so the copy keeps working."""
+    from .operations.azcopy import storage_copy_flags
+    args = [str(arg) for arg in storage_copy_flags(**{
+        name: getattr(namespace, name, None) for name in (
+            'recursive', 'put_md5', 'blob_type', 'preserve_s2s_access_tier', 'include_pattern', 'exclude_pattern',
+            'include_path', 'exclude_path', 'content_type', 'follow_symlinks', 'cap_mbps', 'extra_options')})]
+
+    results = []
+    pending = [(0, (False, '', '', False, False))]
+    seen = set()
+    while pending:
+        index, values = pending.pop()
+        if (index, values) in seen:
+            continue
+        seen.add((index, values))
+        state = dict(zip(_AZCOPY_COPY_SOURCE_OPTIONS, values))
+        while index < len(args):
+            arg = args[index]
+            index += 1
+            if arg == '--':
+                break
+            if not arg.startswith('--'):
+                continue
+            name, has_value, value = arg[2:].partition('=')
+            if name in _AZCOPY_COPY_BOOL_OPTIONS:
+                # a boolean option only takes a value in the --name=value form
+                if not has_value or value in _AZCOPY_TRUE_VALUES:
+                    value = True
+                elif value in _AZCOPY_FALSE_VALUES:
+                    value = False
+                else:  # AzCopy rejects the command
+                    continue
+            elif name in _AZCOPY_COPY_VALUE_OPTIONS:
+                if not has_value:
+                    if index == len(args):
+                        continue
+                    value = args[index]
+                    index += 1
+            else:
+                if not has_value and index < len(args):
+                    pending.append((index + 1, tuple(state[option] for option in _AZCOPY_COPY_SOURCE_OPTIONS)))
+                continue
+            if name in state:
+                state[name] = value
+        results.append(state)
+
+    def needs_listing(state):
+        # AzCopy splits include-path on ';' and ignores empty entries; list-of-files is a file path
+        return state['recursive'] or any(state['include-path'].split(';')) or bool(state['list-of-files'])
+    return {'needs_listing': any(needs_listing(state) for state in results),
+            'preserve_permissions': any(state['preserve-permissions'] or state['preserve-smb-permissions']
+                                        for state in results)}
+
+
+def _copy_source_sas_protocol(url):
+    from urllib.parse import urlsplit
+    return 'https,http' if urlsplit(url).scheme.lower() == 'http' else 'https'
+
+
+def _copy_source_resource(url, account_name, endpoints, selection=None):
+    """Return (container/share, blob/file path, is_account_level) for the copy source URL, read the way AzCopy
+    reads it, or None when no SAS should be attached. is_account_level is True for the whole account or a search
+    over container/share names. selection is the (container/share, blob/file path) named with the source
+    parameters; a URL that doesn't match it gets no SAS, and it is never treated as the whole account."""
+    source = _parse_copy_source_url(url, account_name, endpoints)
+    if source is not None and selection is not None:
+        resource, item_path, is_account_level = source
+        if is_account_level:
+            # a '*' in the named container/share is a search across the account, as in the URL form
+            matches = '*' in selection[0] and not selection[1] and resource == selection[0]
+        else:
+            # create_file_url adds a '/' to a directory URL that ends with the share name, so one trailing '/' is
+            # accepted; the share and directory stay the same
+            matches = (resource, item_path) in (selection, (selection[0], selection[1] + '/'))
+        if not matches:
+            logger.info("The copy source URL doesn't match the source parameters; no storage SAS will be attached.")
+            return None
+    return source
+
+
+def _parse_copy_source_url(url, account_name, endpoints):
+    from ipaddress import ip_address
+    from urllib.parse import urlsplit, unquote
+
+    parsed = urlsplit(url)
+    # AzCopy decodes the path once and then splits it, so an encoded '/' separates names
+    path = unquote(parsed.path)
+    origin = _storage_url_origin(url)
+    base_paths = [unquote(urlsplit(endpoint).path).rstrip('/') for endpoint in endpoints
+                  if _storage_url_origin(endpoint) == origin]
+    base_paths = [base for base in base_paths if path == base or path.startswith(base + '/')]
+    if not account_name or not base_paths:
+        logger.info("The copy source is not under the configured account endpoint; no storage SAS will be attached.")
+        return None
+
+    accounts = (account_name, account_name + '-secondary')
+    try:  # like AzCopy, take the first path segment as the account name when the host is an IP address
+        path_style = '%' not in parsed.hostname and bool(ip_address(parsed.hostname))
+    except ValueError:
+        path_style = False
+    # the storage emulator also reads the account from the path for a localhost endpoint configured with it,
+    # although AzCopy reads that segment as the container
+    emulator_name_host = (not path_style and parsed.hostname.rstrip('.') == 'localhost' and
+                          any(base[1:] in accounts for base in base_paths))
+    path = path[1:] if path.startswith('/') else path
+    if path_style or emulator_name_host:
+        url_account, _, path = path.partition('/')
+        if url_account not in accounts:
+            logger.info("The copy source is for another account; no storage SAS will be attached.")
+            return None
+
+    resource, _, item_path = path.partition('/')
+    # AzCopy treats any '*' in the container/share name as a search across the account, and rejects it together
+    # with a blob/file path; with a localhost emulator endpoint AzCopy reads the account segment as a container
+    is_account_level = not item_path and (not resource or '*' in resource)
+    if (is_account_level and emulator_name_host) or (not is_account_level and (not resource or '*' in resource)):
+        return None
+    return (resource, '', True) if is_account_level else (resource, item_path, False)
+
+
+def _copy_source_selection(namespace):
+    """Return (container/share, blob/file path) named with the copy source parameters, or None for a URL source.
+    The path is put together the way get_url_with_sas puts it in the URL."""
+    if namespace.source_container:
+        return namespace.source_container, namespace.source_blob or ''
+    if namespace.source_share:
+        file_path = namespace.source_file_path or ''
+        if '*' not in file_path:
+            directory_name, file_name = os.path.split(file_path)
+            if directory_name.startswith('./'):
+                directory_name = directory_name[2:]
+            if directory_name in ('', '.'):
+                directory_name = ''
+            # a path ending in '/' names the directory, whose URL has no trailing '/'
+            file_path = directory_name + '/' + file_name if directory_name and file_name else \
+                directory_name or file_name
+        return namespace.source_share, file_path
+    return None
+
+
+def _generate_copy_source_sas(cmd, url, account_name, account_key, service, endpoints, source_flags):
+    """Generate a SAS limited to the container/share, blob or file in the copy source URL, reading the URL
+    the way AzCopy does. Return (sas_token, is_account_level): is_account_level is True only for a source that
+    is the whole account or a search over container/share names, which needs an account SAS. A source that
+    can't be matched to the configured endpoint, or that doesn't match the container/share, blob or file named
+    with the source parameters, gets no SAS."""
+    from urllib.parse import urlsplit
+    from .util import (create_short_lived_blob_sas_v2, create_short_lived_container_sas_track2,
+                       create_short_lived_file_sas_v2, create_short_lived_share_sas_track2)
+
+    source = _copy_source_resource(url, account_name, endpoints, source_flags.get('selection'))
+    if source is None:
+        return None, False
+    resource, item_path, is_account_level = source
+    if is_account_level:
+        return None, True
+    # in the blob/file path only an unencoded '*' is a wildcard; '%2A' is a literal asterisk
+    is_single_item = (bool(item_path) and not item_path.endswith('/') and '*' not in urlsplit(url).path and
+                      not source_flags['needs_listing'])
+    protocol = _copy_source_sas_protocol(url)
+
+    if service == 'file':
+        # copying SMB permissions reads them from the share (Get Permission), which a file SAS can't authorize
+        if is_single_item and not source_flags['preserve_permissions']:
+            directory_name, _, file_name = item_path.rpartition('/')
+            return create_short_lived_file_sas_v2(cmd, account_name, account_key, resource, directory_name or None,
+                                                  file_name, protocol=protocol), False
+        return create_short_lived_share_sas_track2(cmd, account_name, account_key, resource, permission='rl',
+                                                   protocol=protocol), False
+    if is_single_item:
+        return create_short_lived_blob_sas_v2(cmd, account_name, resource, item_path, account_key=account_key,
+                                              protocol=protocol), False
+    return create_short_lived_container_sas_track2(cmd, account_name, account_key, resource, permission='rl',
+                                                   protocol=protocol), False
+
+
 def _add_sas_for_url(cmd, url, account_name, account_key, sas_token, service, resource_types, permissions,
-                     connection_string=None):
+                     connection_string=None, copy_source_flags=None):
+    """When copy_source_flags is given, url is a copy source and the generated SAS is scoped to it;
+    copy_source_flags comes from _azcopy_copy_source_flags."""
     from azure.cli.command_modules.storage.azcopy.util import _generate_sas_token
     from azure.cli.core.azclierror import InvalidArgumentValueError
 
@@ -2025,8 +2233,17 @@ def _add_sas_for_url(cmd, url, account_name, account_key, sas_token, service, re
         sas_token = sas_token.lstrip('?')
     else:
         try:
-            sas_token = _generate_sas_token(cmd, account_name, account_key, service,
-                                            resource_types=resource_types, permissions=permissions)
+            if copy_source_flags is not None:
+                sas_token, is_account_level = _generate_copy_source_sas(
+                    cmd, url, account_name, account_key, service,
+                    endpoints + _configured_secondary_endpoints(connection_string, service), copy_source_flags)
+                if is_account_level:
+                    sas_token = _generate_sas_token(cmd, account_name, account_key, service,
+                                                    resource_types=resource_types, permissions=permissions,
+                                                    protocol=_copy_source_sas_protocol(url))
+            else:
+                sas_token = _generate_sas_token(cmd, account_name, account_key, service,
+                                                resource_types=resource_types, permissions=permissions)
         except Exception as ex:  # pylint: disable=broad-except
             logger.info("Cannot generate sas token. %s", ex)
             sas_token = None
@@ -2076,10 +2293,64 @@ def validate_azcopy_credential(cmd, namespace):
             container=namespace.source_container, blob=namespace.source_blob,
             share=namespace.source_share, file_path=namespace.source_file_path)
         if not auth_mode_login:
-            namespace.source = _add_sas_for_url(cmd, url=namespace.source, account_name=namespace.account_name,
-                                                account_key=namespace.account_key, sas_token=namespace.sas_token,
-                                                service=service, resource_types='sco', permissions='rl',
-                                                connection_string=namespace.connection_string)
+            copy_source_flags = _azcopy_copy_source_flags(namespace)
+            copy_source_flags['selection'] = _copy_source_selection(namespace)
+            credentials = (namespace.account_name, namespace.account_key, namespace.sas_token)
+            if namespace.connection_string:
+                credentials = _copy_source_connection_string_credentials(namespace)
+            if credentials is None:
+                logger.info("The source credentials can't be resolved from the source connection string; "
+                            "no storage SAS will be attached.")
+            else:
+                account_name, account_key, sas_token = credentials
+                namespace.source = _add_sas_for_url(cmd, url=namespace.source, account_name=account_name,
+                                                    account_key=account_key, sas_token=sas_token,
+                                                    service=service, resource_types='sco', permissions='rl',
+                                                    connection_string=namespace.connection_string,
+                                                    copy_source_flags=copy_source_flags)
+
+
+def _copy_source_connection_string_credentials(namespace):
+    """Return (account_name, account_key, sas_token) for signing the copy source, taken from its connection string
+    only, or None when they can't be resolved consistently from it. The keys are read case-insensitively, as the
+    storage SDK reads them. A SAS from the environment or config is ignored, and an account name or key from there
+    that differs from the connection string's means no SAS is attached."""
+    try:
+        settings = {key.upper(): value for key, value in validate_key_value_pairs(namespace.connection_string).items()}
+    except ValueError:
+        return None
+    account_name = settings.get('ACCOUNTNAME') or ''
+    if account_name.endswith('-secondary'):
+        account_name = account_name[:-len('-secondary')]
+    if account_name and namespace.account_name and namespace.account_name != account_name:
+        return None
+    account_name = account_name or namespace.account_name
+    sas_token = (settings.get('SHAREDACCESSSIGNATURE') or '').lstrip('?')
+    if sas_token:
+        return account_name, None, sas_token
+    account_key = settings.get('ACCOUNTKEY')
+    if not account_name or not account_key or (namespace.account_key and namespace.account_key != account_key):
+        return None
+    return account_name, account_key, None
+
+
+def _configured_secondary_endpoints(connection_string, service):
+    """Return the secondary endpoints given as absolute URLs in the connection string. The storage SDK expects a
+    secondary endpoint without a scheme and doesn't produce a usable URL for these."""
+    if not connection_string:
+        return []
+    try:
+        settings = {key.upper(): value for key, value in validate_key_value_pairs(connection_string).items()}
+    except ValueError:
+        return []
+    endpoint = settings.get(('FILE' if service == 'file' else 'BLOB') + 'SECONDARYENDPOINT') or ''
+    if not endpoint.lower().startswith(('https://', 'http://')):
+        return []
+    try:
+        _storage_url_origin(endpoint)
+    except CLIError:
+        return []
+    return [endpoint]
 
 
 def is_directory(props):

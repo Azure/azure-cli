@@ -4,11 +4,68 @@
 # --------------------------------------------------------------------------------------------
 
 import os
+import subprocess
 import unittest
 from unittest import mock
 
 from azure.cli.core.azclierror import CLIError
+from azure.cli.command_modules.acr import custom
 from azure.cli.command_modules.acr.custom import _validate_command_path
+
+
+class TestAcrLoginDockerCommand(unittest.TestCase):
+    @mock.patch.dict(os.environ, {'DOCKER_COMMAND': r'C:\UserTools\docker.exe'})
+    @mock.patch('azure.cli.core.util.in_cloud_console', return_value=False)
+    @mock.patch.object(custom, 'get_login_credentials', return_value=('registry.azurecr.io', 'user', 'test-password'))
+    @mock.patch('subprocess.Popen')
+    def test_acr_login_preserves_user_docker_command(self, popen, credentials, cloud_console):
+        process = popen.return_value
+        process.returncode = 0
+        process.communicate.return_value = (b'', b'')
+
+        custom.acr_login(mock.Mock(), 'registry')
+
+        self.assertEqual(popen.call_count, 2)
+        self.assertEqual(popen.call_args_list[0].args[0], [r'C:\UserTools\docker.exe', 'ps'])
+        self.assertEqual(popen.call_args_list[1].args[0][0:2], [r'C:\UserTools\docker.exe', 'login'])
+        self.assertEqual(os.environ['DOCKER_COMMAND'], r'C:\UserTools\docker.exe')
+
+    @mock.patch.dict(os.environ, {'DOCKER_COMMAND': 'unrelated-command'})
+    @mock.patch('azure.cli.core.util.in_cloud_console', return_value=False)
+    @mock.patch.object(custom, 'get_login_credentials', return_value=('registry.azurecr.io', 'user', 'test-password'))
+    @mock.patch.object(custom, 'get_docker_command')
+    @mock.patch('subprocess.Popen')
+    def test_acr_login_explicit_path_does_not_change_override(self, popen, resolve, credentials, cloud_console):
+        trusted_path = r'C:\Program Files\Docker\docker.exe'
+
+        def communicate(**kwargs):
+            self.assertEqual(os.environ['DOCKER_COMMAND'], 'unrelated-command')
+            os.environ['DOCKER_COMMAND'] = 'concurrent-update'
+            return b'', b''
+
+        process = popen.return_value
+        process.returncode = 0
+        process.communicate.side_effect = communicate
+
+        custom._acr_login(mock.Mock(), 'registry', docker_command=trusted_path)
+
+        resolve.assert_not_called()
+        popen.assert_called_once_with(
+            [trusted_path, 'login', '--username', 'user', '--password-stdin', 'registry.azurecr.io'],
+            stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(os.environ['DOCKER_COMMAND'], 'concurrent-update')
+
+    @mock.patch('azure.cli.core.util.in_cloud_console', return_value=False)
+    @mock.patch.object(custom, 'get_login_credentials', return_value=('registry.azurecr.io', 'user', 'test-password'))
+    @mock.patch.object(custom, 'get_docker_command')
+    @mock.patch('subprocess.Popen', side_effect=OSError('Executable removed'))
+    def test_acr_login_explicit_path_launch_failure_does_not_resolve(
+            self, popen, resolve, credentials, cloud_console):
+        with self.assertRaisesRegex(CLIError, 'Failed to pass credentials'):
+            custom._acr_login(mock.Mock(), 'registry', docker_command=r'C:\Docker\docker.exe')
+
+        resolve.assert_not_called()
+        popen.assert_called_once()
 
 
 class TestValidateCommandPath(unittest.TestCase):

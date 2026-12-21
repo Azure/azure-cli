@@ -1385,12 +1385,25 @@ def is_trusted_cloud_endpoint(url, cli_ctx):
     ``https://management.azure.com//attacker.example/leak``, whose path can be re-interpreted as
     a protocol-relative URL.
 
+    URLs with userinfo (``user@host``) or with ``{``/``}`` are rejected too. Trusted endpoints never
+    contain either, and the HTTP pipeline treats braces as URL template placeholders, so the
+    request URL may differ from the validated one.
+
     :param url: The URL to validate, e.g., ``https://management.azure.com/subscriptions/...``.
     :param cli_ctx: The CLI context whose active cloud's endpoints are treated as trusted.
     :return: ``True`` if ``url`` shares the same origin as any cloud endpoint, otherwise ``False``.
     :rtype: bool
     """
+    from urllib.parse import urlsplit
+
     if not isinstance(url, str) or normalize_url(url) != url:
+        return False
+    if '{' in url or '}' in url:
+        return False
+    try:
+        if '@' in urlsplit(url).netloc:
+            return False
+    except ValueError:
         return False
     return match_cloud_endpoint(url, cli_ctx) is not None
 
@@ -1670,6 +1683,11 @@ def get_safe_executable_path(executable):
         except (OSError, ValueError) as ex:
             logger.debug("Skipping executable lookup in '%s': unable to verify path safety: %s", directory, ex)
     return None
+
+
+def get_python_module_cmd(module):
+    """Return a command that runs ``python -m <module>`` with the current interpreter in safe path mode (``-P``)."""
+    return [sys.executable, '-P', '-m', module]
 
 
 def run_cmd(args, *, capture_output=False, timeout=None, check=False, encoding=None, env=None):
