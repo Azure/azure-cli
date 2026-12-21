@@ -73,6 +73,9 @@ _configure_knack()
 class AzCli(CLI):
 
     def __init__(self, **kwargs):
+        from azure.cli.core._config import AzCliConfig
+
+        kwargs.setdefault('config_cls', AzCliConfig)
         super().__init__(**kwargs)
 
         from azure.cli.core.breaking_change import register_upcoming_breaking_change_info
@@ -84,8 +87,6 @@ class AzCli(CLI):
         from azure.cli.core._session import ACCOUNT, CONFIG, SESSION, INDEX, EXTENSION_INDEX, HELP_INDEX, EXTENSION_HELP_INDEX, VERSIONS
         from azure.cli.core.util import handle_version_update
 
-        from knack.util import ensure_dir
-
         self.data['headers'] = {}
         self.data['command'] = 'unknown'
         self.data['command_extension_name'] = None
@@ -93,7 +94,7 @@ class AzCli(CLI):
         self.data['query_active'] = False
 
         azure_folder = self.config.config_dir
-        ensure_dir(azure_folder)
+        os.makedirs(azure_folder, mode=0o700, exist_ok=True)
         ACCOUNT.load(os.path.join(azure_folder, 'azureProfile.json'))
         CONFIG.load(os.path.join(azure_folder, 'az.json'))
         SESSION.load(os.path.join(azure_folder, 'az.sess'), max_age=3600)

@@ -7,9 +7,10 @@ import unittest
 
 from unittest import mock
 import os
+import stat
 import tempfile
 
-from azure.cli.core import AzCommandsLoader
+from azure.cli.core import AzCommandsLoader, get_default_cli
 from azure.cli.core.commands import AzCliCommand
 from azure.cli.core.commands.validators import IterateAction
 
@@ -118,6 +119,59 @@ class TestApplication(unittest.TestCase):
                 self.fail('Unexpected error for {} ({}): {}'.format(test_case[0], args, ex))
 
         os.remove(f.name)
+
+
+class TestConfigDirectoryPermissions(unittest.TestCase):
+
+    def setUp(self):
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.config_dir = os.path.join(temp_dir.name, 'config')
+        env_patch = mock.patch.dict(os.environ, {'AZURE_CONFIG_DIR': self.config_dir})
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+        config_patch = mock.patch('azure.cli.core._config.GLOBAL_CONFIG_DIR', self.config_dir)
+        config_patch.start()
+        self.addCleanup(config_patch.stop)
+
+    def test_new_config_directory_is_created_privately(self):
+        with mock.patch('os.makedirs', wraps=os.makedirs) as makedirs:
+            get_default_cli()
+
+        creation = next(call for call in makedirs.call_args_list if call.args[0] == self.config_dir)
+        self.assertEqual(creation, mock.call(self.config_dir, mode=0o700, exist_ok=True))
+
+    @unittest.skipIf(os.name == 'nt', 'POSIX directory permissions are required')
+    def test_new_config_directory_permissions_with_permissive_umask(self):
+        old_umask = os.umask(0o002)
+        try:
+            get_default_cli()
+        finally:
+            os.umask(old_umask)
+
+        self.assertEqual(stat.S_IMODE(os.stat(self.config_dir).st_mode), 0o700)
+
+    def test_existing_config_permissions_and_settings_are_preserved(self):
+        os.mkdir(self.config_dir)
+        if os.name != 'nt':
+            os.chmod(self.config_dir, 0o775)
+        original_mode = stat.S_IMODE(os.stat(self.config_dir).st_mode)
+
+        cli = get_default_cli()
+        cli.config.set_value('core', 'only_show_errors', 'true')
+
+        self.assertTrue(get_default_cli().config.getboolean('core', 'only_show_errors'))
+        self.assertEqual(stat.S_IMODE(os.stat(self.config_dir).st_mode), original_mode)
+
+    def test_config_directory_environment_override_is_created_privately(self):
+        override_dir = os.path.join(os.path.dirname(self.config_dir), 'override')
+        with mock.patch.dict(os.environ, {'AZURE_CONFIG_DIR': override_dir}), \
+                mock.patch('os.makedirs', wraps=os.makedirs) as makedirs:
+            cli = get_default_cli()
+
+        self.assertEqual(cli.config.config_dir, override_dir)
+        creation = next(call for call in makedirs.call_args_list if call.args[0] == override_dir)
+        self.assertEqual(creation, mock.call(override_dir, mode=0o700, exist_ok=True))
 
 
 if __name__ == '__main__':
