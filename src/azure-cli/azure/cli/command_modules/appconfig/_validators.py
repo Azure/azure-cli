@@ -386,28 +386,53 @@ def validate_enhanced_feature_flag_audience(namespace):
     for option in ('users', 'excluded_users', 'excluded_groups'):
         values = getattr(namespace, option)
         if values is not None:
-            setattr(namespace, option, [value for value in values if value != ""])
+            setattr(namespace, option, _parse_audience_names(values))
 
     if namespace.groups is not None:
-        groups = []
-        for group in namespace.groups:
-            if group == "":
-                continue
+        namespace.groups = _parse_audience_groups(namespace.groups)
 
-            # Split at the last "=" so that group names can contain "=".
-            group_name, separator, percentage = group.rpartition('=')
-            if not separator or not group_name:
-                raise InvalidArgumentValueError("Invalid group '{}'. Use 'Name=Percentage', for example 'Ring0=100'.".format(group))
 
-            if any(existing[TargetingFilterConstants.GROUP_NAME] == group_name for existing in groups):
-                raise InvalidArgumentValueError("Group '{}' is specified more than once.".format(group_name))
+def validate_enhanced_feature_flag_users(namespace):
+    namespace.users = _parse_audience_names(namespace.users)
 
-            groups.append({
-                TargetingFilterConstants.GROUP_NAME: group_name,
-                TargetingFilterConstants.GROUP_ROLLOUT_PERCENTAGE: _parse_percentage(percentage, "group '{}'".format(group_name))
-            })
 
-        namespace.groups = groups
+def validate_enhanced_feature_flag_groups(namespace):
+    namespace.groups = _parse_audience_groups(namespace.groups)
+
+
+def validate_enhanced_feature_flag_group_names(namespace):
+    namespace.groups = _parse_audience_names(namespace.groups)
+
+
+def _parse_audience_names(values):
+    # Skip blank values, so that "" gives an empty list, and skip duplicates.
+    names = []
+    for value in values or []:
+        value = value.strip()
+        if value and value not in names:
+            names.append(value)
+
+    return names
+
+
+def _parse_audience_groups(values):
+    groups = {}
+    for value in values or []:
+        value = value.strip()
+        if not value:
+            continue
+
+        # Split at the last "=" so that group names can contain "=".
+        group_name, separator, percentage = value.rpartition('=')
+        group_name = group_name.strip()
+        if not separator or not group_name:
+            raise InvalidArgumentValueError("Invalid group '{}'. Use 'Name=Percentage', for example 'Ring0=100'.".format(value))
+
+        # Like --tags, the last value wins when a group is given more than once.
+        groups[group_name] = _parse_percentage(percentage, "group '{}'".format(group_name))
+
+    return [{TargetingFilterConstants.GROUP_NAME: group_name, TargetingFilterConstants.GROUP_ROLLOUT_PERCENTAGE: percentage}
+            for group_name, percentage in groups.items()]
 
 
 def validate_enhanced_feature_flag_schedule(namespace):
@@ -423,7 +448,8 @@ def validate_enhanced_feature_flag_schedule(namespace):
 
 def _parse_percentage(value, option):
     try:
-        percentage = float(value)
+        # Also accept a "%" sign, e.g. "50%".
+        percentage = float(value.strip().rstrip('%'))
     except ValueError:
         percentage = None
 
@@ -434,6 +460,10 @@ def _parse_percentage(value, option):
 
 
 def _parse_schedule_time(value, option):
+    if value is None:
+        return value
+
+    value = value.strip()
     if not value:
         return value
 

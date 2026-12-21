@@ -5,6 +5,7 @@
 
 # pylint: disable=line-too-long
 
+import copy
 import json
 from datetime import timedelta, timezone
 from email.utils import format_datetime, parsedate_to_datetime
@@ -239,37 +240,139 @@ def set_audience(cmd,
                  connection_string=None,
                  auth_mode="key",
                  endpoint=None):
-    feature_flag_client = get_appconfig_feature_flag_client(cmd, name, connection_string, auth_mode, endpoint)
-    feature_flag = _get_feature_flag(feature_flag_client, feature_name, label)
-    targeting_filter = _get_or_add_filter(feature_flag, TargetingFilterConstants.NAME)
-    audience = _load_audience(feature_flag, targeting_filter)
+    def update(audience):
+        if default_percentage is not None:
+            audience[_get_key(audience, TargetingFilterConstants.DEFAULT_ROLLOUT_PERCENTAGE)] = default_percentage
 
-    if default_percentage is not None:
-        audience[TargetingFilterConstants.DEFAULT_ROLLOUT_PERCENTAGE] = default_percentage
+        if users is not None:
+            audience[_get_key(audience, TargetingFilterConstants.USERS)] = users
 
-    if users is not None:
-        audience[TargetingFilterConstants.USERS] = users
-
-    if groups is not None:
-        audience[TargetingFilterConstants.GROUPS] = groups
-
-    if excluded_users is not None or excluded_groups is not None:
-        exclusion = audience.get(TargetingFilterConstants.EXCLUSION)
-        if not isinstance(exclusion, dict):
-            exclusion = {TargetingFilterConstants.USERS: [], TargetingFilterConstants.GROUPS: []}
+        if groups is not None:
+            audience[_get_key(audience, TargetingFilterConstants.GROUPS)] = groups
 
         if excluded_users is not None:
-            exclusion[TargetingFilterConstants.USERS] = excluded_users
+            exclusion = _get_exclusion(audience, add_if_missing=bool(excluded_users))
+            exclusion[_get_key(exclusion, TargetingFilterConstants.USERS)] = excluded_users
 
         if excluded_groups is not None:
-            exclusion[TargetingFilterConstants.GROUPS] = excluded_groups
+            exclusion = _get_exclusion(audience, add_if_missing=bool(excluded_groups))
+            exclusion[_get_key(exclusion, TargetingFilterConstants.GROUPS)] = excluded_groups
 
-        audience[TargetingFilterConstants.EXCLUSION] = exclusion
+    # Clearing a list doesn't add a targeting filter.
+    add_filter = default_percentage is not None or any((users, groups, excluded_users, excluded_groups))
+    return _update_audience(cmd, feature_name, name, label, yes, connection_string, auth_mode, endpoint, update, add_filter)
 
-    targeting_filter.parameters = dict(targeting_filter.parameters or {})
-    targeting_filter.parameters[TargetingFilterConstants.AUDIENCE] = json.dumps(audience, separators=(',', ':'), ensure_ascii=False)
 
-    return _update_feature_flag(feature_flag_client, feature_flag, yes)
+def add_audience_users(cmd,
+                       feature_name,
+                       users,
+                       name=None,
+                       label=None,
+                       yes=False,
+                       connection_string=None,
+                       auth_mode="key",
+                       endpoint=None):
+    return _update_audience(cmd, feature_name, name, label, yes, connection_string, auth_mode, endpoint,
+                            lambda audience: _add_names(audience, TargetingFilterConstants.USERS, users),
+                            add_filter=bool(users))
+
+
+def remove_audience_users(cmd,
+                          feature_name,
+                          users,
+                          name=None,
+                          label=None,
+                          yes=False,
+                          connection_string=None,
+                          auth_mode="key",
+                          endpoint=None):
+    return _update_audience(cmd, feature_name, name, label, yes, connection_string, auth_mode, endpoint,
+                            lambda audience: _remove_names(audience, TargetingFilterConstants.USERS, users),
+                            add_filter=False)
+
+
+def add_audience_groups(cmd,
+                        feature_name,
+                        groups,
+                        name=None,
+                        label=None,
+                        yes=False,
+                        connection_string=None,
+                        auth_mode="key",
+                        endpoint=None):
+    return _update_audience(cmd, feature_name, name, label, yes, connection_string, auth_mode, endpoint,
+                            lambda audience: _add_groups(audience, groups),
+                            add_filter=bool(groups))
+
+
+def remove_audience_groups(cmd,
+                           feature_name,
+                           groups,
+                           name=None,
+                           label=None,
+                           yes=False,
+                           connection_string=None,
+                           auth_mode="key",
+                           endpoint=None):
+    return _update_audience(cmd, feature_name, name, label, yes, connection_string, auth_mode, endpoint,
+                            lambda audience: _remove_groups(audience, groups),
+                            add_filter=False)
+
+
+def add_audience_excluded_users(cmd,
+                                feature_name,
+                                users,
+                                name=None,
+                                label=None,
+                                yes=False,
+                                connection_string=None,
+                                auth_mode="key",
+                                endpoint=None):
+    return _update_audience(cmd, feature_name, name, label, yes, connection_string, auth_mode, endpoint,
+                            lambda audience: _add_names(_get_exclusion(audience, add_if_missing=bool(users)), TargetingFilterConstants.USERS, users),
+                            add_filter=bool(users))
+
+
+def remove_audience_excluded_users(cmd,
+                                   feature_name,
+                                   users,
+                                   name=None,
+                                   label=None,
+                                   yes=False,
+                                   connection_string=None,
+                                   auth_mode="key",
+                                   endpoint=None):
+    return _update_audience(cmd, feature_name, name, label, yes, connection_string, auth_mode, endpoint,
+                            lambda audience: _remove_names(_get_exclusion(audience, add_if_missing=False), TargetingFilterConstants.USERS, users),
+                            add_filter=False)
+
+
+def add_audience_excluded_groups(cmd,
+                                 feature_name,
+                                 groups,
+                                 name=None,
+                                 label=None,
+                                 yes=False,
+                                 connection_string=None,
+                                 auth_mode="key",
+                                 endpoint=None):
+    return _update_audience(cmd, feature_name, name, label, yes, connection_string, auth_mode, endpoint,
+                            lambda audience: _add_names(_get_exclusion(audience, add_if_missing=bool(groups)), TargetingFilterConstants.GROUPS, groups),
+                            add_filter=bool(groups))
+
+
+def remove_audience_excluded_groups(cmd,
+                                    feature_name,
+                                    groups,
+                                    name=None,
+                                    label=None,
+                                    yes=False,
+                                    connection_string=None,
+                                    auth_mode="key",
+                                    endpoint=None):
+    return _update_audience(cmd, feature_name, name, label, yes, connection_string, auth_mode, endpoint,
+                            lambda audience: _remove_names(_get_exclusion(audience, add_if_missing=False), TargetingFilterConstants.GROUPS, groups),
+                            add_filter=False)
 
 
 def set_schedule(cmd,
@@ -284,26 +387,58 @@ def set_schedule(cmd,
                  endpoint=None):
     feature_flag_client = get_appconfig_feature_flag_client(cmd, name, connection_string, auth_mode, endpoint)
     feature_flag = _get_feature_flag(feature_flag_client, feature_name, label)
-    time_window_filter = _get_or_add_filter(feature_flag, TimeWindowFilterConstants.NAME)
+    original = _snapshot(feature_flag)
+
+    time_window_filter = _find_filter(feature_flag, TimeWindowFilterConstants.NAME)
+    if time_window_filter is None:
+        if not start and not end:
+            # Only "" values were given, so there is nothing to remove.
+            return _serialize_feature_flag(feature_flag)
+        time_window_filter = _add_filter(feature_flag, TimeWindowFilterConstants.NAME)
 
     parameters = dict(time_window_filter.parameters or {})
     for key, value in ((TimeWindowFilterConstants.START, start), (TimeWindowFilterConstants.END, end)):
+        key = _get_key(parameters, key)
         if value == "":
             parameters.pop(key, None)
         elif value is not None:
             parameters[key] = _format_time(value)
 
-    if not parameters.get(TimeWindowFilterConstants.START) and not parameters.get(TimeWindowFilterConstants.END):
+    start_value = parameters.get(_get_key(parameters, TimeWindowFilterConstants.START))
+    end_value = parameters.get(_get_key(parameters, TimeWindowFilterConstants.END))
+    if not start_value and not end_value:
         raise CLIErrors.RequiredArgumentMissingError("The schedule needs a start or an end time.")
 
-    start_time = _parse_time(parameters.get(TimeWindowFilterConstants.START))
-    end_time = _parse_time(parameters.get(TimeWindowFilterConstants.END))
+    start_time = _parse_time(start_value)
+    end_time = _parse_time(end_value)
     if start_time is not None and end_time is not None and end_time <= start_time:
         raise CLIErrors.InvalidArgumentValueError("The end time must be later than the start time.")
 
     time_window_filter.parameters = parameters
 
-    return _update_feature_flag(feature_flag_client, feature_flag, yes)
+    return _update_feature_flag(feature_flag_client, feature_flag, original, yes)
+
+
+def enable_telemetry(cmd,
+                     feature_name,
+                     name=None,
+                     label=None,
+                     yes=False,
+                     connection_string=None,
+                     auth_mode="key",
+                     endpoint=None):
+    return _set_telemetry_state(cmd, feature_name, True, name, label, yes, connection_string, auth_mode, endpoint)
+
+
+def disable_telemetry(cmd,
+                      feature_name,
+                      name=None,
+                      label=None,
+                      yes=False,
+                      connection_string=None,
+                      auth_mode="key",
+                      endpoint=None):
+    return _set_telemetry_state(cmd, feature_name, False, name, label, yes, connection_string, auth_mode, endpoint)
 
 
 def _set_feature_state(cmd, feature_name, enabled, name, label, yes, connection_string, auth_mode, endpoint):
@@ -372,14 +507,11 @@ def _get_feature_flag(feature_flag_client, feature_name, label):
     return feature_flag
 
 
-def _get_or_add_filter(feature_flag, filter_name):
+def _find_filter(feature_flag, filter_name):
     # Match the filter name without case, with or without the "Microsoft." prefix.
     accepted_names = (filter_name.lower(), filter_name.split('.')[-1].lower())
 
-    if feature_flag.conditions is None:
-        feature_flag.conditions = FeatureFlagConditions()
-
-    filters = feature_flag.conditions.filters or []
+    filters = (feature_flag.conditions.filters if feature_flag.conditions is not None else None) or []
     matches = [feature_filter for feature_filter in filters
                if feature_filter.name and feature_filter.name.lower() in accepted_names]
 
@@ -387,16 +519,45 @@ def _get_or_add_filter(feature_flag, filter_name):
         raise CLIErrors.ValidationError(
             "Enhanced feature flag '{}' has more than one {} filter. Use 'az appconfig enhanced-feature-flag set --flag' to update it.".format(feature_flag.name, filter_name))
 
-    if matches:
-        return matches[0]
+    return matches[0] if matches else None
+
+
+def _add_filter(feature_flag, filter_name):
+    if feature_flag.conditions is None:
+        feature_flag.conditions = FeatureFlagConditions()
 
     feature_filter = FeatureFilter(name=filter_name, parameters={})
-    feature_flag.conditions.filters = filters + [feature_filter]
+    feature_flag.conditions.filters = (feature_flag.conditions.filters or []) + [feature_filter]
     return feature_filter
 
 
+def _update_audience(cmd, feature_name, name, label, yes, connection_string, auth_mode, endpoint, update, add_filter):
+    feature_flag_client = get_appconfig_feature_flag_client(cmd, name, connection_string, auth_mode, endpoint)
+    feature_flag = _get_feature_flag(feature_flag_client, feature_name, label)
+    original = _snapshot(feature_flag)
+
+    targeting_filter = _find_filter(feature_flag, TargetingFilterConstants.NAME)
+    new_filter = targeting_filter is None
+    if new_filter:
+        if not add_filter:
+            return _serialize_feature_flag(feature_flag)
+        targeting_filter = _add_filter(feature_flag, TargetingFilterConstants.NAME)
+
+    audience = _load_audience(feature_flag, targeting_filter)
+    updated_audience = copy.deepcopy(audience)
+    update(updated_audience)
+
+    if new_filter or updated_audience != audience:
+        parameters = dict(targeting_filter.parameters or {})
+        parameters[_get_key(parameters, TargetingFilterConstants.AUDIENCE)] = json.dumps(updated_audience, separators=(',', ':'), ensure_ascii=False)
+        targeting_filter.parameters = parameters
+
+    return _update_feature_flag(feature_flag_client, feature_flag, original, yes)
+
+
 def _load_audience(feature_flag, targeting_filter):
-    value = (targeting_filter.parameters or {}).get(TargetingFilterConstants.AUDIENCE)
+    parameters = targeting_filter.parameters or {}
+    value = parameters.get(_get_key(parameters, TargetingFilterConstants.AUDIENCE))
     if value is None:
         return {TargetingFilterConstants.USERS: [],
                 TargetingFilterConstants.GROUPS: [],
@@ -414,9 +575,89 @@ def _load_audience(feature_flag, targeting_filter):
     return audience
 
 
-def _update_feature_flag(feature_flag_client, feature_flag, yes):
-    entry = json.dumps(_serialize_feature_flag(feature_flag), indent=2, sort_keys=True, ensure_ascii=False, default=str)
-    user_confirmation("Are you sure you want to set the enhanced feature flag: \n" + entry + "\n", yes)
+def _get_key(mapping, key):
+    # Match an existing key without case, so that the update keeps its casing and doesn't add a duplicate key.
+    return next((existing for existing in mapping if existing.lower() == key.lower()), key)
+
+
+def _get_exclusion(audience, add_if_missing):
+    key = _get_key(audience, TargetingFilterConstants.EXCLUSION)
+    if not isinstance(audience.get(key), dict):
+        if not add_if_missing:
+            # There is nothing to remove or clear, so return an empty exclusion that isn't saved.
+            return {}
+        audience[key] = {TargetingFilterConstants.USERS: [], TargetingFilterConstants.GROUPS: []}
+
+    return audience[key]
+
+
+def _add_names(container, key, names):
+    key = _get_key(container, key)
+    existing = container.get(key) if isinstance(container.get(key), list) else []
+    added = [item for item in names if item not in existing]
+    if added:
+        container[key] = existing + added
+
+
+def _remove_names(container, key, names):
+    key = _get_key(container, key)
+    if isinstance(container.get(key), list):
+        container[key] = [item for item in container[key] if item not in names]
+
+
+def _add_groups(audience, groups):
+    key = _get_key(audience, TargetingFilterConstants.GROUPS)
+    existing = audience.get(key) if isinstance(audience.get(key), list) else []
+    for group in groups:
+        group_name = group[TargetingFilterConstants.GROUP_NAME]
+        match = next((item for item in existing if _get_group_name(item) == group_name), None)
+        if match is None:
+            existing.append(group)
+        else:
+            # The group is already in the audience, so only its percentage changes.
+            match[_get_key(match, TargetingFilterConstants.GROUP_ROLLOUT_PERCENTAGE)] = group[TargetingFilterConstants.GROUP_ROLLOUT_PERCENTAGE]
+
+    if groups:
+        audience[key] = existing
+
+
+def _remove_groups(audience, group_names):
+    key = _get_key(audience, TargetingFilterConstants.GROUPS)
+    if isinstance(audience.get(key), list):
+        audience[key] = [item for item in audience[key] if _get_group_name(item) not in group_names]
+
+
+def _get_group_name(group):
+    return group.get(_get_key(group, TargetingFilterConstants.GROUP_NAME)) if isinstance(group, dict) else None
+
+
+def _set_telemetry_state(cmd, feature_name, enabled, name, label, yes, connection_string, auth_mode, endpoint):
+    feature_flag_client = get_appconfig_feature_flag_client(cmd, name, connection_string, auth_mode, endpoint)
+    feature_flag = _get_feature_flag(feature_flag_client, feature_name, label)
+    original = _snapshot(feature_flag)
+
+    if feature_flag.telemetry is not None:
+        feature_flag.telemetry.enabled = enabled
+    elif enabled:
+        feature_flag.telemetry = FeatureFlagTelemetryConfiguration(enabled=True)
+
+    confirmation_message = "Are you sure you want to {} telemetry for the enhanced feature flag '{}'?".format("enable" if enabled else "disable", feature_name)
+    return _update_feature_flag(feature_flag_client, feature_flag, original, yes, confirmation_message)
+
+
+def _snapshot(feature_flag):
+    return json.dumps(_serialize_feature_flag(feature_flag), sort_keys=True, default=str)
+
+
+def _update_feature_flag(feature_flag_client, feature_flag, original, yes, confirmation_message=None):
+    # Don't write the flag if the command didn't change it, e.g. when removing a user who isn't in the audience.
+    if _snapshot(feature_flag) == original:
+        return _serialize_feature_flag(feature_flag)
+
+    if confirmation_message is None:
+        entry = json.dumps(_serialize_feature_flag(feature_flag), indent=2, sort_keys=True, ensure_ascii=False, default=str)
+        confirmation_message = "Are you sure you want to set the enhanced feature flag: \n" + entry + "\n"
+    user_confirmation(confirmation_message, yes)
 
     try:
         updated_feature_flag = feature_flag_client.set_feature_flag(feature_flag, match_condition=MatchConditions.IfNotModified)

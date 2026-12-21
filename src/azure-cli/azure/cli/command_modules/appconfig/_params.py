@@ -33,7 +33,9 @@ from ._validators import (validate_appservice_name_or_id, validate_aks_cluster_n
                           validate_import_tag_filters, validate_dry_run, validate_kv_revision_retention_period,
                           validate_public_network_args,
                           validate_enhanced_feature_flag, validate_enhanced_feature_flag_input,
-                          validate_enhanced_feature_flag_audience, validate_enhanced_feature_flag_schedule)
+                          validate_enhanced_feature_flag_audience, validate_enhanced_feature_flag_schedule,
+                          validate_enhanced_feature_flag_users, validate_enhanced_feature_flag_groups,
+                          validate_enhanced_feature_flag_group_names)
 
 
 def load_arguments(self, _):
@@ -554,6 +556,23 @@ def load_arguments(self, _):
         c.argument('groups', nargs='*', help='Space-separated groups in "Name=Percentage" format, where the percentage is the share of the group\'s users who get the feature. Replaces the existing list. Use "" to clear it.')
         c.argument('excluded_users', nargs='*', help='Space-separated users who never get the feature. Replaces the existing list. Use "" to clear it.')
         c.argument('excluded_groups', nargs='*', help='Space-separated groups whose users never get the feature. Replaces the existing list. Use "" to clear it.')
+
+    for action in ('add', 'remove'):
+        with self.argument_context('appconfig enhanced-feature-flag audience users ' + action) as c:
+            c.argument('users', nargs='+', validator=validate_enhanced_feature_flag_users, help='Space-separated users to {}.'.format(action))
+
+        with self.argument_context('appconfig enhanced-feature-flag audience excluded-users ' + action) as c:
+            c.argument('users', nargs='+', validator=validate_enhanced_feature_flag_users, help='Space-separated users to {}.'.format(action))
+
+        with self.argument_context('appconfig enhanced-feature-flag audience excluded-groups ' + action) as c:
+            c.argument('groups', nargs='+', validator=validate_enhanced_feature_flag_group_names, help='Space-separated group names to {}.'.format(action))
+
+    with self.argument_context('appconfig enhanced-feature-flag audience groups add') as c:
+        c.argument('groups', nargs='+', validator=validate_enhanced_feature_flag_groups,
+                   help='Space-separated groups in "Name=Percentage" format, where the percentage is the share of the group\'s users who get the feature.')
+
+    with self.argument_context('appconfig enhanced-feature-flag audience groups remove') as c:
+        c.argument('groups', nargs='+', validator=validate_enhanced_feature_flag_group_names, help='Space-separated group names to remove.')
 
     with self.argument_context('appconfig enhanced-feature-flag schedule set') as c:
         c.argument('start', validator=validate_enhanced_feature_flag_schedule,

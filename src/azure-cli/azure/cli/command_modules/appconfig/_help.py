@@ -834,6 +834,106 @@ helps['appconfig enhanced-feature-flag audience set'] = """
             az appconfig enhanced-feature-flag audience set -n MyAppConfiguration --feature-name Beta --users ""
     """
 
+helps['appconfig enhanced-feature-flag audience users'] = """
+    type: group
+    short-summary: Manage the users who get an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag audience users add'] = """
+    type: command
+    short-summary: Add users to the audience of an enhanced feature flag.
+    long-summary: Add the Microsoft.Targeting filter if the flag has none. Skip users who are already in the audience.
+    examples:
+        - name: Add two users.
+          text:
+            az appconfig enhanced-feature-flag audience users add -n MyAppConfiguration --feature-name Beta --users alice@contoso.com bob@contoso.com
+    """
+
+helps['appconfig enhanced-feature-flag audience users remove'] = """
+    type: command
+    short-summary: Remove users from the audience of an enhanced feature flag.
+    long-summary: Skip users who aren't in the audience.
+    examples:
+        - name: Remove a user.
+          text:
+            az appconfig enhanced-feature-flag audience users remove -n MyAppConfiguration --feature-name Beta --users bob@contoso.com
+    """
+
+helps['appconfig enhanced-feature-flag audience groups'] = """
+    type: group
+    short-summary: Manage the groups who get an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag audience groups add'] = """
+    type: command
+    short-summary: Add groups to the audience of an enhanced feature flag.
+    long-summary: Add the Microsoft.Targeting filter if the flag has none. For a group that is already in the audience, update its percentage.
+    examples:
+        - name: Add two groups. All users in Ring0 and 20 percent of the users in Ring1 get the feature.
+          text:
+            az appconfig enhanced-feature-flag audience groups add -n MyAppConfiguration --feature-name Beta --groups Ring0=100 Ring1=20
+    """
+
+helps['appconfig enhanced-feature-flag audience groups remove'] = """
+    type: command
+    short-summary: Remove groups from the audience of an enhanced feature flag.
+    long-summary: Skip groups that aren't in the audience.
+    examples:
+        - name: Remove a group.
+          text:
+            az appconfig enhanced-feature-flag audience groups remove -n MyAppConfiguration --feature-name Beta --groups Ring1
+    """
+
+helps['appconfig enhanced-feature-flag audience excluded-users'] = """
+    type: group
+    short-summary: Manage the users who never get an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag audience excluded-users add'] = """
+    type: command
+    short-summary: Exclude users from an enhanced feature flag.
+    long-summary: Add the Microsoft.Targeting filter if the flag has none. Skip users who are already excluded.
+    examples:
+        - name: Exclude a user.
+          text:
+            az appconfig enhanced-feature-flag audience excluded-users add -n MyAppConfiguration --feature-name Beta --users carol@contoso.com
+    """
+
+helps['appconfig enhanced-feature-flag audience excluded-users remove'] = """
+    type: command
+    short-summary: Stop excluding users from an enhanced feature flag.
+    long-summary: Skip users who aren't excluded.
+    examples:
+        - name: Stop excluding a user.
+          text:
+            az appconfig enhanced-feature-flag audience excluded-users remove -n MyAppConfiguration --feature-name Beta --users carol@contoso.com
+    """
+
+helps['appconfig enhanced-feature-flag audience excluded-groups'] = """
+    type: group
+    short-summary: Manage the groups whose users never get an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag audience excluded-groups add'] = """
+    type: command
+    short-summary: Exclude groups from an enhanced feature flag.
+    long-summary: Add the Microsoft.Targeting filter if the flag has none. Skip groups that are already excluded.
+    examples:
+        - name: Exclude two groups.
+          text:
+            az appconfig enhanced-feature-flag audience excluded-groups add -n MyAppConfiguration --feature-name Beta --groups Contractors Vendors
+    """
+
+helps['appconfig enhanced-feature-flag audience excluded-groups remove'] = """
+    type: command
+    short-summary: Stop excluding groups from an enhanced feature flag.
+    long-summary: Skip groups that aren't excluded.
+    examples:
+        - name: Stop excluding a group.
+          text:
+            az appconfig enhanced-feature-flag audience excluded-groups remove -n MyAppConfiguration --feature-name Beta --groups Vendors
+    """
+
 helps['appconfig enhanced-feature-flag schedule'] = """
     type: group
     short-summary: Manage the schedule (time window filter) of an enhanced feature flag.
@@ -855,6 +955,29 @@ helps['appconfig enhanced-feature-flag schedule set'] = """
         - name: Remove the end time.
           text:
             az appconfig enhanced-feature-flag schedule set -n MyAppConfiguration --feature-name Beta --end ""
+    """
+
+helps['appconfig enhanced-feature-flag telemetry'] = """
+    type: group
+    short-summary: Manage telemetry of an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag telemetry enable'] = """
+    type: command
+    short-summary: Enable telemetry for an enhanced feature flag.
+    examples:
+        - name: Enable telemetry for a feature flag with label MyLabel.
+          text:
+            az appconfig enhanced-feature-flag telemetry enable -n MyAppConfiguration --feature-name Beta --label MyLabel
+    """
+
+helps['appconfig enhanced-feature-flag telemetry disable'] = """
+    type: command
+    short-summary: Disable telemetry for an enhanced feature flag.
+    examples:
+        - name: Disable telemetry for a feature flag with label MyLabel.
+          text:
+            az appconfig enhanced-feature-flag telemetry disable -n MyAppConfiguration --feature-name Beta --label MyLabel
     """
 
 helps['appconfig feature filter'] = """
