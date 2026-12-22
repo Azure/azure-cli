@@ -527,7 +527,7 @@ parameters:
   - name: --azure-keyvault-kms-key-vault-network-access
     type: string
     short-summary: Network Access of Azure Key Vault.
-    long-summary: Allowed values are "Public", "Private". If not set, defaults to type "Public". Requires --azure-keyvault-kms-key-id to be used.
+    long-summary: Allowed values are "Public", "Private". Required when --enable-azure-keyvault-kms is specified. Requires --azure-keyvault-kms-key-id to be used.
   - name: --azure-keyvault-kms-key-vault-resource-id
     type: string
     short-summary: Resource ID of Azure Key Vault.
@@ -1084,7 +1084,7 @@ parameters:
   - name: --azure-keyvault-kms-key-vault-network-access
     type: string
     short-summary: Network Access of Azure Key Vault.
-    long-summary: Allowed values are "Public", "Private". If not set, defaults to type "Public". Requires --azure-keyvault-kms-key-id to be used.
+    long-summary: Allowed values are "Public", "Private". Required when --enable-azure-keyvault-kms is specified. Requires --azure-keyvault-kms-key-id to be used.
   - name: --azure-keyvault-kms-key-vault-resource-id
     type: string
     short-summary: Resource ID of Azure Key Vault.

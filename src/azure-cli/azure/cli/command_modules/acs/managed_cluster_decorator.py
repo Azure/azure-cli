@@ -10460,8 +10460,7 @@ class AKSManagedClusterUpdateDecorator(BaseAKSManagedClusterDecorator):
             azure_key_vault_kms_profile.enabled = True
             # set key id
             azure_key_vault_kms_profile.key_id = self.context.get_azure_keyvault_kms_key_id()
-            # set network access, should never be None for now, can be safely assigned, temp fix for rp
-            # the value is obtained from user input or backfilled from existing mc or to default value
+            # set network access, the getter requires it to be specified by the user
             azure_key_vault_kms_profile.key_vault_network_access = (
                 self.context.get_azure_keyvault_kms_key_vault_network_access()
             )
