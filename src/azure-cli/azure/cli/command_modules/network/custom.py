@@ -69,6 +69,7 @@ from .aaz.latest.network.ddos_custom_policy import Update as _DdosCustomPolicyUp
 from .aaz.latest.network.dns.record_set import List as _DNSRecordSetListByZone
 from .aaz.latest.network.dns.zone import Create as _DNSZoneCreate
 from .aaz.latest.network.express_route import Create as _ExpressRouteCreate, Update as _ExpressRouteUpdate
+from .aaz.latest.network.express_route.auth import ListKeys as _ExpressRouteAuthListKeys
 from .aaz.latest.network.express_route.gateway import Create as _ExpressRouteGatewayCreate, \
     Update as _ExpressRouteGatewayUpdate
 from .aaz.latest.network.express_route.gateway.connection import Create as _ExpressRouteConnectionCreate, \
@@ -77,6 +78,7 @@ from .aaz.latest.network.express_route.peering import Create as _ExpressRoutePee
     Update as _ExpressRoutePeeringUpdate
 from .aaz.latest.network.express_route.peering.connection import Create as _ExpressRoutePeeringConnectionCreate
 from .aaz.latest.network.express_route.port import Create as _ExpressRoutePortCreate
+from .aaz.latest.network.express_route.port.authorization import ListKeys as _ExpressRoutePortAuthorizationListKeys
 from .aaz.latest.network.express_route.port.identity import Assign as _ExpressRoutePortIdentityAssign
 from .aaz.latest.network.express_route.port.link import Update as _ExpressRoutePortLinkUpdate
 from .aaz.latest.network.first_party_service_tag import Create as _FirstPartyServiceTagCreate, \
@@ -3645,6 +3647,12 @@ class ExpressRoutePeeringConnectionCreate(_ExpressRoutePeeringConnectionCreate):
         )
 
         return args_schema
+
+
+class ExpressRouteAuthListKeys(_ExpressRouteAuthListKeys):
+    def _output(self, *args, **kwargs):
+        # This key-retrieval command intentionally returns its secret.
+        return self.deserialize_output(self.ctx.vars.instance, client_flatten=True, secret_hidden=False)
 # endregion
 
 
@@ -3893,6 +3901,12 @@ class ExpressRoutePortLinkUpdate(_ExpressRoutePortLinkUpdate):
             macsec_ciphers_tmp = {'gcm-aes-128': 'GcmAes128', 'gcm-aes-256': 'GcmAes256'}
             macsec_cipher = macsec_ciphers_tmp.get(macsec_cipher, macsec_cipher)
             args.macsec_cipher = macsec_cipher
+
+
+class ExpressRoutePortAuthorizationListKeys(_ExpressRoutePortAuthorizationListKeys):
+    def _output(self, *args, **kwargs):
+        # This key-retrieval command intentionally returns its secret.
+        return self.deserialize_output(self.ctx.vars.instance, client_flatten=True, secret_hidden=False)
 # endregion
 
 
