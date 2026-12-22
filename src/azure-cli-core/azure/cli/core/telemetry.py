@@ -273,7 +273,8 @@ class TelemetrySession:  # pylint: disable=too-many-instance-attributes
         set_custom_properties(result, 'EnableBrokerOnMac', str(self.enable_broker_on_mac))
         set_custom_properties(result, 'MsalTelemetry', self.msal_telemetry)
         set_custom_properties(result, 'LoginExperienceV2', str(self.login_experience_v2))
-        set_custom_properties(result, 'AgenticSession', str(self.agentic_session))
+        agentic_session = self.agentic_session or bool(result.get(AZURE_CLI_PREFIX + 'CodingAgent'))
+        set_custom_properties(result, 'AgenticSession', str(agentic_session))
 
         return result
 

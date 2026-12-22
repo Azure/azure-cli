@@ -218,7 +218,7 @@ class TestCodingAgentTelemetry(unittest.TestCase):
         # Both delivery entry points import save locally, including the synchronous dedicated-key path.
         self.save = self.patches.enter_context(mock.patch('azure.cli.telemetry.save'))
         self.patches.enter_context(mock.patch('azure.cli.core._environment.get_config_dir',
-                                             return_value=r'C:\synthetic-telemetry-config'))
+                                              return_value=r'C:\synthetic-telemetry-config'))
         self.config = configparser.ConfigParser()
         self.config.read_dict({
             'core': {'collect_telemetry': 'true', 'output': 'json'},
@@ -260,20 +260,20 @@ class TestCodingAgentTelemetry(unittest.TestCase):
         self.assertEqual([event['name'] for event in events], ['azurecli/command', 'azurecli/fault'])
         return payload, events
 
-    def _assert_existing_properties(self, events, agentic_session):
+    def _assert_existing_properties(self, events, auth_session, expected_agentic_session):
         prefix = self.telemetry.AZURE_CLI_PREFIX
         for event in events:
             properties = event['properties']
             self.assertEqual(properties[prefix + 'CoreVersion'], 'synthetic-core-version')
             self.assertEqual(properties[prefix + 'UserAgent'], 'synthetic-user-agent')
-            self.assertEqual(properties[prefix + 'AgenticSession'], str(agentic_session))
+            self.assertEqual(properties[prefix + 'AgenticSession'], str(expected_agentic_session))
             self.assertEqual(properties[prefix + 'Params'], '--name,--resource-group')
             self.assertEqual(properties[prefix + 'DefaultOutputType'], 'json')
             self.assertEqual(properties[prefix + 'ClientRequestId'], 'synthetic-request-id')
             self.assertEqual(properties['Reserved.SessionId'], 'synthetic-terminal-session')
         self.assertEqual(events[0]['properties']['Reserved.DataModel.Action.Result'], 'Success')
         self.assertEqual(events[1]['properties']['Reserved.DataModel.Fault.TypeString'], 'ValueError')
-        self.assertIs(self.session.agentic_session, agentic_session)
+        self.assertIs(self.session.agentic_session, auth_session)
         self.assertEqual(self.session.parameters, ['--name', '--resource-group'])
 
     def test_serialized_command_and_fault_emit_only_labels_and_preserve_auth_state(self):
@@ -292,7 +292,7 @@ class TestCodingAgentTelemetry(unittest.TestCase):
                                            wraps=self.telemetry._get_coding_agents) as detector:
                         payload, events = self._command_and_fault_payload()
                     detector.assert_called_once_with()
-                    self._assert_existing_properties(events, agentic_session)
+                    self._assert_existing_properties(events, agentic_session, True)
                     for event in events:
                         properties = event['properties']
                         self.assertEqual(properties[self.telemetry.AZURE_CLI_PREFIX + 'CodingAgent'],
@@ -312,7 +312,7 @@ class TestCodingAgentTelemetry(unittest.TestCase):
                     self.session.agentic_session = agentic_session
                     with mock.patch.dict(os.environ, environment, clear=True):
                         payload, events = self._command_and_fault_payload()
-                    self._assert_existing_properties(events, agentic_session)
+                    self._assert_existing_properties(events, agentic_session, agentic_session)
                     for event in events:
                         self.assertEqual(event['properties'][self.telemetry.AZURE_CLI_PREFIX + 'CodingAgent'], '')
                     self.assertNotIn('synthetic-auth-only-session', payload)
@@ -325,9 +325,23 @@ class TestCodingAgentTelemetry(unittest.TestCase):
                                        side_effect=RuntimeError('synthetic detector failure')) as detector:
                     _, events = self._command_and_fault_payload()
                 detector.assert_called_once_with()
-                self._assert_existing_properties(events, agentic_session)
+                self._assert_existing_properties(events, agentic_session, agentic_session)
                 for event in events:
                     self.assertNotIn(self.telemetry.AZURE_CLI_PREFIX + 'CodingAgent', event['properties'])
+
+    def test_detected_agents_set_flag_without_authentication(self):
+        cases = [({markers[0]: '1'}, label)
+                 for label, markers in TestCodingAgentDetection.PRESENCE_RULES]
+        cases.extend(({marker: value}, label)
+                     for label, marker, value in TestCodingAgentDetection.EXACT_RULES)
+        for environment, expected in cases:
+            with self.subTest(agent=expected):
+                with mock.patch.dict(os.environ, environment, clear=True):
+                    _, events = self._command_and_fault_payload()
+                self._assert_existing_properties(events, False, True)
+                for event in events:
+                    self.assertEqual(event['properties'][self.telemetry.AZURE_CLI_PREFIX + 'CodingAgent'],
+                                     expected)
 
     def test_successive_payloads_recheck_environment_without_caching(self):
         prefix = self.telemetry.AZURE_CLI_PREFIX
@@ -341,6 +355,8 @@ class TestCodingAgentTelemetry(unittest.TestCase):
                 self.assertEqual(len(events), 1)
                 properties = events[0]['properties']
                 self.assertEqual(properties[prefix + 'CodingAgent'], expected)
+                self.assertEqual(properties[prefix + 'AgenticSession'], 'True' if expected else 'False')
+                self.assertIs(self.session.agentic_session, False)
 
     def test_custom_events_and_suppressed_generation_do_not_add_detection(self):
         self.telemetry.add_extension_event('synthetic-extension', {'custom': 'extension'},
@@ -399,5 +415,6 @@ class TestCodingAgentTelemetry(unittest.TestCase):
                 self.assertTrue(events)
                 self.assertEqual(events[-1]['properties'][self.telemetry.AZURE_CLI_PREFIX + 'CodingAgent'],
                                  'copilot-cli')
+                self.assertEqual(events[-1]['properties'][self.telemetry.AZURE_CLI_PREFIX + 'AgenticSession'],
+                                 'True')
                 self.session.events.clear()
-
