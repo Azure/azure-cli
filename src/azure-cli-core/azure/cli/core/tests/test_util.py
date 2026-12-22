@@ -5,6 +5,7 @@
 
 # pylint: disable=line-too-long
 from collections import namedtuple
+import io
 import os
 import sys
 import unittest
@@ -12,13 +13,17 @@ from unittest import mock
 import tempfile
 import json
 import platform
+import stat
+import zipfile
 
+from azure.cli.core.azclierror import InvalidArgumentValueError
 from azure.cli.core.util import \
     (get_file_json, truncate_text, shell_safe_json_parse, b64_to_hex, hash_string, random_string,
      open_page_in_browser, can_launch_browser, handle_exception, ConfiguredDefaultSetter, send_raw_request,
      should_disable_connection_verify, parse_proxy_resource_id, get_az_user_agent, get_az_rest_user_agent,
-    _get_parent_proc_name, is_wsl, run_cmd, run_az_cmd, roughly_parse_command, is_same_origin,
-     get_safe_executable_path, get_python_module_cmd, get_latest_version_from_ame_storage)
+     _get_parent_proc_name, is_wsl, run_cmd, run_az_cmd, roughly_parse_command, is_same_origin,
+     get_safe_executable_path, get_python_module_cmd, get_latest_version_from_ame_storage,
+     add_file_to_zip, open_regular_file, read_file_content)
 from azure.cli.core.mock import DummyCli
 
 
@@ -782,6 +787,62 @@ class TestHandleException(unittest.TestCase):
         self.assertEqual(roughly_parse_command(['az']), 'az')
         self.assertEqual(roughly_parse_command(['--help']), '')  # Starts with flag
         self.assertEqual(roughly_parse_command(['-h']), '')  # Starts with short flag
+
+
+class TestUploadFile(unittest.TestCase):
+    def test_checked_text_and_archive_preserve_contents(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(os.path.realpath(directory), 'input.txt')
+            data = 'example\r\n'.encode('utf-16')
+            with open(path, 'wb') as output:
+                output.write(data)
+            self.assertEqual(read_file_content(path, opener=open_regular_file), 'example\n')
+
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+                add_file_to_zip(archive, path, os.path.join('inputs', 'input.txt'))
+            with zipfile.ZipFile(buffer) as archive:
+                self.assertEqual(archive.read('inputs/input.txt'), data)
+                self.assertEqual(archive.getinfo('inputs/input.txt').compress_type, zipfile.ZIP_DEFLATED)
+
+    def test_checked_reads_reject_links_but_default_reads_are_unchanged(self):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = os.path.realpath(directory)
+            target = os.path.join(directory, 'input.txt')
+            with open(target, 'w') as output:
+                output.write('example')
+            link = os.path.join(directory, 'link')
+            parent = os.path.join(directory, 'parent')
+            try:
+                os.symlink(target, link)
+                os.symlink(directory, parent, target_is_directory=True)
+            except OSError as ex:
+                if getattr(ex, 'winerror', None) == 1314:
+                    self.skipTest('Creating symbolic links requires Windows developer mode or privilege.')
+                raise
+            self.assertEqual(read_file_content(link), 'example')
+            for path in (link, os.path.join(parent, 'input.txt')):
+                with self.subTest(path=path), self.assertRaises(InvalidArgumentValueError):
+                    read_file_content(path, opener=open_regular_file)
+            with zipfile.ZipFile(io.BytesIO(), 'w') as archive:
+                with self.assertRaises(InvalidArgumentValueError):
+                    add_file_to_zip(archive, link, 'input.txt')
+                self.assertEqual(archive.namelist(), [])
+
+    def test_blocks_reparse_points_without_directory_descriptors(self):
+        reparse = mock.Mock(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        with mock.patch('os.supports_dir_fd', set()), mock.patch('pathlib.Path.lstat', return_value=reparse):
+            with self.assertRaisesRegex(InvalidArgumentValueError, 'reparse'):
+                read_file_content('directory/file.txt', opener=open_regular_file)
+
+    def test_rejects_file_replaced_during_open(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(os.path.realpath(directory), 'input')
+            with open(path, 'w') as f:
+                f.write('sample')
+            with mock.patch('os.fstat', return_value=os.stat(directory)), self.assertRaises(InvalidArgumentValueError):
+                read_file_content(path, opener=open_regular_file)
+
 
 class TestSafeExecutablePath(unittest.TestCase):
     EXE = 'planted.exe' if platform.system() == 'Windows' else 'planted'
