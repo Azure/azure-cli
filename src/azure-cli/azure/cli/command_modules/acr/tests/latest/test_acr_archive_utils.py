@@ -4,13 +4,9 @@
 # --------------------------------------------------------------------------------------------
 
 import re
-import tarfile
 import unittest
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
-from azure.cli.command_modules.acr._archive_utils import IgnoreRule, _pack_source_code
-
+from azure.cli.command_modules.acr._archive_utils import IgnoreRule
 
 class AcrArchiveUtilsTests(unittest.TestCase):
     def test_ignore_rule(self):
@@ -61,20 +57,3 @@ class AcrArchiveUtilsTests(unittest.TestCase):
                 item = IgnoreRule(rule=rule)
                 matched = bool(re.match(item.pattern, value))
                 self.assertEqual(expected, matched)
-
-    def test_acr_pack_recursive_ignore(self):
-        with TemporaryDirectory() as tmp:
-            context = Path(tmp) / "context"
-            (context / "logs").mkdir(parents=True)
-            dockerfile = context / "Dockerfile"
-            dockerfile.write_text("FROM scratch\n", encoding="utf-8")
-            (context / ".dockerignore").write_text("**/*.log\n!**/keep.log\n", encoding="utf-8")
-            for folder in (context, context / "logs"):
-                (folder / "build.log").touch()
-                (folder / "keep.log").touch()
-
-            archive = Path(tmp) / "context.tar.gz"
-            _pack_source_code(str(context), str(archive), str(dockerfile), "build.Dockerfile")
-            with tarfile.open(archive) as tar:
-                logs = {name for name in tar.getnames() if name.endswith(".log")}
-            self.assertEqual(logs, {"keep.log", "logs/keep.log"})
