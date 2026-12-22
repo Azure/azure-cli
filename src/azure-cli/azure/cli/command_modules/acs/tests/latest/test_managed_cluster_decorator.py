@@ -4858,6 +4858,32 @@ class AKSManagedClusterContextTestCase(unittest.TestCase):
         self.assertEqual(ctx.get_node_subnet_id(), node_subnet)
         self.assertTrue(ctx.get_enable_hosted_system())  # BYO trio implies enable_hosted_system
 
+        # --enable-hosted-system without --sku automatic -> RequiredArgumentMissingError
+        ctx = AKSManagedClusterContext(
+            self.cmd,
+            AKSManagedClusterParamDict({
+                "sku": "base",
+                "enable_hosted_system": True,
+            }),
+            self.models,
+            decorator_mode=DecoratorMode.CREATE,
+        )
+        with self.assertRaises(RequiredArgumentMissingError):
+            ctx.validate_byo_hosted_system_subnets()
+
+        # happy path: --enable-hosted-system alone on automatic
+        ctx = AKSManagedClusterContext(
+            self.cmd,
+            AKSManagedClusterParamDict({
+                "sku": "automatic",
+                "enable_hosted_system": True,
+            }),
+            self.models,
+            decorator_mode=DecoratorMode.CREATE,
+        )
+        ctx.validate_byo_hosted_system_subnets()
+        self.assertTrue(ctx.get_enable_hosted_system())
+
     def test_get_private_dns_zone(self):
         # default
         ctx_1 = AKSManagedClusterContext(
@@ -7152,11 +7178,14 @@ class AKSManagedClusterCreateDecoratorTestCase(unittest.TestCase):
         ground_truth_mc_1.agent_pool_profiles = [ground_truth_agentpool_profile_1]
         self.assertEqual(dec_mc_1, ground_truth_mc_1)
 
+        # Managed System Pool clusters get their system pool from hosted_system_profile,
+        # so the CLI should not synthesize a default agent pool up front.
         dec_2 = AKSManagedClusterCreateDecorator(
             self.cmd,
             self.client,
             {
                 "sku": "automatic",
+                "enable_hosted_system": True,
             },
             ResourceType.MGMT_CONTAINERSERVICE,
         )
@@ -7164,6 +7193,8 @@ class AKSManagedClusterCreateDecoratorTestCase(unittest.TestCase):
         dec_2.context.attach_mc(mc_2)
         dec_mc_2 = dec_2.set_up_agentpool_profile(mc_2)
         self.assertIsNone(dec_mc_2.agent_pool_profiles)
+        dec_2.set_up_hosted_system_profile(mc_2)
+        self.assertTrue(mc_2.hosted_system_profile.enabled)
 
     def test_automatic_create_leaves_system_pool_to_rp(self):
         dec = AKSManagedClusterCreateDecorator(
@@ -7801,6 +7832,7 @@ class AKSManagedClusterCreateDecoratorTestCase(unittest.TestCase):
             self.client,
             {
                 "sku": "automatic",
+                "enable_hosted_system": True,
             },
             ResourceType.MGMT_CONTAINERSERVICE,
         )
@@ -7811,7 +7843,7 @@ class AKSManagedClusterCreateDecoratorTestCase(unittest.TestCase):
 
         dec_2.set_up_hosted_system_profile(mc_2)
 
-        self.assertIsNone(mc_2.hosted_system_profile)
+        self.assertTrue(mc_2.hosted_system_profile.enabled)
         self.assertEqual(mc_2.agent_pool_profiles, [user_pool])
 
     def test_set_up_network_profile(self):

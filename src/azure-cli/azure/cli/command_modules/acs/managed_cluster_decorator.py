@@ -4792,22 +4792,27 @@ class AKSManagedClusterContext(BaseAKSContext):
         return node_subnet_id
 
     def get_enable_hosted_system(self) -> bool:
-        """Return whether creation supplies the BYO Managed System Pool subnet trio.
+        """Obtain the value of enable_hosted_system.
+
+        Returns True when the user explicitly opts in via --enable-hosted-system,
+        or implicitly via the BYO VNet subnet trio for Managed System Pool.
 
         :return: bool
         """
         if self.decorator_mode != DecoratorMode.CREATE:
             return False
-        return all(
+        explicit = bool(self.raw_param.get("enable_hosted_system"))
+        implicit = all(
             [
                 self.raw_param.get("system_node_subnet_id"),
                 self.raw_param.get("node_subnet_id"),
                 self.raw_param.get("apiserver_subnet_id"),
             ]
         )
+        return explicit or implicit
 
     def validate_byo_hosted_system_subnets(self) -> None:
-        """Validate the BYO VNet subnet trio.
+        """Validate the BYO VNet subnet trio and the --enable-hosted-system flag.
 
         BYO VNet for a Managed System Pool is triggered by --system-node-subnet-id /
         --node-subnet-id. --apiserver-subnet-id is intentionally NOT part of the trigger
@@ -4817,13 +4822,22 @@ class AKSManagedClusterContext(BaseAKSContext):
         - If either --system-node-subnet-id or --node-subnet-id is set, the full trio
           (--system-node-subnet-id, --node-subnet-id, --apiserver-subnet-id) must be
           provided and --sku must be automatic.
+        - --enable-hosted-system is only valid with --sku automatic.
         """
         if self.decorator_mode != DecoratorMode.CREATE:
             return
         system_node_subnet_id = self.raw_param.get("system_node_subnet_id")
         node_subnet_id = self.raw_param.get("node_subnet_id")
         apiserver_subnet_id = self.raw_param.get("apiserver_subnet_id")
+        enable_hosted_system = bool(self.raw_param.get("enable_hosted_system"))
+
         byo_specific_set = bool(system_node_subnet_id or node_subnet_id)
+
+        # --enable-hosted-system requires --sku automatic.
+        if enable_hosted_system and self.get_sku_name() != CONST_MANAGED_CLUSTER_SKU_NAME_AUTOMATIC:
+            raise RequiredArgumentMissingError(
+                '"--enable-hosted-system" requires "--sku automatic".'
+            )
 
         # Partial trio: if any BYO subnet is set, require the full trio.
         if byo_specific_set:
@@ -8233,8 +8247,9 @@ class AKSManagedClusterCreateDecorator(BaseAKSManagedClusterDecorator):
     def set_up_hosted_system_profile(self, mc: ManagedCluster) -> ManagedCluster:
         """Set up hosted_system_profile on the ManagedCluster for Automatic SKU clusters.
 
-        Triggered by supplying the BYO VNet subnet trio (`--system-node-subnet-id` /
-        `--node-subnet-id` / `--apiserver-subnet-id`):
+        Triggered when the user explicitly opts in via `--enable-hosted-system`, or
+        implicitly by supplying the BYO VNet subnet trio (`--system-node-subnet-id` /
+        `--node-subnet-id` / `--apiserver-subnet-id`). In either case:
           - `mc.hosted_system_profile.enabled` is set to True so the RP treats this
             as a Managed System Pool request.
           - `system_node_subnet_id` / `node_subnet_id` are populated when supplied.
@@ -8245,6 +8260,7 @@ class AKSManagedClusterCreateDecorator(BaseAKSManagedClusterDecorator):
         """
         self._ensure_mc(mc)
 
+        # Run cross-flag validation (--enable-hosted-system SKU gate + BYO trio completeness)
         self.context.validate_byo_hosted_system_subnets()
 
         system_node_subnet_id = self.context.get_system_node_subnet_id()
