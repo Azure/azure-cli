@@ -638,6 +638,8 @@ def add_file_to_zip(archive, path, arcname):
         entry.external_attr = (info.st_mode & 0xffff) << 16
         entry.file_size = info.st_size
         entry.compress_type = archive.compression
+        # The 3.11/3.12 field remains a read/write alias for compress_level on Python 3.13+.
+        entry._compresslevel = archive.compresslevel  # pylint: disable=protected-access
         with archive.open(entry, 'w') as destination:
             shutil.copyfileobj(source, destination)
 

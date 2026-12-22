@@ -790,6 +790,17 @@ class TestHandleException(unittest.TestCase):
 
 
 class TestUploadFile(unittest.TestCase):
+    def test_zip_honors_explicit_compression_level(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(os.path.realpath(directory), 'input.txt')
+            with open(path, 'wb') as output:
+                output.write(b'test ' * 1200)
+            with zipfile.ZipFile(io.BytesIO(), 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=0) as archive:
+                archive.write(path, 'reference.txt')
+                add_file_to_zip(archive, path, 'checked.txt')
+                self.assertEqual(archive.getinfo('checked.txt').compress_size,
+                                 archive.getinfo('reference.txt').compress_size)
+
     def test_checked_text_and_archive_preserve_contents(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(os.path.realpath(directory), 'input.txt')
