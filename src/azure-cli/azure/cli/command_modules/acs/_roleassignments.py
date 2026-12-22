@@ -19,7 +19,7 @@ from azure.cli.command_modules.acs._consts import (
 )
 from azure.cli.command_modules.acs._graph import resolve_object_id
 from azure.cli.command_modules.acs._helpers import get_property_from_dict_or_object, use_shared_identity
-from azure.cli.core.azclierror import AzCLIError, UnauthorizedError
+from azure.cli.core.azclierror import AzCLIError, InvalidArgumentValueError, UnauthorizedError
 from azure.cli.core.profiles import ResourceType, get_sdk
 from azure.core.exceptions import HttpResponseError, ResourceExistsError
 from knack.log import get_logger
@@ -328,17 +328,25 @@ def ensure_aks_acr(cmd, assignee, acr_name_or_id, subscription_id, detach=False,
 
     # Check if the ACR exists by resource ID.
     if is_valid_resource_id(acr_name_or_id):
+        parsed_registry = parse_resource_id(acr_name_or_id)
+        if (not parsed_registry.get("resource_group") or
+                parsed_registry.get("namespace", "").lower() != "microsoft.containerregistry" or
+                parsed_registry.get("type", "").lower() != "registries" or parsed_registry.get("children")):
+            raise InvalidArgumentValueError("Specify a full Azure Container Registry resource ID.")
         try:
-            parsed_registry = parse_resource_id(acr_name_or_id)
             acr_client = get_container_registry_client(cmd.cli_ctx, subscription_id=parsed_registry["subscription"])
             registry = acr_client.registries.get(parsed_registry["resource_group"], parsed_registry["name"])
         except HttpResponseError as ex:
-            raise AzCLIError(ex.message)
+            raise AzCLIError(ex.message) from ex
+        if not registry or not registry.id or registry.id.lower() != acr_name_or_id.lower():
+            raise InvalidArgumentValueError("The returned registry does not match the requested resource ID.")
         ensure_aks_acr_role_assignment(cmd, assignee, registry.id, detach,
                                        is_service_principal, assignee_principal_type)
         return
 
-    # Check if the ACR exists by name accross all resource groups.
+    # Only detach may look up an existing assignment's registry across resource groups.
+    if not detach:
+        raise InvalidArgumentValueError("Specify the full registry resource ID for --attach-acr.")
     registry_name = acr_name_or_id
     registry_resource = "Microsoft.ContainerRegistry/registries"
     try:

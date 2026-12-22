@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 
+import base64
 import json
 import os
 import hashlib
@@ -13,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 from urllib.error import HTTPError, URLError
 import datetime
@@ -837,20 +839,29 @@ class AcsCustomCommandTest(unittest.TestCase):
         finally:
             shutil.rmtree(temp_dir)
 
-    @unittest.skip('No such file or directory')
     @mock.patch('azure.cli.command_modules.acs.custom._urlretrieve')
-    @mock.patch('azure.cli.command_modules.acs.custom.logger')
-    def test_k8s_install_kubelogin_with_custom_source_url(self, logger_mock, mock_url_retrieve):
+    def test_k8s_install_kubelogin_with_custom_source_url(self, mock_url_retrieve):
         mock_url_retrieve.side_effect = create_kubelogin_zip
-        try:
-            temp_dir = tempfile.mkdtemp()
-            test_location = os.path.join(temp_dir, 'foo', 'kubelogin')
-            test_ver = '1.2.6'
-            test_source_url = 'http://url2'
-            k8s_install_kubelogin(mock.MagicMock(), client_version=test_ver, install_location=test_location, source_url=test_source_url, arch="amd64")
-            mock_url_retrieve.assert_called_with(MockUrlretrieveUrlValidator(test_source_url, test_ver), mock.ANY)
-        finally:
-            shutil.rmtree(temp_dir)
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(acs_custom, 'handle_windows_post_install'):
+            location = os.path.join(directory, 'kubelogin.exe' if os.name == 'nt' else 'kubelogin')
+            k8s_install_kubelogin(MockCmd(self.cli), client_version='v1.2.6-rc.1', install_location=location,
+                                  source_url='https://example.com/releases', arch='amd64')
+            mock_url_retrieve.assert_called_once_with('https://example.com/releases/v1.2.6-rc.1/kubelogin.zip', mock.ANY)
+            self.assertTrue(os.path.isfile(location))
+
+    @mock.patch('azure.cli.command_modules.acs.custom._urlretrieve')
+    @mock.patch('azure.cli.command_modules.acs.custom._urlopen_read')
+    def test_install_cli_rejects_invalid_versions_before_download(self, read, download):
+        cmd = MockCmd(self.cli)
+        with self.assertRaises(InvalidArgumentValueError):
+            acs_custom.k8s_install_cli(cmd, kubelogin_version="1.2.3/extra")
+        read.assert_not_called()
+        for install, metadata in ((k8s_install_kubectl, b"v1.2.3/extra"),
+                                  (k8s_install_kubelogin, b'{"tag_name":"v1.2.3/extra"}')):
+            with self.subTest(install=install.__name__), self.assertRaises(ClientRequestError):
+                read.return_value = metadata
+                install(cmd, client_version="latest", arch="amd64")
+        download.assert_not_called()
 
     @mock.patch('azure.cli.command_modules.acs.custom._urlopen_read')
     @mock.patch('azure.cli.command_modules.acs.custom._urlretrieve')
@@ -3026,6 +3037,28 @@ class TestAKSCommand(unittest.TestCase):
 
 
 class TestRunCommand(unittest.TestCase):
+    @unittest.skipIf(os.name == 'nt', 'Requires symlink privileges')
+    def test_command_context_rejects_linked_attachments(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch('os.getcwd', return_value=root):
+            link = os.path.join(root, 'alias')
+            os.symlink(get_test_data_file_path('ns.yaml'), link)
+            for files in (['.'], [link]):
+                with self.subTest(files=files), self.assertRaises(InvalidArgumentValueError):
+                    _get_command_context(files)
+            os.unlink(link)
+            os.symlink(os.path.dirname(get_test_data_file_path('ns.yaml')), link, target_is_directory=True)
+            with self.assertRaises(InvalidArgumentValueError):
+                _get_command_context(['.'])
+
+    def test_command_context_keeps_relative_paths_and_binary_content(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch('os.getcwd', return_value=os.path.realpath(root)):
+            os.mkdir(os.path.join(root, 'inputs'))
+            with open(os.path.join(root, 'inputs', 'data'), 'wb') as f:
+                f.write(b'\x00\xff')
+            with zipfile.ZipFile(io.BytesIO(base64.b64decode(_get_command_context(['.'])))) as archive:
+                self.assertEqual(archive.namelist(), ['inputs/data'])
+                self.assertEqual(archive.read('inputs/data'), b'\x00\xff')
+
     def test_get_command_context_invalid_file(self):
         with self.assertRaises(CLIError) as cm:
             _get_command_context([get_test_data_file_path("notexistingfile")])

@@ -87,7 +87,8 @@ from azure.cli.command_modules.acs._polling import RunCommandLocationPolling
 from azure.cli.command_modules.acs._helpers import get_snapshot_by_snapshot_id, get_monitoring_addon_key, check_is_private_link_cluster, build_etag_kwargs
 from azure.cli.command_modules.acs._resourcegroup import get_rg_location
 from azure.cli.command_modules.acs.managednamespace import aks_managed_namespace_add, aks_managed_namespace_update
-from azure.cli.command_modules.acs._validators import extract_comma_separated_string
+from azure.cli.command_modules.acs._upload import add_file_to_zip, validate_upload_path
+from azure.cli.command_modules.acs._validators import extract_comma_separated_string, normalize_install_version
 from azure.cli.command_modules.acs.addonconfiguration import (
     add_ingress_appgw_addon_role_assignment,
     add_virtual_node_role_assignment,
@@ -2497,6 +2498,8 @@ def aks_check_acr(cmd, client, resource_group_name, name, acr, node_name=None):
 def k8s_install_cli(cmd, client_version='latest', install_location=None, base_src_url=None,
                     kubelogin_version='latest', kubelogin_install_location=None,
                     kubelogin_base_src_url=None, gh_token=None):
+    client_version = normalize_install_version(client_version, '--client-version')
+    kubelogin_version = normalize_install_version(kubelogin_version, '--kubelogin-version')
     arch = get_arch_for_cli_binary()
     k8s_install_kubectl(cmd, client_version,
                         install_location, base_src_url, arch=arch)
@@ -3061,6 +3064,12 @@ def validate_install_location(install_location: str, exe_name: str) -> None:
         )
 
 
+def _latest_release_tag(version, tool):
+    if not isinstance(version, str) or not re.fullmatch(r'[vV]?[0-9]+\.[0-9]+\.[0-9]+', version):
+        raise ClientRequestError(f'Unexpected version returned for {tool}. Specify a version or retry later.')
+    return 'v' + version.lstrip('vV')
+
+
 # install kubectl
 def k8s_install_kubectl(cmd, client_version='latest', install_location=None, source_url=None, arch=None):
     """
@@ -3079,9 +3088,9 @@ def k8s_install_kubectl(cmd, client_version='latest', install_location=None, sou
         logger.warning(
             'No version specified, will get the latest version of kubectl from "%s"', latest_version_url)
         version = _urlopen_read(source_url + '/stable.txt')
-        client_version = version.decode('UTF-8').strip()
+        client_version = _latest_release_tag(version.decode('UTF-8', errors='replace').strip(), 'kubectl')
     else:
-        client_version = "v%s" % client_version
+        client_version = 'v' + normalize_install_version(client_version, '--client-version')
 
     file_url = ''
     system = platform.system()
@@ -3135,7 +3144,8 @@ def _get_latest_kubelogin_version(gh_token=None):
         'No version specified, will get the latest version of kubelogin from "%s"', latest_release_url)
     try:
         latest_release = _urlopen_read(latest_release_url, gh_token=gh_token)
-        return json.loads(latest_release)['tag_name'].strip()
+        release = json.loads(latest_release)
+        return _latest_release_tag(release.get('tag_name') if isinstance(release, dict) else None, 'kubelogin')
     except URLError as ex:
         # the GitHub api answers with 403 or 429 when the rate limit is exceeded
         if getattr(ex, 'code', None) not in (403, 429):
@@ -3150,11 +3160,7 @@ def _get_latest_kubelogin_version(gh_token=None):
                 'Failed to get the latest version of kubelogin from "{}" ({}) and "{}" ({}).'.format(
                     latest_release_url, ex, fallback_url, fallback_ex),
                 recommendation='Please retry later, or specify a version with --kubelogin-version.')
-        if not re.fullmatch(r'v?\d+\.\d+\.\d+', latest_version):
-            raise ClientRequestError(
-                'Unexpected version "{}" returned by "{}".'.format(latest_version[:50], fallback_url),
-                recommendation='Please retry later, or specify a version with --kubelogin-version.')
-        return latest_version if latest_version.startswith('v') else 'v' + latest_version
+        return _latest_release_tag(latest_version, 'kubelogin')
 
 
 # install kubelogin
@@ -3181,7 +3187,7 @@ def k8s_install_kubelogin(cmd, client_version='latest', install_location=None, s
         else:
             client_version = _get_latest_kubelogin_version(gh_token=gh_token)
     else:
-        client_version = "v%s" % client_version
+        client_version = 'v' + normalize_install_version(client_version, '--kubelogin-version')
 
     base_url = source_url + '/{}/kubelogin.zip'
     file_url = base_url.format(client_version)
@@ -3276,7 +3282,9 @@ def _k8s_install_cli_from_registry(cli_name, repository, client_version, install
     validate_install_location(install_location, binary_name)
     install_dir, cli = os.path.dirname(install_location), os.path.basename(install_location)
 
-    version = client_version if client_version == 'latest' else 'v{}'.format(client_version.lstrip('vV'))
+    version = normalize_install_version(client_version, options['version'])
+    if version != 'latest':
+        version = 'v' + version
     try:
         if not os.path.exists(install_dir):
             os.makedirs(install_dir)
@@ -3491,7 +3499,9 @@ def _get_command_context(command_files):
     if len(command_files) == 1 and command_files[0] == ".":
         # current folder
         cwd = os.getcwd()
-        for filefolder, _, files in os.walk(cwd):
+        for filefolder, directories, files in os.walk(cwd):
+            for directory in directories:
+                validate_upload_path(os.path.join(filefolder, directory))
             for file in files:
                 # retain folder structure
                 rel = os.path.relpath(filefolder, cwd)
@@ -3502,7 +3512,7 @@ def _get_command_context(command_files):
             if file == ".":
                 raise ValidationError(
                     ". is used to attach current folder, not expecting other attachements.")
-            if os.path.isfile(file):
+            if os.path.lexists(file):
                 # for individual attached file, flatten them to same folder
                 filesToAttach[file] = os.path.basename(file)
             else:
@@ -3514,11 +3524,9 @@ def _get_command_context(command_files):
         return ""
 
     zipStream = io.BytesIO()
-    zipFile = zipfile.ZipFile(zipStream, "w")
-    for _, (osfile, zipEntry) in enumerate(filesToAttach.items()):
-        zipFile.write(osfile, zipEntry)
-    # zipFile.printdir() // use this to debug
-    zipFile.close()
+    with zipfile.ZipFile(zipStream, "w") as archive:
+        for path, entry in filesToAttach.items():
+            add_file_to_zip(archive, path, entry)
 
     return str(base64.encodebytes(zipStream.getbuffer()), "utf-8")
 

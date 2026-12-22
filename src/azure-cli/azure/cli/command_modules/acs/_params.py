@@ -1123,10 +1123,10 @@ def load_arguments(self, _):
         c.argument('credential_format', options_list=['--format'], validator=validate_credential_format)
 
     with self.argument_context('aks install-cli') as c:
-        c.argument('client_version', validator=validate_kubectl_version, help='Version of kubectl to install.')
+        c.argument('client_version', validator=validate_kubectl_version, help='Full kubectl version, such as 1.34.1, or "latest".')
         c.argument('install_location', default=_get_default_install_location('kubectl'), help='Path at which to install kubectl. Note: the path should contain the binary filename.')
         c.argument('base_src_url', help='Base download source URL for kubectl releases.')
-        c.argument('kubelogin_version', validator=validate_kubelogin_version, help='Version of kubelogin to install.')
+        c.argument('kubelogin_version', validator=validate_kubelogin_version, help='Full kubelogin version, such as 0.2.2, or "latest".')
         c.argument('kubelogin_install_location', default=_get_default_install_location('kubelogin'), help='Path at which to install kubelogin. Note: the path should contain the binary filename.')
         c.argument('kubelogin_base_src_url', options_list=['--kubelogin-base-src-url', '-l'], help='Base download source URL for kubelogin releases.')
         c.argument('gh_token', help='GitHub authentication token used when downloading kubelogin binaries from GitHub releases. Supplying a token helps avoid GitHub API rate limits.')

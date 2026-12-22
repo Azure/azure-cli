@@ -25,6 +25,7 @@ from azure.cli.command_modules.acs._consts import (
     CONST_AVAILABILITY_SET,
     CONST_VIRTUAL_MACHINES,
 )
+from azure.cli.command_modules.acs._upload import read_upload_text
 from azure.cli.core import keys
 from azure.cli.core.azclierror import (
     ArgumentUsageError,
@@ -64,10 +65,9 @@ def validate_ssh_key(namespace):
     string_or_file = (namespace.ssh_key_value or
                       os.path.join(os.path.expanduser('~'), '.ssh', 'id_rsa.pub'))
     content = string_or_file
-    if os.path.exists(string_or_file):
+    if os.path.lexists(string_or_file):
         logger.info('Use existing SSH public key file: %s', string_or_file)
-        with open(string_or_file, 'r') as f:
-            content = f.read()
+        content = read_upload_text(string_or_file)
     elif not keys.is_valid_ssh_rsa_public_key(content):
         if namespace.generate_ssh_keys:
             # figure out appropriate file names:
@@ -216,26 +216,26 @@ def validate_asm_egress_name(namespace):
         )
 
 
+def normalize_install_version(version, option):
+    """Keep the version a single release tag, including optional prerelease and build identifiers."""
+    import semver
+
+    if version == 'latest':
+        return version
+    if isinstance(version, str):
+        if version.startswith(('v', 'V')):
+            version = version[1:]
+        if version.isascii() and version.isprintable() and semver.Version.is_valid(version):
+            return version
+    raise InvalidArgumentValueError(f'Use a full version such as "1.2.3" or "latest" for {option}.')
+
+
 def validate_kubectl_version(namespace):
-    """Validates a string as a possible Kubernetes version."""
-    k8s_release_regex = re.compile(r'^[v|V]?(\d+\.\d+\.\d+.*|latest)$')
-    found = k8s_release_regex.findall(namespace.client_version)
-    if found:
-        namespace.client_version = found[0]
-    else:
-        raise CLIError('--client-version should be the full version number '
-                       '(such as "1.11.8" or "1.12.6") or "latest"')
+    namespace.client_version = normalize_install_version(namespace.client_version, '--client-version')
 
 
 def validate_kubelogin_version(namespace):
-    """Validates a string as a possible kubelogin version."""
-    kubelogin_regex = re.compile(r'^[v|V]?(\d+\.\d+\.\d+.*|latest)$')
-    found = kubelogin_regex.findall(namespace.kubelogin_version)
-    if found:
-        namespace.kubelogin_version = found[0]
-    else:
-        raise CLIError('--kubelogin-version should be the full version number '
-                       '(such as "0.0.4") or "latest"')
+    namespace.kubelogin_version = normalize_install_version(namespace.kubelogin_version, '--kubelogin-version')
 
 
 def validate_linux_host_name(namespace):

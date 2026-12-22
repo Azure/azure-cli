@@ -38,6 +38,7 @@ from azure.cli.command_modules.acs._consts import (
 from azure.cli.command_modules.acs._helpers import (
     get_snapshot_by_snapshot_id, safe_list_get, process_dns_overrides, build_etag_kwargs
 )
+from azure.cli.command_modules.acs._upload import read_upload_text
 from azure.cli.command_modules.acs._validators import extract_comma_separated_string
 from azure.cli.command_modules.acs.base_decorator import BaseAKSContext, BaseAKSModels, BaseAKSParamDict
 from azure.cli.core import AzCommandsLoader
@@ -51,7 +52,7 @@ from azure.cli.core.azclierror import (
 from azure.cli.core.cloud import get_active_cloud
 from azure.cli.core.commands import AzCliCommand
 from azure.cli.core.profiles import ResourceType
-from azure.cli.core.util import get_file_json, sdk_no_wait, read_file_content
+from azure.cli.core.util import get_file_json, sdk_no_wait
 from knack.log import get_logger
 from knack.prompting import prompt_y_n
 
@@ -411,12 +412,7 @@ class AKSAgentPoolContext(BaseAKSContext):
         message_of_the_day_file_path = self.raw_param.get("message_of_the_day")
 
         if message_of_the_day_file_path:
-            if not os.path.isfile(message_of_the_day_file_path):
-                raise InvalidArgumentValueError(
-                    f"{message_of_the_day_file_path} is not valid file, or not accessible."
-                )
-            message_of_the_day = read_file_content(
-                message_of_the_day_file_path)
+            message_of_the_day = read_upload_text(message_of_the_day_file_path)
             message_of_the_day = base64.b64encode(
                 bytes(message_of_the_day, 'ascii')).decode('ascii')
 
@@ -2935,6 +2931,7 @@ class AKSAgentPoolUpdateDecorator:
         max_unavailable = self.context.get_max_unavailable()
         if max_unavailable:
             upgrade_settings.max_unavailable = max_unavailable
+            agentpool.upgrade_settings = upgrade_settings
 
         drain_timeout = self.context.get_drain_timeout()
         if drain_timeout:
@@ -3022,7 +3019,7 @@ class AKSAgentPoolUpdateDecorator:
 
         if self.context.get_enable_secure_boot():
             if agentpool.security_profile is None:
-                agentpool.secure_boot = self.models.AgentPoolSecurityProfile()  # pylint: disable=no-member
+                agentpool.security_profile = self.models.AgentPoolSecurityProfile()  # pylint: disable=no-member
             agentpool.security_profile.enable_secure_boot = True
 
         if self.context.get_disable_secure_boot():

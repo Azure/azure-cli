@@ -2,6 +2,8 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
+import os
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
@@ -508,6 +510,20 @@ class TestCredentialFormat(unittest.TestCase):
         namespace = CredentialFormatNamespace(credential_format)
 
         validators.validate_credential_format(namespace)
+
+
+class TestInstallCliVersions(unittest.TestCase):
+    def test_install_cli_version_inputs(self):
+        for field, validator in (("client_version", validators.validate_kubectl_version),
+                                 ("kubelogin_version", validators.validate_kubelogin_version)):
+            for value, expected in (("latest", "latest"), ("V1.2.3", "1.2.3"), ("v1.2.3-rc.1+build", "1.2.3-rc.1+build")):
+                with self.subTest(field=field, value=value):
+                    namespace = SimpleNamespace(**{field: value})
+                    validator(namespace)
+                    self.assertEqual(getattr(namespace, field), expected)
+            for value in ("1.2.3/other", "1.2.3\\other", "1.2.3?x", "1.2.3#x", "1.2.3%20", "1.2.3\n", "|1.2.3"):
+                with self.subTest(field=field, value=value), self.assertRaises(InvalidArgumentValueError):
+                    validator(SimpleNamespace(**{field: value}))
 
 
 class TestValidateKubernetesVersion(unittest.TestCase):
@@ -2082,8 +2098,16 @@ class TestArtifactStreaming(unittest.TestCase):
 
 
 class TestValidateSshKey(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "Requires symlink privileges")
+    def test_rejects_linked_ssh_file_before_key_generation(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(validators.keys, "generate_ssh_keys") as generate:
+            link = os.path.join(directory, "key.pub")
+            os.symlink(os.path.join(directory, "missing"), link)
+            with self.assertRaises(InvalidArgumentValueError):
+                validators.validate_ssh_key(SimpleNamespace(ssh_key_value=link, generate_ssh_keys=True))
+            generate.assert_not_called()
+
     def _default_key(self):
-        import os
         return os.path.expanduser(os.path.join("~", ".ssh", "id_rsa.pub"))
 
     def test_skip_for_automatic_sku(self):

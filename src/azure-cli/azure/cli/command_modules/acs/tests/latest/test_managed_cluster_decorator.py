@@ -153,6 +153,9 @@ class AKSManagedClusterModelsTestCase(unittest.TestCase):
         )
 
 
+ACR_ID = "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.ContainerRegistry/registries/myacr"
+
+
 class AKSManagedClusterContextTestCase(unittest.TestCase):
     def setUp(self):
         self.cli_ctx = MockCLI()
@@ -1351,7 +1354,8 @@ class AKSManagedClusterContextTestCase(unittest.TestCase):
             self.cmd,
             AKSManagedClusterParamDict(
                 {
-                    "attach_acr": "test_attach_acr",
+                    "attach_acr": "myacr",
+                    "resource_group_name": "rg",
                     "enable_managed_identity": True,
                     "no_wait": True,
                 }
@@ -1359,21 +1363,23 @@ class AKSManagedClusterContextTestCase(unittest.TestCase):
             self.models,
             DecoratorMode.UPDATE,
         )
-        self.assertEqual(ctx_4.get_attach_acr(), "test_attach_acr")
+        ctx_4.set_intermediate("subscription_id", "sub")
+        self.assertEqual(ctx_4.get_attach_acr(), ACR_ID)
 
         # custom value
         ctx_5 = AKSManagedClusterContext(
             self.cmd,
             AKSManagedClusterParamDict(
                 {
-                    "attach_acr": "test_attach_acr",
+                    "attach_acr": ACR_ID,
+                    "resource_group_name": "other",
                     "enable_managed_identity": True,
                 }
             ),
             self.models,
             DecoratorMode.CREATE,
         )
-        self.assertEqual(ctx_5.get_attach_acr(), "test_attach_acr")
+        self.assertEqual(ctx_5.get_attach_acr(), ACR_ID)
 
     def test_get_detach_acr(self):
         # default
@@ -6868,6 +6874,34 @@ class AKSManagedClusterContextTestCase(unittest.TestCase):
             istio=self.models.IstioServiceMesh(revisions=["asm-1-17", "asm-1-18"]),
         ))
 
+    def test_custom_ca_file_preserves_text_decoding(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(os.path.realpath(directory), "certs.txt")
+            with open(path, "wb") as certs:
+                certs.write("first\r\n\r\nsecond".encode("utf-16"))
+            ctx = AKSManagedClusterContext(
+                self.cmd, AKSManagedClusterParamDict({"custom_ca_trust_certificates": path}),
+                self.models, DecoratorMode.CREATE,
+            )
+            self.assertEqual(ctx.get_custom_ca_trust_certificates(), [b"first", b"second"])
+
+    @unittest.skipIf(os.name == "nt", "Requires symlink privileges")
+    def test_rejects_linked_cluster_input_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            link = os.path.join(directory, "link")
+            os.symlink(get_test_data_file_path("certs.txt"), link)
+            ctx = AKSManagedClusterContext(
+                self.cmd, AKSManagedClusterParamDict({"custom_ca_trust_certificates": link}),
+                self.models, DecoratorMode.CREATE,
+            )
+            pool = AKSAgentPoolContext(
+                self.cmd, AKSAgentPoolParamDict({"message_of_the_day": link}),
+                self.models, DecoratorMode.CREATE, AgentPoolDecoratorMode.MANAGED_CLUSTER,
+            )
+            for getter in (ctx.get_custom_ca_trust_certificates, pool.get_message_of_the_day):
+                with self.subTest(option=getter.__name__), self.assertRaises(InvalidArgumentValueError):
+                    getter()
+
     def test_get_custom_ca_trust_certificates(self):
         # Test with None - should return None
         ctx_1 = AKSManagedClusterContext(
@@ -7749,7 +7783,8 @@ class AKSManagedClusterCreateDecoratorTestCase(unittest.TestCase):
             self.cmd,
             self.client,
             {
-                "attach_acr": "test_attach_acr",
+                "attach_acr": "myacr",
+                "resource_group_name": "rg",
                 "enable_managed_identity": False,
             },
             ResourceType.MGMT_CONTAINERSERVICE,
@@ -7766,14 +7801,42 @@ class AKSManagedClusterCreateDecoratorTestCase(unittest.TestCase):
             client_id="test_service_principal", secret="test_client_secret"
         )
         mc_3.service_principal_profile = service_principal_profile_3
-        dec_3.context.set_intermediate("subscription_id", "test_subscription_id")
-        registry = Mock(id="test_registry_id")
+        dec_3.context.set_intermediate("subscription_id", "sub")
         with patch(
-            "azure.cli.command_modules.acs._roleassignments.get_resource_by_name",
-            return_value=registry,
-        ), patch("azure.cli.command_modules.acs._roleassignments.ensure_aks_acr_role_assignment") as ensure_assignment:
+            "azure.cli.command_modules.acs._roleassignments.get_container_registry_client"
+        ) as client, patch(
+            "azure.cli.command_modules.acs._roleassignments.get_resource_by_name"
+        ) as lookup, patch(
+            "azure.cli.command_modules.acs._roleassignments.ensure_aks_acr_role_assignment"
+        ) as ensure_assignment:
+            client.return_value.registries.get.return_value = Mock(id=ACR_ID.lower())
             dec_3.process_attach_acr(mc_3)
-        ensure_assignment.assert_called_once_with(self.cmd, "test_service_principal", "test_registry_id", False, True, None)
+        lookup.assert_not_called()
+        client.assert_called_once_with(self.cmd.cli_ctx, subscription_id="sub")
+        client.return_value.registries.get.assert_called_once_with("rg", "myacr")
+        ensure_assignment.assert_called_once_with(self.cmd, "test_service_principal", ACR_ID.lower(), False, True, None)
+
+    def test_attach_acr_checks_returned_scope_before_granting(self):
+        from azure.cli.command_modules.acs._roleassignments import ensure_aks_acr
+
+        with patch(
+            "azure.cli.command_modules.acs._roleassignments.get_container_registry_client"
+        ) as client, patch(
+            "azure.cli.command_modules.acs._roleassignments.get_resource_by_name"
+        ) as lookup, patch(
+            "azure.cli.command_modules.acs._roleassignments.ensure_aks_acr_role_assignment"
+        ) as ensure_assignment:
+            registry = client.return_value.registries.get
+            registry.return_value = Mock(id=ACR_ID.replace("/rg/", "/other/"))
+            for value in (ACR_ID, "myacr", ACR_ID.replace("registries", "otherType")):
+                with self.subTest(value=value), self.assertRaises(InvalidArgumentValueError):
+                    ensure_aks_acr(self.cmd, "principal", value, "other-sub")
+            ensure_assignment.assert_not_called()
+            lookup.assert_not_called()
+            registry.return_value = Mock(id=ACR_ID)
+            ensure_aks_acr(self.cmd, "principal", ACR_ID, "other-sub")
+            client.assert_called_with(self.cmd.cli_ctx, subscription_id="sub")
+            ensure_assignment.assert_called_once_with(self.cmd, "principal", ACR_ID, False, True, None)
 
     def test_set_up_hosted_system_profile(self):
         system_subnet = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/v/subnets/system"
@@ -9648,7 +9711,7 @@ class AKSManagedClusterCreateDecoratorTestCase(unittest.TestCase):
         dec_2 = AKSManagedClusterCreateDecorator(
             self.cmd,
             self.client,
-            {"enable_managed_identity": True, "attach_acr": "test_attach_acr"},
+            {"enable_managed_identity": True, "attach_acr": ACR_ID},
             ResourceType.MGMT_CONTAINERSERVICE,
         )
         mc_2 = self.models.ManagedCluster(location="test_location")
@@ -9789,7 +9852,7 @@ class AKSManagedClusterCreateDecoratorTestCase(unittest.TestCase):
         dec_3 = AKSManagedClusterCreateDecorator(
             self.cmd,
             self.client,
-            {"vnet_subnet_id": "test_vnet_subnet_id", "enable_managed_identity": True, "attach_acr": "test_attach_acr"},
+            {"vnet_subnet_id": "test_vnet_subnet_id", "enable_managed_identity": True, "attach_acr": ACR_ID},
             ResourceType.MGMT_CONTAINERSERVICE,
         )
         mc_3 = self.models.ManagedCluster(location="test_location")
@@ -9808,7 +9871,7 @@ class AKSManagedClusterCreateDecoratorTestCase(unittest.TestCase):
         dec_4 = AKSManagedClusterCreateDecorator(
             self.cmd,
             self.client,
-            {"enable_managed_identity": True, "attach_acr": "test_attach_acr"},
+            {"enable_managed_identity": True, "attach_acr": ACR_ID},
             ResourceType.MGMT_CONTAINERSERVICE,
         )
         mc_4 = self.models.ManagedCluster(
@@ -9828,7 +9891,7 @@ class AKSManagedClusterCreateDecoratorTestCase(unittest.TestCase):
         mock_ensure_4.assert_called_once_with(
             self.cmd,
             assignee="test_object_id",
-            acr_name_or_id="test_attach_acr",
+            acr_name_or_id=ACR_ID,
             subscription_id="1234-5678-9012",
             is_service_principal=False,
             assignee_principal_type=None,
@@ -10968,7 +11031,7 @@ class AKSManagedClusterUpdateDecoratorTestCase(unittest.TestCase):
             self.cmd,
             self.client,
             {
-                "attach_acr": "test_attach_acr",
+                "attach_acr": ACR_ID,
                 "detach_acr": "test_detach_acr",
             },
             ResourceType.MGMT_CONTAINERSERVICE,
@@ -10991,7 +11054,7 @@ class AKSManagedClusterUpdateDecoratorTestCase(unittest.TestCase):
                     call(
                         self.cmd,
                         assignee="test_object_id",
-                        acr_name_or_id="test_attach_acr",
+                        acr_name_or_id=ACR_ID,
                         subscription_id="test_subscription_id",
                         is_service_principal=False,
                         assignee_principal_type=None,
@@ -14389,7 +14452,7 @@ class AKSManagedClusterUpdateDecoratorTestCase(unittest.TestCase):
         dec_2 = AKSManagedClusterUpdateDecorator(
             self.cmd,
             self.client,
-            {"attach_acr": "test_attach_acr"},
+            {"attach_acr": ACR_ID},
             ResourceType.MGMT_CONTAINERSERVICE,
         )
         mc_2 = self.models.ManagedCluster(
@@ -14470,7 +14533,7 @@ class AKSManagedClusterUpdateDecoratorTestCase(unittest.TestCase):
         dec_3 = AKSManagedClusterUpdateDecorator(
             self.cmd,
             self.client,
-            {"vnet_subnet_id": "test_vnet_subnet_id", "attach_acr": "test_attach_acr"},
+            {"vnet_subnet_id": "test_vnet_subnet_id", "attach_acr": ACR_ID},
             ResourceType.MGMT_CONTAINERSERVICE,
         )
         mc_3 = self.models.ManagedCluster(
@@ -14491,7 +14554,7 @@ class AKSManagedClusterUpdateDecoratorTestCase(unittest.TestCase):
         dec_4 = AKSManagedClusterUpdateDecorator(
             self.cmd,
             self.client,
-            {"attach_acr": "test_attach_acr"},
+            {"attach_acr": ACR_ID},
             ResourceType.MGMT_CONTAINERSERVICE,
         )
         mc_4 = self.models.ManagedCluster(
@@ -14512,7 +14575,7 @@ class AKSManagedClusterUpdateDecoratorTestCase(unittest.TestCase):
         mock_ensure_4.assert_called_once_with(
             self.cmd,
             assignee="test_object_id",
-            acr_name_or_id="test_attach_acr",
+            acr_name_or_id=ACR_ID,
             subscription_id="1234-5678-9012",
             is_service_principal=False,
             assignee_principal_type=None,

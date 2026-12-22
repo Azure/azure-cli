@@ -96,6 +96,7 @@ parameters:
     type: string
     short-summary: Public key path or key contents to install on node VMs for SSH access. For example, 'ssh-rsa AAAAB...snip...UcyupgH azureuser@linuxvm'.
     long-summary: |-
+      For file input, use a regular file without symbolic links in the path.
       If omitted:
           - The CLI will use '~/.ssh/id_rsa.pub' when present
           - If that file is not present the CLI will default to server-side generated keys (equivalent to using --no-ssh-key)
@@ -278,7 +279,7 @@ parameters:
     long-summary: This range must not overlap with any Subnet IP ranges. For example, 172.244.0.0/16. See https://aka.ms/aks/azure-cni-overlay
   - name: --message-of-the-day
     type: string
-    short-summary: Path to a file containing the desired message of the day. Only valid for linux nodes. Will be written to /etc/motd.
+    short-summary: Path to a regular file without symbolic links. Its contents are written to /etc/motd on Linux nodes.
   - name: --service-cidr
     type: string
     short-summary: A CIDR notation IP range from which to assign service cluster IPs.
@@ -358,7 +359,7 @@ parameters:
     short-summary: Specify SKU tier for managed clusters. '--tier standard' enables a standard managed cluster service with a financially backed SLA. '--tier free' does not have a financially backed SLA.
   - name: --attach-acr
     type: string
-    short-summary: Grant the 'acrpull' role assignment to the ACR specified by name or resource ID.
+    short-summary: Grant AcrPull on a registry in the cluster resource group by name. For other resource groups or subscriptions, use the full registry resource ID.
   - name: --enable-apiserver-vnet-integration
     type: bool
     short-summary: Enable integration of user vnet with control plane apiserver pods.
@@ -504,7 +505,7 @@ parameters:
     short-summary: Choose from "KubernetesOfficial" or "AKSLongTermSupport", with "AKSLongTermSupport" you get 1 extra year of CVE patchs.
   - name: --ca-certs --custom-ca-trust-certificates
     type: string
-    short-summary: Path to a file containing up to 10 blank line separated certificates. Only valid for Linux nodes.
+    short-summary: Path to a regular file without symbolic links containing up to 10 certificates separated by blank lines. Only valid for Linux nodes.
     long-summary: These certificates are used by Custom CA Trust feature and will be added to trust stores of nodes.
   - name: --disable-run-command
     type: bool
@@ -942,7 +943,7 @@ parameters:
     short-summary: Manner in which the OS on your nodes is updated. It could be NodeImage, None, SecurityPatch or Unmanaged.
   - name: --attach-acr
     type: string
-    short-summary: Grant the 'acrpull' role assignment to the ACR specified by name or resource ID.
+    short-summary: Grant AcrPull on a registry in the cluster resource group by name. For other resource groups or subscriptions, use the full registry resource ID.
   - name: --detach-acr
     type: string
     short-summary: Disable the 'acrpull' role assignment to the ACR specified by name or resource ID.
@@ -1061,7 +1062,7 @@ parameters:
     short-summary: Disable defender profile.
   - name: --ca-certs --custom-ca-trust-certificates
     type: string
-    short-summary: Path to a file containing up to 10 blank line separated certificates. Only valid for Linux nodes.
+    short-summary: Path to a regular file without symbolic links containing up to 10 certificates separated by blank lines. Only valid for Linux nodes.
     long-summary: These certificates are used by Custom CA Trust feature and will be added to trust stores of nodes.
   - name: --enable-run-command
     type: bool
@@ -2220,7 +2221,7 @@ parameters:
     short-summary: Path to JSON file containing OS configurations for Linux agent nodes. https://aka.ms/aks/custom-node-config
   - name: --message-of-the-day
     type: string
-    short-summary: Path to a file containing the desired message of the day. Only valid for linux nodes. Will be written to /etc/motd.
+    short-summary: Path to a regular file without symbolic links. Its contents are written to /etc/motd on Linux nodes.
   - name: --host-group-id
     type: string
     short-summary: The fully qualified dedicated host group id used to provision agent node pool.
@@ -2906,7 +2907,7 @@ helps["aks command invoke"] = """
           short-summary: Command or shell script you want to run.
         - name: --file -f
           type: string
-          short-summary: Files to be used by the command, use '.' to attach the current folder.
+          short-summary: Attach regular files or use '.' to attach the current folder. Paths containing symbolic links or junctions are not supported.
 """
 
 helps["aks command result"] = """
