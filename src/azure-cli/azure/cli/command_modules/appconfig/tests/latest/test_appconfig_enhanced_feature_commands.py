@@ -816,9 +816,15 @@ class AppConfigEnhancedFeatureScheduleTests(ScenarioTest):
         two_time_windows = {'name': 'Beta', 'conditions': {'filters': [
             {'name': 'Microsoft.TimeWindow', 'parameters': {'Start': 'Mon, 01 Feb 2027 08:00:00 GMT'}},
             {'name': 'Microsoft.TimeWindow', 'parameters': {'End': 'Mon, 01 Mar 2027 08:00:00 GMT'}}]}}
+        recurring_time_window = {'name': 'Beta', 'conditions': {'filters': [
+            {'name': 'Microsoft.TimeWindow', 'parameters': {
+                'Start': 'Mon, 01 Feb 2027 08:00:00 GMT', 'End': 'Mon, 01 Feb 2027 10:00:00 GMT',
+                'Recurrence': '{"Pattern":{"Type":"Daily","Interval":1},"Range":{"Type":"NoEnd"}}'}}]}}
 
         for existing_flag, arguments, error_type, message in (
                 (two_time_windows, '--start 2027-01-01T00:00:00Z', ValidationError, 'more than one Microsoft.TimeWindow filter'),
+                (recurring_time_window, '--end ""', ValidationError, 'has a recurring time window'),
+                (recurring_time_window, '--start 2027-02-02T08:00:00Z', ValidationError, 'has a recurring time window'),
                 (start_only, '--end 2027-01-01T00:00:00Z', InvalidArgumentValueError, 'end time must be later than the start time'),
                 (start_only, '--start ""', RequiredArgumentMissingError, 'needs a start or an end time')):
             with self.subTest(arguments=arguments):

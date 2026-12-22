@@ -818,6 +818,7 @@ helps['appconfig enhanced-feature-flag audience set'] = """
     short-summary: Set the audience of an enhanced feature flag.
     long-summary: |
         Update the Microsoft.Targeting filter of the feature flag, or add it if the flag has none. Only the specified values change, and each list replaces the existing list.
+        If the flag has other filters, its requirement type decides how they combine: with Any (the default), the feature is on when any filter passes; with All, only when all filters pass. Use 'az appconfig enhanced-feature-flag set --requirement-type' to change it.
         Fail if the flag doesn't exist, has more than one targeting filter, or is changed by another operation before the update completes.
     examples:
         - name: Set the default rollout percentage to 50.
@@ -944,12 +945,13 @@ helps['appconfig enhanced-feature-flag schedule set'] = """
     short-summary: Set the schedule of an enhanced feature flag.
     long-summary: |
         Update the Microsoft.TimeWindow filter of the feature flag, or add it if the flag has none. Only the specified values change. The schedule takes effect only when the flag is enabled.
-        Fail if the flag doesn't exist, has more than one time window filter, or is changed by another operation before the update completes.
+        If the flag has other filters, its requirement type decides how they combine: with Any (the default), the feature is on when any filter passes; with All, only when all filters pass. Use 'az appconfig enhanced-feature-flag set --requirement-type' to change it.
+        Fail if the flag doesn't exist, has more than one time window filter, has a recurring time window, or is changed by another operation before the update completes.
     examples:
-        - name: Turn on the feature from 2027-01-01 00:00 PST. Set the schedule before you enable the flag.
+        - name: Set the start time to 2027-01-01 00:00 PST.
           text:
             az appconfig enhanced-feature-flag schedule set -n MyAppConfiguration --feature-name Beta --start 2027-01-01T00:00:00-08:00
-        - name: Turn on the feature only within a time window.
+        - name: Set the start and end time.
           text:
             az appconfig enhanced-feature-flag schedule set -n MyAppConfiguration --feature-name Beta --start 2027-01-01T00:00:00Z --end 2027-02-01T00:00:00Z
         - name: Remove the end time.

@@ -397,6 +397,11 @@ def set_schedule(cmd,
         time_window_filter = _add_filter(feature_flag, TimeWindowFilterConstants.NAME)
 
     parameters = dict(time_window_filter.parameters or {})
+    # A recurrence needs both a start and an end time, plus rules that this command doesn't check, so leave it to the portal or --flag.
+    if parameters.get(_get_key(parameters, TimeWindowFilterConstants.RECURRENCE)):
+        raise CLIErrors.ValidationError(
+            "Enhanced feature flag '{}' has a recurring time window, which this command doesn't support. Use the Azure portal or 'az appconfig enhanced-feature-flag set --flag' to update it.".format(feature_flag.name))
+
     for key, value in ((TimeWindowFilterConstants.START, start), (TimeWindowFilterConstants.END, end)):
         key = _get_key(parameters, key)
         if value == "":

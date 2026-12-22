@@ -78,6 +78,7 @@ class TimeWindowFilterConstants:
     NAME = "Microsoft.TimeWindow"
     START = "Start"
     END = "End"
+    RECURRENCE = "Recurrence"
 
 
 class KeyVaultConstants:
