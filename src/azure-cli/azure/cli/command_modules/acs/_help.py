@@ -984,7 +984,8 @@ parameters:
     short-summary: Update current cluster to use managed identity to manage cluster resource group.
   - name: --assign-identity
     type: string
-    short-summary: Specify an existing user assigned identity to manage cluster resource group.
+    short-summary: Specify the resource ID of an existing user-assigned managed identity for the control plane.
+    long-summary: This option automatically enables managed identity. You can omit --enable-managed-identity.
   - name: --assign-kubelet-identity
     type: string
     short-summary: Update cluster's kubelet identity to an existing user assigned identity. Please note this operation will recreate all agent nodes in the cluster.
@@ -1423,8 +1424,8 @@ examples:
     text: az aks update -g MyResourceGroup -n MyManagedCLuster --windows-admin-password "Repl@cePassw0rd12345678"
   - name: Update the cluster to use system assigned managed identity in control plane.
     text: az aks update -g MyResourceGroup -n MyManagedCluster --enable-managed-identity
-  - name: Update the cluster to use user assigned managed identity in control plane.
-    text: az aks update -g MyResourceGroup -n MyManagedCluster --enable-managed-identity --assign-identity <user_assigned_identity_resource_id>
+  - name: Update the control plane to use a user-assigned managed identity.
+    text: az aks update -g MyResourceGroup -n MyManagedCluster --assign-identity $identityResourceId
   - name: Update a non managed AAD AKS cluster to use Azure RBAC
     text: az aks update -g MyResourceGroup -n MyManagedCluster --enable-aad --enable-azure-rbac
   - name: Update a managed AAD AKS cluster to use Azure RBAC
