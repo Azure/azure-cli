@@ -352,7 +352,7 @@ parameters:
     short-summary: Disable Prometheus metrics scraping by the Azure Monitor agent. Requires --enable-azure-monitor-logs.
   - name: --sku
     type: string
-    short-summary: Specify SKU name for managed clusters. Use '--sku base' enables a base managed cluster. Use '--sku automatic' enables an automatic managed cluster.
+    short-summary: Choose 'base' or 'automatic'. With '--sku automatic', AKS manages the system pool and ignores initial node pool settings such as '--node-vm-size' and '--node-count'.
   - name: --tier
     type: string
     short-summary: Specify SKU tier for managed clusters. '--tier standard' enables a standard managed cluster service with a financially backed SLA. '--tier free' does not have a financially backed SLA.
@@ -385,8 +385,8 @@ parameters:
     type: bool
     short-summary: (Automatic SKU) Explicitly opt in to a Managed System Pool for the Automatic cluster.
     long-summary: |
-      Only valid with `--sku automatic`. Use this flag when you want to deterministically
-      request a Managed System Pool regardless of region defaults. It is also implied when
+      Only valid with `--sku automatic`. AKS provisions the Managed System Pool by default.
+      This flag is optional and is implied when
       you supply the bring-your-own VNet subnet trio (`--system-node-subnet-id`,
       `--node-subnet-id`, `--apiserver-subnet-id`).
   - name: --enable-private-cluster
