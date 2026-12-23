@@ -4791,6 +4791,26 @@ class AKSManagedClusterContext(BaseAKSContext):
                 node_subnet_id = self.mc.hosted_system_profile.node_subnet_id
         return node_subnet_id
 
+    def validate_automatic_create_options(self) -> None:
+        """Check initial pool options before assigning roles or provisioning monitoring."""
+        if self.get_vnet_subnet_id():
+            raise InvalidArgumentValueError(
+                "--vnet-subnet-id is not supported with --sku automatic. For a custom VNet, use "
+                "--system-node-subnet-id, --node-subnet-id and --apiserver-subnet-id together."
+            )
+
+        if (self.raw_param.get("enable_azure_container_storage") and
+                self.raw_param.get("container_storage_version") == CONST_ACSTOR_VERSION_V1):
+            raise InvalidArgumentValueError(
+                "Azure Container Storage v1 requires an initial node pool. Create the Automatic cluster "
+                "first, add a supported user node pool, then enable storage with 'az aks update'."
+            )
+
+        for option in ("enable_fips_image", "enable_encryption_at_host"):
+            if self.raw_param.get(option):
+                logger.warning("--%s is ignored because --sku automatic does not create an initial node pool.",
+                               option.replace("_", "-"))
+
     def get_enable_hosted_system(self) -> bool:
         """Obtain the value of enable_hosted_system.
 
@@ -7367,6 +7387,7 @@ class AKSManagedClusterCreateDecorator(BaseAKSManagedClusterDecorator):
         self._ensure_mc(mc)
 
         if self.context.get_sku_name() == CONST_MANAGED_CLUSTER_SKU_NAME_AUTOMATIC:
+            self.context.validate_automatic_create_options()
             return mc
 
         agentpool_profile = self.agentpool_decorator.construct_agentpool_profile_default()
