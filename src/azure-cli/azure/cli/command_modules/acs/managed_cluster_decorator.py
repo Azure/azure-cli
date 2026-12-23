@@ -91,6 +91,7 @@ from azure.cli.command_modules.acs._roleassignments import (
     add_role_assignment_executor,
     ensure_aks_acr,
     ensure_cluster_identity_permission_on_kubelet_identity,
+    parse_acr_resource_id,
     subnet_role_assignment_exists,
 )
 from azure.cli.command_modules.acs._upload import read_upload_text
@@ -2202,7 +2203,10 @@ class AKSManagedClusterContext(BaseAKSContext):
                     raise RequiredArgumentMissingError(
                         "No service principal provided to create the acrpull role assignment for acr."
                     )
-        if not attach_acr or is_valid_resource_id(attach_acr):
+        if not attach_acr:
+            return attach_acr
+        if is_valid_resource_id(attach_acr):
+            parse_acr_resource_id(attach_acr)
             return attach_acr
 
         from azure.mgmt.core.tools import resource_id
@@ -8966,7 +8970,9 @@ class AKSManagedClusterCreateDecorator(BaseAKSManagedClusterDecorator):
         mc = self.set_up_windows_profile(mc)
         # set up service principal profile
         mc = self.set_up_service_principal_profile(mc)
-        # add role assignment for vent subnet
+        # Reject invalid registry and certificate inputs before granting any roles.
+        self.context.get_attach_acr()
+        mc = self.set_up_custom_ca_trust_certificates(mc)
         self.process_add_role_assignment_for_vnet_subnet(mc)
         # attach acr (add role assignment for acr)
         self.process_attach_acr(mc)
@@ -9016,8 +9022,6 @@ class AKSManagedClusterCreateDecorator(BaseAKSManagedClusterDecorator):
         mc = self.set_up_ingress_profile_app_routing_istio(mc)
         # set up gateway api
         mc = self.set_up_ingress_profile_gateway_api(mc)
-        # set up custom ca trust certificates
-        mc = self.set_up_custom_ca_trust_certificates(mc)
         # set up run command
         mc = self.set_up_run_command(mc)
         # setup k8s support plan
@@ -12052,6 +12056,8 @@ class AKSManagedClusterUpdateDecorator(BaseAKSManagedClusterDecorator):
         mc = self.update_auto_scaler_profile(mc)
         # update tags
         mc = self.update_tags(mc)
+        # Read checked CA input before changing ACR permissions.
+        mc = self.update_custom_ca_trust_certificates(mc)
         # attach or detach acr (add or delete role assignment for acr)
         self.process_attach_detach_acr(mc)
         # update sku (uptime sla)
@@ -12082,8 +12088,6 @@ class AKSManagedClusterUpdateDecorator(BaseAKSManagedClusterDecorator):
         mc = self.update_oidc_issuer_profile(mc)
         # update auto upgrade profile
         mc = self.update_auto_upgrade_profile(mc)
-        # update custom ca trust certificates
-        mc = self.update_custom_ca_trust_certificates(mc)
         # update run command
         mc = self.update_run_command(mc)
         # update identity

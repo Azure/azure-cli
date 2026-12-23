@@ -320,19 +320,26 @@ def ensure_aks_acr_role_assignment(cmd, assignee, registry_id, detach=False, is_
     return
 
 
+def parse_acr_resource_id(registry_id):
+    from azure.mgmt.core.tools import parse_resource_id
+
+    parsed = parse_resource_id(registry_id)
+    if (not parsed.get("resource_group") or
+            parsed.get("namespace", "").lower() != "microsoft.containerregistry" or
+            parsed.get("type", "").lower() != "registries" or parsed.get("child_type_1")):
+        raise InvalidArgumentValueError("Specify a full Azure Container Registry resource ID.")
+    return parsed
+
+
 # pylint: disable=unused-argument
 def ensure_aks_acr(cmd, assignee, acr_name_or_id, subscription_id, detach=False,
                    is_service_principal=True, assignee_principal_type=None):
 
-    from azure.mgmt.core.tools import is_valid_resource_id, parse_resource_id
+    from azure.mgmt.core.tools import is_valid_resource_id
 
     # Check if the ACR exists by resource ID.
     if is_valid_resource_id(acr_name_or_id):
-        parsed_registry = parse_resource_id(acr_name_or_id)
-        if (not parsed_registry.get("resource_group") or
-                parsed_registry.get("namespace", "").lower() != "microsoft.containerregistry" or
-                parsed_registry.get("type", "").lower() != "registries" or parsed_registry.get("children")):
-            raise InvalidArgumentValueError("Specify a full Azure Container Registry resource ID.")
+        parsed_registry = parse_acr_resource_id(acr_name_or_id)
         try:
             acr_client = get_container_registry_client(cmd.cli_ctx, subscription_id=parsed_registry["subscription"])
             registry = acr_client.registries.get(parsed_registry["resource_group"], parsed_registry["name"])

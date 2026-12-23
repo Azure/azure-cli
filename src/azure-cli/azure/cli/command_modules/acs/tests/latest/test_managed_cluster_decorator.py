@@ -90,7 +90,7 @@ from azure.cli.command_modules.acs.tests.latest.mocks import (
     MockClient,
     MockCmd,
 )
-from azure.cli.command_modules.acs.tests.latest.utils import get_test_data_file_path
+from azure.cli.command_modules.acs.tests.latest.utils import get_test_data_file_path, symlink_or_skip
 from azure.cli.core.azclierror import (
     ArgumentUsageError,
     AzureInternalError,
@@ -6885,11 +6885,10 @@ class AKSManagedClusterContextTestCase(unittest.TestCase):
             )
             self.assertEqual(ctx.get_custom_ca_trust_certificates(), [b"first", b"second"])
 
-    @unittest.skipIf(os.name == "nt", "Requires symlink privileges")
     def test_rejects_linked_cluster_input_files(self):
         with tempfile.TemporaryDirectory() as directory:
             link = os.path.join(directory, "link")
-            os.symlink(get_test_data_file_path("certs.txt"), link)
+            symlink_or_skip(get_test_data_file_path("certs.txt"), link)
             ctx = AKSManagedClusterContext(
                 self.cmd, AKSManagedClusterParamDict({"custom_ca_trust_certificates": link}),
                 self.models, DecoratorMode.CREATE,
@@ -9570,6 +9569,30 @@ class AKSManagedClusterCreateDecoratorTestCase(unittest.TestCase):
             agent_pool_profiles=[ground_truth_agentpool_profile_2],
         )
         self.assertEqual(dec_mc_2, ground_truth_mc_2)
+
+    def test_create_rejects_child_acr_before_subnet_role_assignment(self):
+        from azure.cli.command_modules.acs.custom import aks_create
+
+        providers = "/subscriptions/sub/resourceGroups/rg/providers/"
+        self.cli_ctx.data["subscription_id"] = "sub"
+        client = Mock()
+        client.get.return_value = None
+        with (
+            patch("azure.cli.command_modules.acs.managed_cluster_decorator.subnet_role_assignment_exists",
+                  return_value=False),
+            patch.object(AKSManagedClusterContext, "get_user_assigned_identity_object_id", return_value="id"),
+            patch("azure.cli.command_modules.acs.managed_cluster_decorator.add_role_assignment") as grant,
+            patch.object(AKSManagedClusterCreateDecorator, "create_mc") as create,
+            self.assertRaises(InvalidArgumentValueError),
+        ):
+            aks_create(
+                self.cmd, client, "rg", "cluster", ssh_key_value=None, no_ssh_key=True, location="westus",
+                assign_identity=providers + "Microsoft.ManagedIdentity/userAssignedIdentities/identity",
+                vnet_subnet_id=providers + "Microsoft.Network/virtualNetworks/vnet/subnets/net",
+                attach_acr=ACR_ID + "/replications/west",
+            )
+        grant.assert_not_called()
+        create.assert_not_called()
 
     def test_construct_mc_profile_default(self):
         import inspect
@@ -14205,6 +14228,28 @@ class AKSManagedClusterUpdateDecoratorTestCase(unittest.TestCase):
         dec_6.context.attach_mc(mc_6)
         with self.assertRaises(MutuallyExclusiveArgumentError):
             dec_mc_6 = dec_6.update_bootstrap_profile(mc_6)
+
+    def test_update_rejects_linked_ca_before_acr_role_assignment(self):
+        from azure.cli.command_modules.acs.custom import aks_update
+
+        self.cli_ctx.data["subscription_id"] = "sub"
+        client = Mock()
+        client.get.return_value = self.models.ManagedCluster(
+            location="westus",
+            agent_pool_profiles=[self.models.ManagedClusterAgentPoolProfile(name="nodepool1")],
+            network_profile=self.models.ContainerServiceNetworkProfile(load_balancer_sku="standard"),
+            service_principal_profile=self.models.ManagedClusterServicePrincipalProfile(client_id="principal"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            link = os.path.join(directory, "certs.txt")
+            symlink_or_skip(get_test_data_file_path("certs.txt"), link)
+            with (
+                patch("azure.cli.command_modules.acs.managed_cluster_decorator.ensure_aks_acr") as grant,
+                self.assertRaises(InvalidArgumentValueError),
+            ):
+                aks_update(self.cmd, client, "rg", "cluster", attach_acr="myacr", custom_ca_trust_certificates=link)
+        grant.assert_not_called()
+        client.begin_create_or_update.assert_not_called()
 
     def test_update_mc_profile_default(self):
         import inspect
