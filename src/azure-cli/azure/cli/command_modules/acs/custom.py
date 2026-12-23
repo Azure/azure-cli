@@ -2620,6 +2620,44 @@ def _select_aks_desktop_asset(release, version, system, arch, prefer_deb=True):
 
 
 def _download_aks_desktop_asset(asset, destination):
+    url = asset.get('browser_download_url', '')
+    if not url.startswith(_AKS_DESKTOP_DOWNLOAD_PREFIX):
+        raise ClientRequestError(
+            'The AKS Desktop release returned an unexpected download URL.')
+
+    digest = asset.get('digest', '')
+    if not isinstance(digest, str) or not re.fullmatch(r'sha256:[0-9a-fA-F]{64}', digest):
+        raise ClientRequestError(
+            'The AKS Desktop release artifact does not include a valid SHA-256 digest.')
+
+    logger.warning('Downloading AKS Desktop from "%s".', url)
+    _urlretrieve(url, destination, expected_sha256=digest.split(':', 1)[1])
+
+
+def _read_release_checksum(opener, url):
+    from http.client import HTTPException
+    from urllib.request import Request
+
+    name = url.rsplit('/', 1)[-1]
+    request = Request(url + '.sha256', headers={'User-Agent': 'azure-cli'})
+    try:
+        with opener.open(request) as response:
+            content = response.read(1025)
+    except (OSError, HTTPException) as ex:
+        raise ClientRequestError(
+            f'Failed to download the SHA-256 checksum for {name}.',
+            recommendation=f'Use a release or HTTPS mirror that provides {name}.sha256.') from ex
+
+    # Kubernetes publishes a bare hash; kubelogin publishes a sha256sum record.
+    match = re.fullmatch(rb'([0-9a-fA-F]{64})(?:[ \t]+\*?(\S+))?', content.strip())
+    if len(content) > 1024 or not match or match[2] not in (None, name.encode('utf-8')):
+        raise ClientRequestError(f'Invalid SHA-256 checksum for {name}. Expected one digest for this file.')
+    return match[1].decode('ascii')
+
+
+def _urlretrieve(url, filename, *, expected_sha256=None):
+    """Stream an HTTPS asset into staging and check its release metadata or mandatory .sha256 sidecar."""
+    from http.client import HTTPException
     from urllib.parse import urlparse
     from urllib.request import (
         build_opener,
@@ -2628,42 +2666,35 @@ def _download_aks_desktop_asset(asset, destination):
         Request,
     )
 
-    url = asset.get('browser_download_url', '')
-    if not url.startswith(_AKS_DESKTOP_DOWNLOAD_PREFIX):
-        raise ClientRequestError(
-            'The AKS Desktop release returned an unexpected download URL.')
-
     class HttpsOnlyRedirectHandler(HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
             if urlparse(newurl).scheme != 'https':
-                raise ClientRequestError(
-                    'The AKS Desktop download redirected to an insecure URL.')
+                raise ClientRequestError('The download redirected to an insecure URL.')
             return super().redirect_request(req, fp, code, msg, headers, newurl)
 
-    digest = asset.get('digest', '')
-    if not isinstance(digest, str) or not re.fullmatch(r'sha256:[0-9a-fA-F]{64}', digest):
-        raise ClientRequestError(
-            'The AKS Desktop release artifact does not include a valid SHA-256 digest.')
-
-    logger.warning('Downloading AKS Desktop from "%s".', url)
+    _validate_cli_download_url(url)
+    name = url.rsplit('/', 1)[-1]
     request = Request(url, headers={'User-Agent': 'azure-cli'})
     opener = build_opener(HttpsOnlyRedirectHandler(), HTTPSHandler(context=_ssl_context()))
+    if expected_sha256 is None:
+        expected_sha256 = _read_release_checksum(opener, url)
+
     actual_digest = hashlib.sha256()
     try:
-        with opener.open(request) as response, open(destination, 'wb') as output:
+        with opener.open(request) as response, open(filename, 'wb') as output:
             while True:
                 chunk = response.read(1024 * 1024)
                 if not chunk:
                     break
                 output.write(chunk)
                 actual_digest.update(chunk)
+    except (URLError, HTTPException, ConnectionError, TimeoutError) as ex:
+        raise ClientRequestError(f'Failed to download {name}.') from ex
     except OSError as ex:
-        raise ClientRequestError(
-            'Failed to download AKS Desktop from "{}" ({}).'.format(url, ex))
+        raise FileOperationError(f'Failed to save {name} to the staging directory ({ex}).') from ex
 
-    if actual_digest.hexdigest().lower() != digest.split(':', 1)[1].lower():
-        raise ClientRequestError(
-            'The downloaded AKS Desktop artifact did not match its published SHA-256 digest.')
+    if actual_digest.hexdigest() != expected_sha256.lower():
+        raise ClientRequestError(f'The downloaded {name} did not match its published SHA-256 digest.')
 
 
 def _extract_aks_desktop_archive_compat(archive, destination):
@@ -3074,6 +3105,7 @@ def k8s_install_kubectl(cmd, client_version='latest', install_location=None, sou
             return
         source_url = "https://dl.k8s.io/release"
 
+    _validate_cli_download_url(source_url)
     if client_version == 'latest':
         latest_version_url = source_url + '/stable.txt'
         logger.warning(
@@ -3089,12 +3121,6 @@ def k8s_install_kubectl(cmd, client_version='latest', install_location=None, sou
         arch = get_arch_for_cli_binary()
     base_url = source_url + f"/{{}}/bin/{{}}/{arch}/{{}}"
 
-    # ensure installation directory exists
-    install_dir, cli = os.path.dirname(
-        install_location), os.path.basename(install_location)
-    if not os.path.exists(install_dir):
-        os.makedirs(install_dir)
-
     if system == 'Windows':
         binary_name = 'kubectl.exe'
         file_url = base_url.format(client_version, 'windows', binary_name)
@@ -3109,17 +3135,9 @@ def k8s_install_kubectl(cmd, client_version='latest', install_location=None, sou
 
     # validate install location
     validate_install_location(install_location, binary_name)
+    _install_cli_download(file_url, install_location)
 
-    logger.warning('Downloading client to "%s" from "%s"',
-                   install_location, file_url)
-    try:
-        _urlretrieve(file_url, install_location)
-        os.chmod(install_location,
-                 os.stat(install_location).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    except OSError as ex:
-        raise CLIError(
-            'Connection error while attempting to download client ({})'.format(ex))
-
+    install_dir, cli = os.path.split(os.path.abspath(install_location))
     if system == 'Windows':
         handle_windows_post_install(install_dir, cli)
     else:
@@ -3172,6 +3190,7 @@ def k8s_install_kubelogin(cmd, client_version='latest', install_location=None, s
             return
         source_url = 'https://github.com/Azure/kubelogin/releases/download'
 
+    _validate_cli_download_url(source_url)
     if client_version == 'latest':
         if cloud_name.lower() == 'azurechinacloud':
             # The latest version is the highest vX.Y.Z tag in the CLI registry, also when downloading from
@@ -3185,12 +3204,6 @@ def k8s_install_kubelogin(cmd, client_version='latest', install_location=None, s
 
     base_url = source_url + '/{}/kubelogin.zip'
     file_url = base_url.format(client_version)
-
-    # ensure installation directory exists
-    install_dir, cli = os.path.dirname(
-        install_location), os.path.basename(install_location)
-    if not os.path.exists(install_dir):
-        os.makedirs(install_dir)
 
     system = platform.system()
     if arch is None:
@@ -3206,24 +3219,9 @@ def k8s_install_kubelogin(cmd, client_version='latest', install_location=None, s
 
     # validate install location
     validate_install_location(install_location, binary_name)
+    _install_cli_download(file_url, install_location, member=f'bin/{sub_dir}/{binary_name}')
 
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        try:
-            download_path = os.path.join(tmp_dir, 'kubelogin.zip')
-            logger.warning('Downloading client to "%s" from "%s"',
-                           download_path, file_url)
-            _urlretrieve(file_url, download_path)
-        except OSError as ex:
-            raise CLIError(
-                'Connection error while attempting to download client ({})'.format(ex))
-        _unzip(download_path, tmp_dir)
-        download_path = os.path.join(tmp_dir, 'bin', sub_dir, binary_name)
-        logger.warning('Moving binary to "%s" from "%s"',
-                       install_location, download_path)
-        shutil.move(download_path, install_location)
-    os.chmod(install_location, os.stat(install_location).st_mode |
-             stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-
+    install_dir, cli = os.path.split(os.path.abspath(install_location))
     if system == 'Windows':
         handle_windows_post_install(install_dir, cli)
     else:
@@ -3333,19 +3331,36 @@ def _urlopen_read(url, context=None, gh_token=None):
         raise ex
 
 
-def _urlretrieve(url, filename, gh_token=None):
-    with open(filename, "wb") as f:
-        f.write(_urlopen_read(url, gh_token=gh_token))
+def _validate_cli_download_url(url):
+    from urllib.parse import urlsplit
+    try:
+        parts = urlsplit(url)
+    except ValueError as ex:
+        raise InvalidArgumentValueError('Specify a valid HTTPS download URL.') from ex
+    if parts.scheme != 'https' or not parts.hostname or parts.username is not None or '?' in url or '#' in url:
+        raise InvalidArgumentValueError('Use an HTTPS download URL without credentials, a query or a fragment.')
 
 
-def _unzip(src, dest):
-    logger.debug('Extracting %s to %s.', src, dest)
-    system = platform.system()
-    if system in ('Linux', 'Darwin', 'Windows'):
-        with zipfile.ZipFile(src, 'r') as zipObj:
-            zipObj.extractall(dest)
-    else:
-        raise CLIError('The current system is not supported.')
+def _install_cli_download(url, install_location, member=None):
+    """Verify the entire download before extraction and replace only the requested binary."""
+    install_dir = os.path.dirname(os.path.abspath(install_location))
+    try:
+        os.makedirs(install_dir, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=install_dir, prefix='.aks-install-') as staging:
+            binary = os.path.join(staging, 'binary')
+            download = os.path.join(staging, 'kubelogin.zip') if member else binary
+            logger.warning('Downloading client to "%s" from "%s"', download, url)
+            _urlretrieve(url, download)
+            if member:
+                logger.warning('Extracting "%s" to "%s"', member, install_location)
+                with zipfile.ZipFile(download) as archive, archive.open(member) as source, open(binary, 'wb') as output:
+                    shutil.copyfileobj(source, output)
+            os.chmod(binary, os.stat(binary).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            os.replace(binary, install_location)
+    except (KeyError, zipfile.BadZipFile) as ex:
+        raise ClientRequestError(f'The kubelogin archive does not contain a valid "{member}" file.') from ex
+    except OSError as ex:
+        raise FileOperationError(f'Failed to install the client to "{install_location}" ({ex}).') from ex
 
 
 def aks_rotate_certs(cmd, client, resource_group_name, name, no_wait=True):

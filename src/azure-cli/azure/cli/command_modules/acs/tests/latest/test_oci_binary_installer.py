@@ -30,7 +30,7 @@ from azure.cli.command_modules.acs._oci_binary_installer import (
     parse_bearer_challenge,
     select_platform,
 )
-from azure.cli.core.azclierror import ClientRequestError, ResourceNotFoundError
+from azure.cli.core.azclierror import ClientRequestError, InvalidArgumentValueError, ResourceNotFoundError
 
 REGISTRY = "registry.example"
 REPO = "aks/packages/cli/azure/kubelogin"
@@ -620,6 +620,112 @@ class TestKubeloginOci(unittest.TestCase):
                           install_location)
         with open(install_location, "rb") as f:
             self.assertEqual(f.read(), b"old")
+
+
+class TestDirectInstallIntegrity(unittest.TestCase):
+    def setUp(self):
+        self.directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.cmd = mock.MagicMock()
+        self.cmd.cli_ctx.cloud.name = "AzureCloud"
+        self.system = self.enterContext(mock.patch("azure.cli.command_modules.acs.custom.platform.system",
+                                                   return_value="Linux"))
+        self.post_install = self.enterContext(mock.patch("azure.cli.command_modules.acs.custom.handle_windows_post_install"))
+        self.metadata = self.enterContext(mock.patch("azure.cli.command_modules.acs.custom._urlopen_read"))
+        self.download = self.enterContext(mock.patch("urllib.request.build_opener")).return_value.open
+
+    def test_windows_kubectl_verifies_the_resolved_release(self):
+        from azure.cli.command_modules.acs.custom import k8s_install_kubectl
+
+        self.system.return_value = "Windows"
+        self.metadata.return_value = b"v1.34.1\n"
+        data = b"kubectl" * 160000
+        self.download.side_effect = [io.BytesIO(hashlib.sha256(data).hexdigest().encode()), io.BytesIO(data)]
+        location = os.path.join(self.directory, "kubectl.exe")
+        k8s_install_kubectl(self.cmd, install_location=location, arch="amd64")
+        url = "https://dl.k8s.io/release/v1.34.1/bin/windows/amd64/kubectl.exe"
+        self.assertEqual([c.args[0].full_url for c in self.download.call_args_list], [url + ".sha256", url])
+        with open(location, "rb") as f:
+            self.assertEqual(f.read(), data)
+        self.post_install.assert_called_once_with(self.directory, "kubectl.exe")
+
+    def test_kubelogin_verifies_zip_before_selecting_platform(self):
+        from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
+
+        self.metadata.return_value = b'{"tag_name":"v0.2.23"}'
+        data = _zip({_member("linux", "arm64"): b"selected", _member("windows", "amd64"): b"other"})
+        checksum = hashlib.sha256(data).hexdigest().upper().encode() + b"  kubelogin.zip\r\n"
+        self.download.side_effect = [io.BytesIO(checksum), io.BytesIO(data)]
+        location = os.path.join(self.directory, "kubelogin")
+        k8s_install_kubelogin(self.cmd, install_location=location, arch="arm64", gh_token="test-only")
+        url = "https://github.com/Azure/kubelogin/releases/download/v0.2.23/kubelogin.zip"
+        requests_made = [c.args[0] for c in self.download.call_args_list]
+        self.assertEqual([r.full_url for r in requests_made], [url + ".sha256", url])
+        self.assertTrue(all(r.get_header("Authorization") is None for r in requests_made))
+        with open(location, "rb") as f:
+            self.assertEqual(f.read(), b"selected")
+        self.assertEqual(os.listdir(self.directory), ["kubelogin"])
+
+    def test_mirror_mismatch_preserves_installation_and_skips_extraction(self):
+        from azure.cli.command_modules.acs.custom import k8s_install_kubectl, k8s_install_kubelogin
+
+        self.system.return_value = "Windows"
+        self.metadata.return_value = b"unexpected"
+        location = os.path.join(self.directory, "client.exe")
+        with open(location, "wb") as f:
+            f.write(b"existing")
+        for install, asset in ((k8s_install_kubectl, "bin/windows/amd64/kubectl.exe"),
+                               (k8s_install_kubelogin, "kubelogin.zip")):
+            with self.subTest(asset=asset), mock.patch("zipfile.ZipFile") as archive:
+                self.download.reset_mock()
+                self.download.side_effect = [io.BytesIO(b"0" * 64), io.BytesIO(b"unexpected")]
+                with self.assertRaisesRegex(ClientRequestError, "did not match.*SHA-256"):
+                    install(self.cmd, client_version="1.2.3", install_location=location,
+                            source_url="https://example.com/mirror", arch="amd64")
+                url = "https://example.com/mirror/v1.2.3/" + asset
+                self.assertEqual([c.args[0].full_url for c in self.download.call_args_list], [url + ".sha256", url])
+                archive.assert_not_called()
+                self.post_install.assert_not_called()
+                with open(location, "rb") as f:
+                    self.assertEqual(f.read(), b"existing")
+                self.assertEqual(os.listdir(self.directory), ["client.exe"])
+
+    def test_invalid_or_unavailable_checksum_prevents_download(self):
+        from azure.cli.command_modules.acs.custom import k8s_install_kubectl
+
+        location = os.path.join(self.directory, "kubectl")
+        digest = b"f" * 64
+        for checksum in (OSError("not found"), b"", b"g" * 64, digest + b"  other",
+                         digest + b"\n" + digest, digest + b" " * 4096):
+            with self.subTest(checksum=str(checksum)[:80]):
+                self.download.reset_mock()
+                self.download.side_effect = [io.BytesIO(checksum) if isinstance(checksum, bytes) else checksum]
+                with self.assertRaisesRegex(ClientRequestError, "SHA-256"):
+                    k8s_install_kubectl(self.cmd, client_version="1.2.3", install_location=location, arch="amd64")
+                self.download.assert_called_once()
+                self.assertEqual(os.listdir(self.directory), [])
+
+    def test_verified_archive_missing_platform_preserves_installation(self):
+        from azure.cli.command_modules.acs.custom import k8s_install_kubelogin
+
+        location = os.path.join(self.directory, "kubelogin")
+        with open(location, "wb") as f:
+            f.write(b"existing")
+        data = _zip({_member("linux", "arm64"): b"other"})
+        self.download.side_effect = [io.BytesIO(hashlib.sha256(data).hexdigest().encode()), io.BytesIO(data)]
+        with self.assertRaisesRegex(ClientRequestError, "bin/linux_amd64/kubelogin"):
+            k8s_install_kubelogin(self.cmd, client_version="0.2.23", install_location=location, arch="amd64")
+        with open(location, "rb") as f:
+            self.assertEqual(f.read(), b"existing")
+        self.assertEqual(os.listdir(self.directory), ["kubelogin"])
+
+    def test_rejects_insecure_mirror_before_access(self):
+        from azure.cli.command_modules.acs.custom import k8s_install_kubectl, k8s_install_kubelogin
+
+        for install in (k8s_install_kubectl, k8s_install_kubelogin):
+            with self.subTest(tool=install.__name__), self.assertRaisesRegex(InvalidArgumentValueError, "HTTPS"):
+                install(self.cmd, source_url="http://example.com", install_location=os.path.join(self.directory, "tool"))
+        self.metadata.assert_not_called()
+        self.download.assert_not_called()
 
 
 class TestInstallKubeloginSource(unittest.TestCase):

@@ -831,7 +831,7 @@ class AcsCustomCommandTest(unittest.TestCase):
             temp_dir = tempfile.mkdtemp()
             test_location = os.path.join(temp_dir, 'foo', 'kubectl')
             test_ver = '1.2.5'
-            test_source_url = 'http://url1'
+            test_source_url = 'https://example.com/releases'
             k8s_install_kubectl(mock.MagicMock(), client_version=test_ver, install_location=test_location, source_url=test_source_url)
             mock_url_retrieve.assert_called_with(MockUrlretrieveUrlValidator(test_source_url, test_ver), mock.ANY)
         finally:
