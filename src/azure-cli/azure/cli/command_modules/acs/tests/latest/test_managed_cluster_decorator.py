@@ -11987,13 +11987,14 @@ class AKSManagedClusterUpdateDecoratorTestCase(unittest.TestCase):
         )
         self.assertEqual(dec_mc_1, ground_truth_mc_1)
 
-        # custom value
+        # Assigning a control plane identity implicitly enables managed identity.
         dec_2 = AKSManagedClusterUpdateDecorator(
             self.cmd,
             self.client,
             {
                 "enable_managed_identity": False,
                 "assign_identity": "test_assign_identity",
+                "yes": True,
             },
             ResourceType.MGMT_CONTAINERSERVICE,
         )
@@ -12001,9 +12002,9 @@ class AKSManagedClusterUpdateDecoratorTestCase(unittest.TestCase):
             location="test_location",
         )
         dec_2.context.attach_mc(mc_2)
-        # fail on enable_managed_identity not specified
-        with self.assertRaises(RequiredArgumentMissingError):
-            dec_2.update_identity(mc_2)
+        dec_2.update_identity(mc_2)
+        self.assertEqual(mc_2.identity.type, "UserAssigned")
+        self.assertEqual(list(mc_2.identity.user_assigned_identities), ["test_assign_identity"])
 
         # custom value
         dec_3 = AKSManagedClusterUpdateDecorator(

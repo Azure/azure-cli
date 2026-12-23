@@ -1987,17 +1987,11 @@ class AKSManagedClusterContext(BaseAKSContext):
     def _get_enable_managed_identity(
         self, enable_validation: bool = False, read_only: bool = False
     ) -> bool:
-        """Internal function to dynamically obtain the values of service_principal and client_secret according to the
-        context.
+        """Determine whether to enable managed identity.
 
-        Note: enable_managed_identity will not be directly decorated into the `mc` object.
-
-        When both service_principal and client_secret are assigned and enable_managed_identity is True, dynamic
-        completion will be triggered. The value of enable_managed_identity will be set to False.
-
-        This function supports the option of enable_validation. When enabled, if enable_managed_identity is not
-        specified and assign_identity is assigned, a RequiredArgumentMissingError will be raised.
-        This function supports the option of read_only. When enabled, it will skip dynamic completion and validation.
+        Creation defaults to managed identity unless service principal credentials are supplied.
+        On update, specifying a user-assigned identity implies enabling managed identity.
+        Read-only mode skips dynamic completion and validation.
 
         :return: bool
         """
@@ -2012,7 +2006,6 @@ class AKSManagedClusterContext(BaseAKSContext):
         if read_only:
             return enable_managed_identity
 
-        # dynamic completion for create mode only
         if self.decorator_mode == DecoratorMode.CREATE:
             # if user does not specify service principal or client secret,
             # backfill the value of enable_managed_identity to True
@@ -2022,6 +2015,8 @@ class AKSManagedClusterContext(BaseAKSContext):
             ) = self._get_service_principal_and_client_secret(read_only=True)
             if not (service_principal or client_secret) and not enable_managed_identity:
                 enable_managed_identity = True
+        elif self.decorator_mode == DecoratorMode.UPDATE and self.raw_param.get("assign_identity"):
+            enable_managed_identity = True
 
         # validation
         if enable_validation:
@@ -2041,18 +2036,7 @@ class AKSManagedClusterContext(BaseAKSContext):
         return enable_managed_identity
 
     def get_enable_managed_identity(self) -> bool:
-        """Dynamically obtain the values of service_principal and client_secret according to the context.
-
-        Note: enable_managed_identity will not be directly decorated into the `mc` object.
-
-        When both service_principal and client_secret are assigned and enable_managed_identity is True, dynamic
-        completion will be triggered. The value of enable_managed_identity will be set to False.
-
-        This function will verify the parameter by default. If enable_managed_identity is not specified and
-        assign_identity is assigned, a RequiredArgumentMissingError will be raised.
-
-        :return: bool
-        """
+        """Return the validated managed identity setting, including any implicit enablement."""
         return self._get_enable_managed_identity(enable_validation=True)
 
     def get_skip_subnet_role_assignment(self) -> bool:
@@ -2072,9 +2056,8 @@ class AKSManagedClusterContext(BaseAKSContext):
     def _get_assign_identity(self, enable_validation: bool = False) -> Union[str, None]:
         """Internal function to obtain the value of assign_identity.
 
-        This function supports the option of enable_validation. When enabled, if enable_managed_identity is not
-        specified and assign_identity is assigned, a RequiredArgumentMissingError will be raised. Besides, if
-        assign_identity is not assigned but assign_kubelet_identity is, a RequiredArgumentMissingError will be raised.
+        Validation requires managed identity to be enabled, explicitly or implicitly.
+        On create, assigning a kubelet identity also requires a user-assigned control plane identity.
 
         :return: string or None
         """
@@ -2119,14 +2102,7 @@ class AKSManagedClusterContext(BaseAKSContext):
         return assign_identity
 
     def get_assign_identity(self) -> Union[str, None]:
-        """Obtain the value of assign_identity.
-
-        This function will verify the parameter by default. If enable_managed_identity is not specified and
-        assign_identity is assigned, a RequiredArgumentMissingError will be raised. Besides, if assign_identity is not
-        assigned but assign_kubelet_identity is, a RequiredArgumentMissingError will be raised.
-
-        :return: string or None
-        """
+        """Return the validated user-assigned control plane identity, if provided."""
 
         return self._get_assign_identity(enable_validation=True)
 
