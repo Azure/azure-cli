@@ -808,6 +808,178 @@ helps['appconfig enhanced-feature-flag disable'] = """
             az appconfig enhanced-feature-flag disable --connection-string "Endpoint=https://contoso.azconfig.io;Id=xxx;Secret=xxx" --feature-name color --label test --yes
     """
 
+helps['appconfig enhanced-feature-flag audience'] = """
+    type: group
+    short-summary: Manage the audience (targeting filter) of an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag audience set'] = """
+    type: command
+    short-summary: Set the audience of an enhanced feature flag.
+    long-summary: |
+        Update the Microsoft.Targeting filter of the feature flag, or add it if the flag has none. Only the specified values change, and each list replaces the existing list.
+        Fail if the flag doesn't exist, has more than one targeting filter, or is changed by another operation before the update completes.
+    examples:
+        - name: Set the default rollout percentage to 50.
+          text:
+            az appconfig enhanced-feature-flag audience set -n MyAppConfiguration --feature-name Beta --default-percentage 50
+        - name: Set the users and groups who get the feature.
+          text:
+            az appconfig enhanced-feature-flag audience set -n MyAppConfiguration --feature-name Beta --users alice@contoso.com bob@contoso.com --groups Ring0=100 Ring1=20
+        - name: Exclude users and groups.
+          text:
+            az appconfig enhanced-feature-flag audience set -n MyAppConfiguration --feature-name Beta --excluded-users carol@contoso.com --excluded-groups Contractors
+        - name: Clear the users.
+          text:
+            az appconfig enhanced-feature-flag audience set -n MyAppConfiguration --feature-name Beta --users ""
+    """
+
+helps['appconfig enhanced-feature-flag audience users'] = """
+    type: group
+    short-summary: Manage the users who get an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag audience users add'] = """
+    type: command
+    short-summary: Add users to the audience of an enhanced feature flag.
+    long-summary: Add the Microsoft.Targeting filter if the flag has none. Skip users who are already in the audience.
+    examples:
+        - name: Add two users.
+          text:
+            az appconfig enhanced-feature-flag audience users add -n MyAppConfiguration --feature-name Beta --users alice@contoso.com bob@contoso.com
+    """
+
+helps['appconfig enhanced-feature-flag audience users remove'] = """
+    type: command
+    short-summary: Remove users from the audience of an enhanced feature flag.
+    long-summary: Skip users who aren't in the audience.
+    examples:
+        - name: Remove a user.
+          text:
+            az appconfig enhanced-feature-flag audience users remove -n MyAppConfiguration --feature-name Beta --users bob@contoso.com
+    """
+
+helps['appconfig enhanced-feature-flag audience groups'] = """
+    type: group
+    short-summary: Manage the groups who get an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag audience groups add'] = """
+    type: command
+    short-summary: Add groups to the audience of an enhanced feature flag.
+    long-summary: Add the Microsoft.Targeting filter if the flag has none. For a group that is already in the audience, update its percentage.
+    examples:
+        - name: Add two groups. All users in Ring0 and 20 percent of the users in Ring1 get the feature.
+          text:
+            az appconfig enhanced-feature-flag audience groups add -n MyAppConfiguration --feature-name Beta --groups Ring0=100 Ring1=20
+    """
+
+helps['appconfig enhanced-feature-flag audience groups remove'] = """
+    type: command
+    short-summary: Remove groups from the audience of an enhanced feature flag.
+    long-summary: Skip groups that aren't in the audience.
+    examples:
+        - name: Remove a group.
+          text:
+            az appconfig enhanced-feature-flag audience groups remove -n MyAppConfiguration --feature-name Beta --groups Ring1
+    """
+
+helps['appconfig enhanced-feature-flag audience excluded-users'] = """
+    type: group
+    short-summary: Manage the users who never get an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag audience excluded-users add'] = """
+    type: command
+    short-summary: Exclude users from an enhanced feature flag.
+    long-summary: Add the Microsoft.Targeting filter if the flag has none. Skip users who are already excluded.
+    examples:
+        - name: Exclude a user.
+          text:
+            az appconfig enhanced-feature-flag audience excluded-users add -n MyAppConfiguration --feature-name Beta --users carol@contoso.com
+    """
+
+helps['appconfig enhanced-feature-flag audience excluded-users remove'] = """
+    type: command
+    short-summary: Stop excluding users from an enhanced feature flag.
+    long-summary: Skip users who aren't excluded.
+    examples:
+        - name: Stop excluding a user.
+          text:
+            az appconfig enhanced-feature-flag audience excluded-users remove -n MyAppConfiguration --feature-name Beta --users carol@contoso.com
+    """
+
+helps['appconfig enhanced-feature-flag audience excluded-groups'] = """
+    type: group
+    short-summary: Manage the groups whose users never get an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag audience excluded-groups add'] = """
+    type: command
+    short-summary: Exclude groups from an enhanced feature flag.
+    long-summary: Add the Microsoft.Targeting filter if the flag has none. Skip groups that are already excluded.
+    examples:
+        - name: Exclude two groups.
+          text:
+            az appconfig enhanced-feature-flag audience excluded-groups add -n MyAppConfiguration --feature-name Beta --groups Contractors Vendors
+    """
+
+helps['appconfig enhanced-feature-flag audience excluded-groups remove'] = """
+    type: command
+    short-summary: Stop excluding groups from an enhanced feature flag.
+    long-summary: Skip groups that aren't excluded.
+    examples:
+        - name: Stop excluding a group.
+          text:
+            az appconfig enhanced-feature-flag audience excluded-groups remove -n MyAppConfiguration --feature-name Beta --groups Vendors
+    """
+
+helps['appconfig enhanced-feature-flag schedule'] = """
+    type: group
+    short-summary: Manage the schedule (time window filter) of an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag schedule set'] = """
+    type: command
+    short-summary: Set the schedule of an enhanced feature flag.
+    long-summary: |
+        Update the Microsoft.TimeWindow filter of the feature flag, or add it if the flag has none. Only the specified values change. The schedule takes effect only when the flag is enabled.
+        Fail if the flag doesn't exist, has more than one time window filter, has a recurring time window, or is changed by another operation before the update completes.
+    examples:
+        - name: Turn on the feature from 2027-01-01 00:00 PST. Set the schedule before you enable the flag.
+          text:
+            az appconfig enhanced-feature-flag schedule set -n MyAppConfiguration --feature-name Beta --start 2027-01-01T00:00:00-08:00
+        - name: Turn on the feature only within a time window.
+          text:
+            az appconfig enhanced-feature-flag schedule set -n MyAppConfiguration --feature-name Beta --start 2027-01-01T00:00:00Z --end 2027-02-01T00:00:00Z
+        - name: Remove the end time.
+          text:
+            az appconfig enhanced-feature-flag schedule set -n MyAppConfiguration --feature-name Beta --end ""
+    """
+
+helps['appconfig enhanced-feature-flag telemetry'] = """
+    type: group
+    short-summary: Manage telemetry of an enhanced feature flag.
+    """
+
+helps['appconfig enhanced-feature-flag telemetry enable'] = """
+    type: command
+    short-summary: Enable telemetry for an enhanced feature flag.
+    examples:
+        - name: Enable telemetry for a feature flag with label MyLabel.
+          text:
+            az appconfig enhanced-feature-flag telemetry enable -n MyAppConfiguration --feature-name Beta --label MyLabel
+    """
+
+helps['appconfig enhanced-feature-flag telemetry disable'] = """
+    type: command
+    short-summary: Disable telemetry for an enhanced feature flag.
+    examples:
+        - name: Disable telemetry for a feature flag with label MyLabel.
+          text:
+            az appconfig enhanced-feature-flag telemetry disable -n MyAppConfiguration --feature-name Beta --label MyLabel
+    """
+
 helps['appconfig feature filter'] = """
     type: group
     short-summary: Manage filters associated with feature flags stored in an App Configuration store.

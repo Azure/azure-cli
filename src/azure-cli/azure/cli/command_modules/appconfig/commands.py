@@ -164,6 +164,39 @@ def load_command_table(self, _):
         g.custom_command('enable', 'enable_feature')
         g.custom_command('disable', 'disable_feature')
 
+    with self.command_group('appconfig enhanced-feature-flag audience',
+                            custom_command_type=configstore_enhanced_featureflag_util, is_preview=True) as g:
+        g.custom_command('set', 'set_audience')
+
+    with self.command_group('appconfig enhanced-feature-flag audience users',
+                            custom_command_type=configstore_enhanced_featureflag_util, is_preview=True) as g:
+        g.custom_command('add', 'add_audience_users')
+        g.custom_command('remove', 'remove_audience_users')
+
+    with self.command_group('appconfig enhanced-feature-flag audience groups',
+                            custom_command_type=configstore_enhanced_featureflag_util, is_preview=True) as g:
+        g.custom_command('add', 'add_audience_groups')
+        g.custom_command('remove', 'remove_audience_groups')
+
+    with self.command_group('appconfig enhanced-feature-flag audience excluded-users',
+                            custom_command_type=configstore_enhanced_featureflag_util, is_preview=True) as g:
+        g.custom_command('add', 'add_audience_excluded_users')
+        g.custom_command('remove', 'remove_audience_excluded_users')
+
+    with self.command_group('appconfig enhanced-feature-flag audience excluded-groups',
+                            custom_command_type=configstore_enhanced_featureflag_util, is_preview=True) as g:
+        g.custom_command('add', 'add_audience_excluded_groups')
+        g.custom_command('remove', 'remove_audience_excluded_groups')
+
+    with self.command_group('appconfig enhanced-feature-flag schedule',
+                            custom_command_type=configstore_enhanced_featureflag_util, is_preview=True) as g:
+        g.custom_command('set', 'set_schedule')
+
+    with self.command_group('appconfig enhanced-feature-flag telemetry',
+                            custom_command_type=configstore_enhanced_featureflag_util, is_preview=True) as g:
+        g.custom_command('enable', 'enable_telemetry')
+        g.custom_command('disable', 'disable_telemetry')
+
     # Snapshot Commands
     with self.command_group('appconfig snapshot', configstore_snapshot_util) as g:
         g.command('create', 'create_snapshot')

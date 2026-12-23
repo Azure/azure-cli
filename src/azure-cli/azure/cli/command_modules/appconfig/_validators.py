@@ -8,7 +8,7 @@
 import json
 import azure.cli.core.azclierror as CLIErrors
 
-from datetime import datetime
+from datetime import datetime, timezone
 from knack.log import get_logger
 from knack.util import CLIError
 from azure.cli.core.azclierror import (InvalidArgumentValueError,
@@ -24,7 +24,7 @@ from ._utils import (is_valid_connection_string,
                      validate_feature_flag_key,
                      is_http_endpoint)
 from ._models import QueryFields
-from ._constants import ImportExportProfiles, FeatureFlagConstants
+from ._constants import ImportExportProfiles, FeatureFlagConstants, TargetingFilterConstants
 from ._featuremodels import FeatureQueryFields
 from ._snapshotmodels import SnapshotQueryFields
 
@@ -372,6 +372,110 @@ def validate_enhanced_feature_flag_input(namespace):
             "Provide only one, or make them identical.".format(namespace.feature_name, flag_name))
 
     validate_feature_flag_name(flag_name if flag_name is not None else namespace.feature_name)
+
+
+def validate_enhanced_feature_flag_audience(namespace):
+    audience_options = ('default_percentage', 'users', 'groups', 'excluded_users', 'excluded_groups')
+    if all(getattr(namespace, option) is None for option in audience_options):
+        raise RequiredArgumentMissingError(
+            "Provide at least one of --default-percentage, --users, --groups, --excluded-users or --excluded-groups.")
+
+    if namespace.default_percentage is not None:
+        namespace.default_percentage = _parse_percentage(namespace.default_percentage, '--default-percentage')
+
+    for option in ('users', 'excluded_users', 'excluded_groups'):
+        values = getattr(namespace, option)
+        if values is not None:
+            setattr(namespace, option, _parse_audience_names(values))
+
+    if namespace.groups is not None:
+        namespace.groups = _parse_audience_groups(namespace.groups)
+
+
+def validate_enhanced_feature_flag_users(namespace):
+    namespace.users = _parse_audience_names(namespace.users)
+
+
+def validate_enhanced_feature_flag_groups(namespace):
+    namespace.groups = _parse_audience_groups(namespace.groups)
+
+
+def validate_enhanced_feature_flag_group_names(namespace):
+    namespace.groups = _parse_audience_names(namespace.groups)
+
+
+def _parse_audience_names(values):
+    # Skip blank values, so that "" gives an empty list, and skip duplicates.
+    names = []
+    for value in values or []:
+        value = value.strip()
+        if value and value not in names:
+            names.append(value)
+
+    return names
+
+
+def _parse_audience_groups(values):
+    groups = {}
+    for value in values or []:
+        value = value.strip()
+        if not value:
+            continue
+
+        # Split at the last "=" so that group names can contain "=".
+        group_name, separator, percentage = value.rpartition('=')
+        group_name = group_name.strip()
+        if not separator or not group_name:
+            raise InvalidArgumentValueError("Invalid group '{}'. Use 'Name=Percentage', for example 'Ring0=100'.".format(value))
+
+        # Like --tags, the last value wins when a group is given more than once.
+        groups[group_name] = _parse_percentage(percentage, "group '{}'".format(group_name))
+
+    return [{TargetingFilterConstants.GROUP_NAME: group_name, TargetingFilterConstants.GROUP_ROLLOUT_PERCENTAGE: percentage}
+            for group_name, percentage in groups.items()]
+
+
+def validate_enhanced_feature_flag_schedule(namespace):
+    if namespace.start is None and namespace.end is None:
+        raise RequiredArgumentMissingError("Provide --start, --end or both.")
+
+    namespace.start = _parse_schedule_time(namespace.start, '--start')
+    namespace.end = _parse_schedule_time(namespace.end, '--end')
+
+    if isinstance(namespace.start, datetime) and isinstance(namespace.end, datetime) and namespace.end <= namespace.start:
+        raise InvalidArgumentValueError("--end must be later than --start.")
+
+
+def _parse_percentage(value, option):
+    try:
+        # Also accept a "%" sign, e.g. "50%".
+        percentage = float(value.strip().rstrip('%'))
+    except ValueError:
+        percentage = None
+
+    if percentage is None or not 0 <= percentage <= 100:
+        raise InvalidArgumentValueError("Invalid percentage '{}' for {}. Use a number from 0 to 100.".format(value, option))
+
+    return int(percentage) if percentage.is_integer() else percentage
+
+
+def _parse_schedule_time(value, option):
+    if value is None:
+        return value
+
+    value = value.strip()
+    if not value:
+        return value
+
+    for time_format in ("%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%dT%H:%M:%S"):
+        try:
+            parsed = datetime.strptime(value, time_format)
+        except ValueError:
+            continue
+
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+    raise InvalidArgumentValueError('Invalid {} value. Correct format should be YYYY-MM-DDThh:mm:ss["Z"/±hh:mm].'.format(option))
 
 
 def validate_feature_key(namespace):
