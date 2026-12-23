@@ -14,17 +14,20 @@ from azure.cli.core import util
 from azure.cli.core.azclierror import InvalidArgumentValueError
 
 
-def validate_upload_path(path):
-    if hasattr(util, 'validate_upload_path'):
+def validate_upload_path(path, *, allow_missing=False):
+    if not allow_missing and hasattr(util, 'validate_upload_path'):
         return util.validate_upload_path(path)
     path = Path(path)
-    try:
-        for component in reversed((path, *path.parents)):
+    for component in reversed((path, *path.parents)):
+        try:
             info = component.lstat()
-            if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-                raise InvalidArgumentValueError(f"Specify a path without links or reparse points for '{path}'.")
-    except OSError as ex:
-        raise InvalidArgumentValueError(f"Cannot access '{path}'. Specify a readable path.") from ex
+        except OSError as ex:
+            # Key generation may create missing directories, but '..' could return to an unchecked existing path.
+            if allow_missing and isinstance(ex, FileNotFoundError) and '..' not in path.relative_to(component).parts:
+                return None
+            raise InvalidArgumentValueError(f"Cannot access '{path}'. Specify a readable path.") from ex
+        if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise InvalidArgumentValueError(f"Specify a path without links or reparse points for '{path}'.")
     return info
 
 

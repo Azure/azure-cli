@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 from types import SimpleNamespace
 
 from azure.cli.command_modules.acs import _validators as validators
+from azure.cli.command_modules.acs.tests.latest.utils import symlink_or_skip
 from azure.cli.core.azclierror import (
     ArgumentUsageError,
     InvalidArgumentValueError,
@@ -2098,14 +2099,26 @@ class TestArtifactStreaming(unittest.TestCase):
 
 
 class TestValidateSshKey(unittest.TestCase):
-    @unittest.skipIf(os.name == "nt", "Requires symlink privileges")
     def test_rejects_linked_ssh_file_before_key_generation(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(validators.keys, "generate_ssh_keys") as generate:
-            link = os.path.join(directory, "key.pub")
-            os.symlink(os.path.join(directory, "missing"), link)
-            with self.assertRaises(InvalidArgumentValueError):
-                validators.validate_ssh_key(SimpleNamespace(ssh_key_value=link, generate_ssh_keys=True))
+            directory = os.path.realpath(directory)
+            alias = os.path.join(directory, "alias")
+            target = os.path.join(directory, "target")
+            os.mkdir(target)
+            symlink_or_skip(target, alias, target_is_directory=True)
+            symlink_or_skip(os.path.join(directory, "missing"), os.path.join(directory, "key.pub"))
+            symlink_or_skip(os.path.join(directory, "missing"), os.path.join(directory, "private"))
+            for name in ("key.pub", "alias/new.pub", "alias/subdir/new.pub", "private.pub"):
+                with self.subTest(name=name), self.assertRaises(InvalidArgumentValueError):
+                    validators.validate_ssh_key(SimpleNamespace(
+                        ssh_key_value=os.path.join(directory, name), generate_ssh_keys=True))
             generate.assert_not_called()
+
+    def test_generate_ssh_keys_allows_missing_directory(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(validators.keys, "generate_ssh_keys") as generate:
+            path = os.path.join(os.path.realpath(directory), "new", "key.pub")
+            validators.validate_ssh_key(SimpleNamespace(ssh_key_value=path, generate_ssh_keys=True))
+            generate.assert_called_once_with(path[:-4], path)
 
     def _default_key(self):
         return os.path.expanduser(os.path.join("~", ".ssh", "id_rsa.pub"))

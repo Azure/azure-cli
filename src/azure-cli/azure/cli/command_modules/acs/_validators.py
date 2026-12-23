@@ -25,7 +25,7 @@ from azure.cli.command_modules.acs._consts import (
     CONST_AVAILABILITY_SET,
     CONST_VIRTUAL_MACHINES,
 )
-from azure.cli.command_modules.acs._upload import read_upload_text
+from azure.cli.command_modules.acs._upload import read_upload_text, validate_upload_path
 from azure.cli.core import keys
 from azure.cli.core.azclierror import (
     ArgumentUsageError,
@@ -77,6 +77,8 @@ def validate_ssh_key(namespace):
                 private_key_filepath = public_key_filepath[:-4]
             else:
                 private_key_filepath = public_key_filepath + '.private'
+            validate_upload_path(public_key_filepath, allow_missing=True)
+            validate_upload_path(private_key_filepath, allow_missing=True)
             content = keys.generate_ssh_keys(private_key_filepath, public_key_filepath)
             logger.warning("SSH key files '%s' and '%s' have been generated under ~/.ssh to "
                            "allow SSH access to the VM. If using machines without "
