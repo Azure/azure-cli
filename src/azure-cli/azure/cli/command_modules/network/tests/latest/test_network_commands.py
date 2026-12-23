@@ -9777,8 +9777,8 @@ class NetworkVirtualApplianceVnetScenarioTest(ScenarioTest):
         ) % (subnet_ids[self.kwargs['subnetPriv']], subnet_ids[self.kwargs['subnetPub']])
 
         # lowercase input is canonicalized to IPv4/IPv6
-        self.cmd("network virtual-appliance create -n {name} -g {rg} --vendor ciscosdwan --scale-unit 2 "
-                 "-v 17.18.02 --asn 65222 --init-config 'Hello!World' --interface-configs \"{iface}\" "
+        self.cmd("network virtual-appliance create -n {name} -g {rg} --vendor fortinet-sdwan-and-ngfw --scale-unit 2 "
+                 "-v 7.6.8 --asn 65222 --init-config 'Hello!World' --interface-configs \"{iface}\" "
                  "--address-family ipv4 ipv6",
                  checks=[
                      self.check('addressFamily', ['IPv4', 'IPv6']),
@@ -9791,8 +9791,8 @@ class NetworkVirtualApplianceVnetScenarioTest(ScenarioTest):
         self.cmd('network virtual-appliance update -n {name} -g {rg} --address-family IPv4', checks=[
             self.check('addressFamily', ['IPv4']),
         ])
-        self.cmd('network virtual-appliance create -n {name} -g {rg} --vendor ciscosdwan --scale-unit 2 '
-                 '-v 17.18.02 --asn 65222 --address-family IPv4 IPv4', expect_failure=True)
+        self.cmd('network virtual-appliance create -n {name} -g {rg} --vendor fortinet-sdwan-and-ngfw --scale-unit 2 '
+                 '-v 7.6.8 --asn 65222 --address-family IPv4 IPv4', expect_failure=True)
 
 
 class NetworkExtendedLocation(ScenarioTest):
