@@ -9,6 +9,7 @@ import os
 import hashlib
 import io
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -16,12 +17,14 @@ import tempfile
 import unittest
 import zipfile
 from unittest import mock
+from types import SimpleNamespace
 from urllib.error import HTTPError, URLError
 import datetime
 from contextlib import contextmanager
 from dateutil.parser import parse
 
 import yaml
+from azure.cli.command_modules.acs import _upload
 from azure.cli.command_modules.acs import custom as acs_custom
 from azure.cli.command_modules.acs._consts import (
     CONST_AZURE_POLICY_ADDON_NAME,
@@ -82,6 +85,7 @@ from azure.cli.command_modules.acs.tests.latest.mocks import (
 from azure.cli.command_modules.acs.tests.latest.utils import (
     create_kubelogin_zip,
     get_test_data_file_path,
+    symlink_or_skip,
 )
 from azure.cli.core.util import CLIError
 from azure.cli.core.profiles import ResourceType
@@ -3037,16 +3041,64 @@ class TestAKSCommand(unittest.TestCase):
 
 
 class TestRunCommand(unittest.TestCase):
-    @unittest.skipIf(os.name == 'nt', 'Requires symlink privileges')
+    def test_upload_fallback_requires_safe_traversal(self):
+        with (
+            mock.patch.object(_upload, "util", SimpleNamespace()),
+            mock.patch("sys.platform", "other"),
+            mock.patch("os.supports_dir_fd", set()),
+            self.assertRaises(InvalidArgumentValueError),
+        ):
+            _get_command_context([get_test_data_file_path("ns.yaml")])
+
+    def test_windows_upload_fallback_pins_parents_and_rejects_reparse_handles(self):
+        path = get_test_data_file_path("ns.yaml")
+        handles = {}
+        winapi = mock.Mock()
+        crt = mock.Mock()
+
+        def create_file(name, _access, share, _security, _creation, options, _template):
+            parent = os.path.dirname(name)
+            if parent != name:
+                self.assertIn(parent, handles.values())
+            self.assertEqual(share, 1)  # FILE_SHARE_READ excludes writes and renames.
+            self.assertTrue(options & 0x00200000)  # FILE_FLAG_OPEN_REPARSE_POINT
+            handle = 100 + len(handles)
+            handles[handle] = name
+            return handle
+
+        def fstat(fd):
+            name = handles[fd]
+            return SimpleNamespace(
+                st_mode=stat.S_IFREG if name == path else stat.S_IFDIR,
+                st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT if name == redirected else 0,
+            )
+
+        winapi.CreateFile.side_effect = create_file
+        crt.open_osfhandle.side_effect = lambda handle, flags: handle
+        with (
+            mock.patch.object(_upload, "util", SimpleNamespace()),
+            mock.patch.dict(sys.modules, {"_winapi": winapi, "msvcrt": crt}),
+            mock.patch("sys.platform", "win32"),
+            mock.patch("os.supports_dir_fd", set()),
+            mock.patch("os.fstat", side_effect=fstat),
+            mock.patch("os.close", side_effect=handles.pop),
+        ):
+            for redirected in (os.path.dirname(path), path):
+                with self.subTest(redirected=redirected):
+                    with self.assertRaises(InvalidArgumentValueError):
+                        _get_command_context([path])
+                    self.assertEqual(winapi.CreateFile.call_args.args[0], redirected)
+                    self.assertFalse(handles)
+
     def test_command_context_rejects_linked_attachments(self):
         with tempfile.TemporaryDirectory() as root, mock.patch('os.getcwd', return_value=root):
             link = os.path.join(root, 'alias')
-            os.symlink(get_test_data_file_path('ns.yaml'), link)
+            symlink_or_skip(get_test_data_file_path('ns.yaml'), link)
             for files in (['.'], [link]):
                 with self.subTest(files=files), self.assertRaises(InvalidArgumentValueError):
                     _get_command_context(files)
             os.unlink(link)
-            os.symlink(os.path.dirname(get_test_data_file_path('ns.yaml')), link, target_is_directory=True)
+            symlink_or_skip(os.path.dirname(get_test_data_file_path('ns.yaml')), link, target_is_directory=True)
             with self.assertRaises(InvalidArgumentValueError):
                 _get_command_context(['.'])
 

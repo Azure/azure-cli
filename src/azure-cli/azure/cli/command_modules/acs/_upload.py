@@ -7,11 +7,12 @@
 
 import os
 import stat
+import sys
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from azure.cli.core import util
-from azure.cli.core.azclierror import InvalidArgumentValueError
+from azure.cli.core.azclierror import FileOperationError, InvalidArgumentValueError
 
 
 def validate_upload_path(path, *, allow_missing=False):
@@ -31,9 +32,49 @@ def validate_upload_path(path, *, allow_missing=False):
     return info
 
 
+def _open_windows_no_follow(name, flags):
+    try:
+        import _winapi
+        import msvcrt
+    except ImportError as ex:
+        raise FileOperationError("This runtime cannot safely open Windows files for upload.") from ex
+
+    file_share_read = 0x00000001
+    file_flag_open_reparse_point = 0x00200000
+    file_flag_backup_semantics = 0x02000000
+
+    def open_component(component, expected_type, cleanup):
+        # Deny write and delete sharing until the leaf has been opened and checked.
+        handle = _winapi.CreateFile(str(component), _winapi.GENERIC_READ, file_share_read, _winapi.NULL,
+                                    _winapi.OPEN_EXISTING, file_flag_open_reparse_point | file_flag_backup_semantics,
+                                    _winapi.NULL)
+        try:
+            fd = msvcrt.open_osfhandle(handle, flags)
+        except OSError:
+            _winapi.CloseHandle(handle)
+            raise
+        cleanup.callback(os.close, fd)
+        info = os.fstat(fd)
+        if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT or not expected_type(info.st_mode):
+            raise InvalidArgumentValueError(f"Specify a regular file without links or reparse points for '{name}'.")
+        return fd
+
+    path = Path(os.path.abspath(name))
+    with ExitStack() as target:
+        with ExitStack() as directories:
+            for parent in reversed(path.parents):
+                open_component(parent, stat.S_ISDIR, directories)
+            fd = open_component(path, stat.S_ISREG, target)
+        target.pop_all()  # Transfer ownership of the checked file descriptor to open().
+        return fd
+
+
 def _open_no_follow(name, flags):
-    if os.open not in os.supports_dir_fd or not hasattr(os, 'O_NOFOLLOW'):
-        return os.open(name, flags)
+    if sys.platform == 'win32':
+        return _open_windows_no_follow(name, flags)
+    if os.open not in os.supports_dir_fd or not all(
+            hasattr(os, attr) for attr in ('O_DIRECTORY', 'O_NOFOLLOW', 'O_NONBLOCK')):
+        raise InvalidArgumentValueError("This platform cannot safely open files for upload.")
 
     # Keep parent directories pinned until the file is open.
     parts = Path(name).parts
