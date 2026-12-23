@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import shutil
 import hashlib
+import stat
 from unittest import mock
 import sys
 
@@ -66,6 +67,46 @@ class TestExtensionCommands(unittest.TestCase):
     def test_no_extensions_in_dir(self):
         actual = list_extensions()
         self.assertEqual(len(actual), 0)
+
+    def test_new_user_extension_directory_is_private_before_pip(self):
+        shutil.rmtree(self.ext_dir)
+
+        def check_directory(_pip_args, _extension_path):
+            self.assertTrue(os.path.isdir(self.ext_dir))
+            if os.name != 'nt':
+                self.assertEqual(stat.S_IMODE(os.stat(self.ext_dir).st_mode), 0o700)
+            return 0
+
+        old_umask = os.umask(0o002)
+        try:
+            with mock.patch('azure.cli.core.extension.operations._run_pip', side_effect=check_directory), \
+                    mock.patch('azure.cli.core.extension.operations.shutil.copyfile'), \
+                    mock.patch('os.makedirs', wraps=os.makedirs) as makedirs:
+                add_extension(cmd=self.cmd, source=MY_EXT_SOURCE)
+            makedirs.assert_any_call(self.ext_dir, mode=0o700, exist_ok=True)
+        finally:
+            os.umask(old_umask)
+
+    def test_existing_user_extension_permissions_are_preserved(self):
+        if os.name != 'nt':
+            os.chmod(self.ext_dir, 0o775)
+        original_mode = stat.S_IMODE(os.stat(self.ext_dir).st_mode)
+        with mock.patch('azure.cli.core.extension.operations._run_pip', return_value=0), \
+                mock.patch('azure.cli.core.extension.operations.shutil.copyfile'):
+            add_extension(cmd=self.cmd, source=MY_EXT_SOURCE)
+
+        self.assertEqual(stat.S_IMODE(os.stat(self.ext_dir).st_mode), original_mode)
+
+    def test_system_extension_directory_creation_is_left_to_pip(self):
+        shutil.rmtree(self.ext_sys_dir)
+
+        def check_directory(_pip_args, _extension_path):
+            self.assertFalse(os.path.exists(self.ext_sys_dir))
+            return 0
+
+        with mock.patch('azure.cli.core.extension.operations._run_pip', side_effect=check_directory), \
+                mock.patch('azure.cli.core.extension.operations.shutil.copyfile'):
+            add_extension(cmd=self.cmd, source=MY_EXT_SOURCE, system=True)
 
     def test_add_list_show_remove_extension(self):
         add_extension(cmd=self.cmd, source=MY_EXT_SOURCE)

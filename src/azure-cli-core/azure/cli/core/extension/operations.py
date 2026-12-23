@@ -156,6 +156,8 @@ def _add_whl_ext(cli_ctx, source, ext_sha256=None, pip_extra_index_urls=None, pi
     cli_ctx.get_progress_controller().add(message='Installing')
     # Install with pip
     extension_path = build_extension_path(extension_name, system)
+    if not system:
+        os.makedirs(os.path.dirname(extension_path), mode=0o700, exist_ok=True)
     pip_args = ['install', '--target', extension_path, ext_file]
 
     if pip_proxy:
