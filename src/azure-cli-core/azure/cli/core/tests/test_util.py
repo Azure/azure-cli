@@ -23,7 +23,7 @@ from azure.cli.core.util import \
      should_disable_connection_verify, parse_proxy_resource_id, get_az_user_agent, get_az_rest_user_agent,
      _get_parent_proc_name, is_wsl, run_cmd, run_az_cmd, roughly_parse_command, is_same_origin,
      get_safe_executable_path, get_python_module_cmd, get_latest_version_from_ame_storage,
-     add_file_to_zip, open_regular_file, read_file_content)
+     add_file_to_zip, open_regular_file, read_file_content, validate_upload_path)
 from azure.cli.core.mock import DummyCli
 
 
@@ -840,11 +840,88 @@ class TestUploadFile(unittest.TestCase):
                     add_file_to_zip(archive, link, 'input.txt')
                 self.assertEqual(archive.namelist(), [])
 
-    def test_blocks_reparse_points_without_directory_descriptors(self):
+    def test_path_validation_blocks_reparse_points(self):
         reparse = mock.Mock(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
-        with mock.patch('os.supports_dir_fd', set()), mock.patch('pathlib.Path.lstat', return_value=reparse):
+        with mock.patch('pathlib.Path.lstat', return_value=reparse):
             with self.assertRaisesRegex(InvalidArgumentValueError, 'reparse'):
-                read_file_content('directory/file.txt', opener=open_regular_file)
+                validate_upload_path('directory/file.txt')
+
+    def test_unsupported_platform_does_not_fall_back_to_path_based_open(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(os.path.realpath(directory), 'input')
+            with open(path, 'w') as f:
+                f.write('sample')
+            with mock.patch('sys.platform', 'other'), mock.patch('os.supports_dir_fd', set()):
+                with self.assertRaises(InvalidArgumentValueError):
+                    read_file_content(path, opener=open_regular_file)
+
+    def test_windows_keeps_parent_pinned_during_file_open(self):
+        path = os.path.abspath(os.path.join('directory', 'input.txt'))
+        parent = os.path.dirname(path)
+        handles = {}
+        winapi = mock.Mock()
+        crt = mock.Mock()
+
+        def create_file(name, _access, share, _security, _creation, options, _template):
+            if name == path:
+                # Windows permits a rename only if every open handle shares delete access.
+                can_replace = all(mode & 0x04 for item, mode in handles.values() if item == parent)
+                self.assertFalse(can_replace, 'The checked parent could be replaced before the final open')
+            self.assertTrue(options & 0x00200000, 'Open reparse points themselves, not their targets')
+            handle = len(handles) + 100
+            handles[handle] = (name, share)
+            return handle
+
+        def fstat(fd):
+            mode = stat.S_IFREG if handles[fd][0] == path else stat.S_IFDIR
+            return mock.Mock(st_mode=mode, st_file_attributes=0)
+
+        winapi.CreateFile.side_effect = create_file
+        crt.open_osfhandle.side_effect = lambda handle, flags: handle
+        with mock.patch.dict(sys.modules, {'_winapi': winapi, 'msvcrt': crt}), \
+                mock.patch('sys.platform', 'win32'), mock.patch('os.supports_dir_fd', set()), \
+                mock.patch('os.fstat', side_effect=fstat), mock.patch('os.close', side_effect=handles.pop):
+            fd = open_regular_file(path, os.O_RDONLY)
+            self.assertEqual([item for item, _ in handles.values()], [path])
+            os.close(fd)
+            self.assertFalse(handles)
+
+    def test_windows_rejects_reparse_handle_before_opening_child(self):
+        winapi = mock.Mock()
+        crt = mock.Mock()
+        crt.open_osfhandle.return_value = 101
+        reparse = mock.Mock(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        with mock.patch.dict(sys.modules, {'_winapi': winapi, 'msvcrt': crt}), \
+                mock.patch('sys.platform', 'win32'), mock.patch('os.supports_dir_fd', set()), \
+                mock.patch('os.fstat', return_value=reparse), mock.patch('os.close') as close:
+            with self.assertRaises(InvalidArgumentValueError):
+                open_regular_file('directory/input.txt', os.O_RDONLY)
+            winapi.CreateFile.assert_called_once()
+            close.assert_called_once_with(101)
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Requires native Windows file sharing')
+    def test_windows_parent_rename_blocked_until_file_is_open(self):
+        import _winapi
+
+        with tempfile.TemporaryDirectory() as directory:
+            parent = os.path.join(os.path.realpath(directory), 'parent')
+            moved = parent + '-moved'
+            os.mkdir(parent)
+            path = os.path.join(parent, 'input.txt')
+            with open(path, 'w') as f:
+                f.write('sample')
+            create_file = _winapi.CreateFile
+
+            def try_rename(name, *args):
+                if name == path:
+                    with self.assertRaises(PermissionError):
+                        os.rename(parent, moved)
+                return create_file(name, *args)
+
+            with mock.patch.object(_winapi, 'CreateFile', side_effect=try_rename) as create:
+                self.assertEqual(read_file_content(path, opener=open_regular_file), 'sample')
+                self.assertEqual(create.call_args.args[0], path)
+            os.rename(parent, moved)
 
     def test_rejects_file_replaced_during_open(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -573,7 +573,7 @@ def get_file_yaml(file_path, throw_on_empty=True):
 
 
 def validate_upload_path(path):
-    """Reject links, including Windows junctions, anywhere in an upload path."""
+    """Preflight an upload path. Use open_regular_file for the actual read."""
     import stat
     from pathlib import Path
     from azure.cli.core.azclierror import InvalidArgumentValueError
@@ -589,6 +589,48 @@ def validate_upload_path(path):
     return info
 
 
+def _open_windows_regular_file(path, flags):
+    import stat
+    from contextlib import ExitStack
+    from pathlib import Path
+    from azure.cli.core.azclierror import FileOperationError, InvalidArgumentValueError
+
+    try:
+        import _winapi
+        import msvcrt
+    except ImportError as ex:
+        raise FileOperationError("This runtime cannot safely open Windows files for upload.") from ex
+
+    file_share_read = 0x00000001
+    file_flag_open_reparse_point = 0x00200000
+    file_flag_backup_semantics = 0x02000000
+
+    def open_component(component, expected_type, cleanup):
+        # Deny write and delete sharing so a checked parent cannot be redirected or renamed.
+        handle = _winapi.CreateFile(str(component), _winapi.GENERIC_READ, file_share_read, _winapi.NULL,
+                                    _winapi.OPEN_EXISTING, file_flag_open_reparse_point | file_flag_backup_semantics,
+                                    _winapi.NULL)
+        try:
+            fd = msvcrt.open_osfhandle(handle, flags)
+        except OSError:
+            _winapi.CloseHandle(handle)
+            raise
+        cleanup.callback(os.close, fd)
+        info = os.fstat(fd)
+        if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT or not expected_type(info.st_mode):
+            raise InvalidArgumentValueError(f"Specify a regular file without links or reparse points for '{path}'.")
+        return fd
+
+    absolute = Path(os.path.abspath(path))
+    with ExitStack() as target:
+        with ExitStack() as directories:
+            for parent in reversed(absolute.parents):
+                open_component(parent, stat.S_ISDIR, directories)
+            fd = open_component(absolute, stat.S_ISREG, target)
+        target.pop_all()  # Transfer only the checked file descriptor to open().
+        return fd
+
+
 def open_regular_file(path, flags):
     """An open() opener for local inputs whose contents will be sent to a service."""
     import stat
@@ -597,24 +639,26 @@ def open_regular_file(path, flags):
     from azure.cli.core.azclierror import InvalidArgumentValueError
 
     try:
+        if sys.platform == 'win32':
+            return _open_windows_regular_file(path, flags)
+        if (os.open not in os.supports_dir_fd or os.stat not in os.supports_dir_fd or
+                os.stat not in os.supports_follow_symlinks or
+                not all(hasattr(os, flag) for flag in ('O_NOFOLLOW', 'O_DIRECTORY', 'O_NONBLOCK'))):
+            raise InvalidArgumentValueError("This platform cannot safely open files for upload.")
+
         with ExitStack() as directories:
             parent = None
-            name = path
-            if os.open in os.supports_dir_fd and hasattr(os, 'O_NOFOLLOW'):
-                # Pin each directory while descending so a renamed parent cannot redirect the open.
-                parts = Path(path).parts
-                for part in parts[:-1]:
-                    parent = os.open(part, os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, 'O_PATH', os.O_RDONLY),
-                                     dir_fd=parent)
-                    directories.callback(os.close, parent)
-                name = parts[-1] if parts else path
-                info = os.stat(name, dir_fd=parent, follow_symlinks=False)
-                flags |= os.O_NOFOLLOW | os.O_NONBLOCK
-            else:
-                info = validate_upload_path(path)
+            # Pin each directory while descending so a renamed parent cannot redirect the open.
+            parts = Path(path).parts
+            for part in parts[:-1]:
+                parent = os.open(part, os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, 'O_PATH', os.O_RDONLY),
+                                 dir_fd=parent)
+                directories.callback(os.close, parent)
+            name = parts[-1] if parts else path
+            info = os.stat(name, dir_fd=parent, follow_symlinks=False)
             if not stat.S_ISREG(info.st_mode):
                 raise InvalidArgumentValueError(f"Specify a regular file without links for '{path}'.")
-            fd = os.open(name, flags, dir_fd=parent)
+            fd = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
             try:
                 if not os.path.samestat(info, os.fstat(fd)):
                     raise OSError("File changed while opening it.")
