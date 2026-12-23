@@ -2415,6 +2415,35 @@ class AksExternalToolsTest(unittest.TestCase):
             finally:
                 os.chdir(original_directory)
 
+    def test_aks_check_acr_server_version(self):
+        for minor, git_version, expect_warning in (
+            ('32', 'v1.32.0', False),
+            ('27', 'v1.27.100-akslts', False),
+            ('27+', 'v1.27.3-suffix.1', False),
+            ('17', 'v1.17.14', False),
+            ('17', 'v1.17.13', True),
+            ('16', 'v1.16.15', True),
+        ):
+            version = {'clientVersion': {'minor': '32'},
+                       'serverVersion': {'minor': minor, 'gitVersion': git_version}}
+            with (
+                self.subTest(git_version=git_version),
+                tempfile.TemporaryDirectory() as directory,
+                mock.patch.object(acs_custom.tempfile, 'mkstemp',
+                                  return_value=tempfile.mkstemp(dir=directory)),
+                mock.patch.object(acs_custom, 'get_safe_executable_path', return_value='kubectl'),
+                mock.patch.object(acs_custom, 'aks_get_credentials'),
+                mock.patch.object(acs_custom, 'get_cmd_test_hook_data', return_value=None),
+                mock.patch.object(acs_custom.subprocess, 'Popen') as popen,
+                mock.patch.object(acs_custom.subprocess, 'check_output', return_value='ok') as output,
+                mock.patch.object(acs_custom.logger, 'warning') as warning,
+                mock.patch('sys.stdout', new_callable=io.StringIO),
+            ):
+                popen.return_value.communicate.return_value = (json.dumps(version).encode(), None)
+                acs_custom.aks_check_acr(mock.Mock(), mock.Mock(), 'rg', 'aks', 'registry.azurecr.io')
+                output.assert_called_once()
+                self.assertEqual(warning.called, expect_warning)
+
     def test_aks_desktop_missing_launchers_do_not_spawn(self):
         for system, installer, launcher in (
             ('mac', 'installer.dmg', 'open'),

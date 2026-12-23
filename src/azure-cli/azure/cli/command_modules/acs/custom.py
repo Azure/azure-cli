@@ -2367,10 +2367,9 @@ def aks_check_acr(cmd, client, resource_group_name, name, acr, node_name=None):
             # Remove any non-numeric characters like + from minor version
             kubectl_minor_version = int(
                 re.sub(r"\D", "", kubectl_version["clientVersion"]["minor"]))
-            kubectl_server_minor_version = int(
-                kubectl_version["serverVersion"]["minor"])
-            kubectl_server_patch = int(
-                kubectl_version["serverVersion"]["gitVersion"].split(".")[-1])
+            # gitVersion may have a suffix after the patch version, e.g. v1.27.100-akslts
+            kubectl_server_minor_version, kubectl_server_patch = map(
+                int, re.match(r"v?\d+\.(\d+)\.(\d+)", kubectl_version["serverVersion"]["gitVersion"]).groups())
             if kubectl_server_minor_version < 17 or (kubectl_server_minor_version == 17 and kubectl_server_patch < 14):
                 logger.warning(
                     "There is a known issue for Kubernetes versions < 1.17.14 when connecting to "
