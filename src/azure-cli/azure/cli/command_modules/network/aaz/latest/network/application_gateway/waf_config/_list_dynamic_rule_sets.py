@@ -22,9 +22,9 @@ class ListDynamicRuleSets(AAZCommand):
     """
 
     _aaz_info = {
-        "version": "2023-11-01",
+        "version": "2026-01-01",
         "resources": [
-            ["mgmt-plane", "/subscriptions/{}/providers/microsoft.network/locations/{}/applicationgatewaywafdynamicmanifests", "2023-11-01"],
+            ["mgmt-plane", "/subscriptions/{}/providers/microsoft.network/locations/{}/applicationgatewaywafdynamicmanifests", "2026-01-01"],
         ]
     }
 
@@ -52,7 +52,7 @@ class ListDynamicRuleSets(AAZCommand):
 
     def _execute_operations(self):
         self.pre_operations()
-        self.ApplicationGatewayWafDynamicManifestsGet(ctx=self.ctx)()
+        self.ApplicationGatewayWafDynamicManifestResultsGet(ctx=self.ctx)()
         self.post_operations()
 
     @register_callback
@@ -68,7 +68,7 @@ class ListDynamicRuleSets(AAZCommand):
         next_link = self.deserialize_output(self.ctx.vars.instance.next_link)
         return result, next_link
 
-    class ApplicationGatewayWafDynamicManifestsGet(AAZHttpOperation):
+    class ApplicationGatewayWafDynamicManifestResultsGet(AAZHttpOperation):
         CLIENT_TYPE = "MgmtClient"
 
         def __call__(self, *args, **kwargs):
@@ -112,7 +112,7 @@ class ListDynamicRuleSets(AAZCommand):
         def query_parameters(self):
             parameters = {
                 **self.serialize_query_param(
-                    "api-version", "2023-11-01",
+                    "api-version", "2026-01-01",
                     required=True,
                 ),
             }
@@ -148,7 +148,9 @@ class ListDynamicRuleSets(AAZCommand):
             _schema_on_200.next_link = AAZStrType(
                 serialized_name="nextLink",
             )
-            _schema_on_200.value = AAZListType()
+            _schema_on_200.value = AAZListType(
+                flags={"required": True},
+            )
 
             value = cls._schema_on_200.value
             value.Element = AAZObjectType()
@@ -178,6 +180,9 @@ class ListDynamicRuleSets(AAZCommand):
             available_rule_sets.Element = AAZObjectType()
 
             _element = cls._schema_on_200.value.Element.properties.available_rule_sets.Element
+            _element.display_name = AAZStrType(
+                serialized_name="displayName",
+            )
             _element.rule_groups = AAZListType(
                 serialized_name="ruleGroups",
                 flags={"required": True},
@@ -212,6 +217,9 @@ class ListDynamicRuleSets(AAZCommand):
             _element = cls._schema_on_200.value.Element.properties.available_rule_sets.Element.rule_groups.Element.rules.Element
             _element.action = AAZStrType()
             _element.description = AAZStrType()
+            _element.paranoia_level = AAZStrType(
+                serialized_name="paranoiaLevel",
+            )
             _element.rule_id = AAZIntType(
                 serialized_name="ruleId",
                 flags={"required": True},
@@ -219,12 +227,16 @@ class ListDynamicRuleSets(AAZCommand):
             _element.rule_id_string = AAZStrType(
                 serialized_name="ruleIdString",
             )
+            _element.sensitivity = AAZStrType()
             _element.state = AAZStrType()
 
             tiers = cls._schema_on_200.value.Element.properties.available_rule_sets.Element.tiers
             tiers.Element = AAZStrType()
 
             default_rule_set = cls._schema_on_200.value.Element.properties.default_rule_set
+            default_rule_set.display_name = AAZStrType(
+                serialized_name="displayName",
+            )
             default_rule_set.rule_set_type = AAZStrType(
                 serialized_name="ruleSetType",
             )
