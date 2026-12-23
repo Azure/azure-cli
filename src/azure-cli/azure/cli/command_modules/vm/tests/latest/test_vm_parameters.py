@@ -77,6 +77,44 @@ class TestVMValidators(unittest.TestCase):
             self.assertEqual(ns.nics[1], nic2_expected)
 
 
+class TestVMZonePlacementPolicy(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        from azure.cli.core.mock import DummyCli
+
+        cli = DummyCli()
+        invoker = cli.invocation_cls(
+            cli_ctx=cli, commands_loader_cls=cli.commands_loader_cls,
+            parser_cls=cli.parser_cls, help_cls=cli.help_cls)
+        cli.invocation = invoker
+        invoker.data['command_string'] = 'vm create'
+        loader = invoker.commands_loader
+        loader.load_command_table(['vm', 'create'])
+        loader.load_arguments('vm create')
+        loader.command_table = {'vm create': loader.command_table['vm create']}
+        invoker.parser.load_command_table(loader)
+        cls.parser = invoker.parser
+
+    def test_vm_create_zone_placement_policy(self):
+        for value, expected in (('Auto', 'Auto'), ('auto', 'Auto'), ('Any', 'Any'), ('any', 'Any')):
+            with self.subTest(value=value):
+                namespace = self.parser.parse_args([
+                    'vm', 'create', '-g', 'rg', '-n', 'vm',
+                    '--zone-placement-policy', value, '--include-zones', '1', '3',
+                ])
+                self.assertEqual(namespace.func.name, 'vm create')
+                self.assertEqual(namespace.zone_placement_policy, expected)
+                self.assertEqual(namespace.include_zones, ['1', '3'])
+
+    def test_vm_create_invalid_zone_placement_policy(self):
+        with self.assertRaises(SystemExit) as error:
+            self.parser.parse_args([
+                'vm', 'create', '-g', 'rg', '-n', 'vm', '--zone-placement-policy', 'invalid',
+            ])
+        self.assertEqual(error.exception.code, 2)
+
+
 class TestVMTrustedLaunchWarnings(unittest.TestCase):
 
     @staticmethod
