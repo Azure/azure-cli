@@ -1618,6 +1618,13 @@ examples:
 helps["aks install-cli"] = """
 type: command
 short-summary: Download and install kubectl, the Kubernetes command-line tool. Download and install kubelogin, a client-go credential (exec) plugin implementing azure authentication.
+long-summary: >
+  Direct downloads require HTTPS and a matching SHA-256 checksum before installation.
+  If you use --base-src-url or --kubelogin-base-src-url, use a trusted mirror that serves
+  kubectl.sha256 (kubectl.exe.sha256 on Windows) or kubelogin.zip.sha256 next to the corresponding file.
+  The checksum must contain a single SHA-256 digest, optionally followed by the file name.
+  If verification fails, the existing installation of that tool is not replaced.
+  The default AzureChinaCloud registry source uses OCI digests instead.
 """
 
 helps["aks install-desktop"] = """
