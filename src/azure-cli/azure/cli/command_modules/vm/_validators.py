@@ -1550,15 +1550,13 @@ def trusted_launch_set_default(namespace, generation_version, features):
 
     features_security_type = None
     for item in features:
-        if hasattr(item, 'name') and hasattr(item, 'value') and item.name == 'SecurityType':
-            features_security_type = item.value
+        if item.get('name') == 'SecurityType' and 'value' in item:
+            features_security_type = item['value']
             break
 
     from ._constants import UPGRADE_SECURITY_HINT, COMPATIBLE_SECURITY_TYPE_VALUE
-    is_confidential_vm = namespace.security_type and namespace.security_type.lower() == 'confidentialvm'
     if generation_version == 'V1':
-        if not is_confidential_vm:
-            logger.warning(UPGRADE_SECURITY_HINT)
+        logger.warning(UPGRADE_SECURITY_HINT)
 
     elif generation_version == 'V2':
         if features_security_type in trusted_launch:
@@ -1571,7 +1569,7 @@ def trusted_launch_set_default(namespace, generation_version, features):
 
                 if namespace.enable_secure_boot is None:
                     namespace.enable_secure_boot = True
-        elif not is_confidential_vm:
+        else:
             logger.warning(UPGRADE_SECURITY_HINT)
 
 
@@ -1608,6 +1606,10 @@ def _validate_generation_version_and_trusted_launch(cmd, namespace):
                     'VM / VMSS creation is allowed temporarily, but future deployments, redeployments, or '
                     'scale‑out operations may fail after this date.\n'
                     'Consider switching to a supported image now.', namespace.image, dt.strftime("%B %d, %Y"))
+
+            if namespace.security_type and namespace.security_type.lower() == 'confidentialvm':
+                return
+
             generation_version = vm_image_info.get('hyperVGeneration', None)
             features = vm_image_info.get('features', [])
 
@@ -1630,6 +1632,12 @@ def _validate_generation_version_and_trusted_launch(cmd, namespace):
         attach_os_disk_info = DiskShow(cli_ctx=cmd.cli_ctx)(command_args=command_args)
         disk_security_profile = attach_os_disk_info.get('securityProfile')
         validate_vm_disk_trusted_launch(namespace, disk_security_profile)
+
+
+def _validate_vm_vmss_create_security(cmd, namespace):
+    _validate_trusted_launch(namespace)
+    _validate_generation_version_and_trusted_launch(cmd, namespace)
+    _validate_vm_vmss_msi(cmd, namespace)
 
 
 def _validate_vm_vmss_set_applications(cmd, namespace):  # pylint: disable=unused-argument
@@ -1729,9 +1737,7 @@ def process_vm_create_namespace(cmd, namespace):
 
     if namespace.secrets:
         _validate_secrets(namespace.secrets, namespace.os_type)
-    _validate_trusted_launch(namespace)
-    _validate_vm_vmss_msi(cmd, namespace)
-    _validate_generation_version_and_trusted_launch(cmd, namespace)
+    _validate_vm_vmss_create_security(cmd, namespace)
     if namespace.boot_diagnostics_storage:
         namespace.boot_diagnostics_storage = get_storage_blob_uri(cmd.cli_ctx, namespace.boot_diagnostics_storage)
 
@@ -2038,9 +2044,7 @@ def process_vmss_create_namespace(cmd, namespace):
     _validate_vmss_create_nsg(cmd, namespace)
     _validate_vm_vmss_accelerated_networking(cmd.cli_ctx, namespace)
     _validate_vm_vmss_create_auth(namespace, cmd)
-    _validate_trusted_launch(namespace)
-    _validate_vm_vmss_msi(cmd, namespace)
-    _validate_generation_version_and_trusted_launch(cmd, namespace)
+    _validate_vm_vmss_create_security(cmd, namespace)
     _validate_proximity_placement_group(cmd, namespace)
     _validate_vmss_terminate_notification(cmd, namespace)
     _validate_vmss_create_automatic_repairs(cmd, namespace)

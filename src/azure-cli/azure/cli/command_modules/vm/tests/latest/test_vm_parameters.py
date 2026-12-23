@@ -5,13 +5,13 @@
 
 import unittest
 from argparse import Namespace
-from types import SimpleNamespace
 from unittest import mock
 
 from knack.util import CLIError
 
 from azure.cli.command_modules.vm import _validators, _vm_utils
 from azure.cli.command_modules.vm._constants import UPGRADE_SECURITY_HINT
+from azure.cli.command_modules.vm._vm_utils import MSI_LOCAL_ID
 
 
 def mock_echo_args(command_name, parameters):
@@ -169,40 +169,67 @@ class TestVMTrustedLaunchWarnings(unittest.TestCase):
         self.assertTrue(any('scheduled for deprecation' in call.args[0] for call in warning.call_args_list))
         self.assertNotIn(mock.call(UPGRADE_SECURITY_HINT), warning.call_args_list)
 
-    def test_vm_marketplace_trusted_launch_warning_other_security_types(self):
-        features = [{'name': 'SecurityType', 'value': 'TrustedLaunchAndConfidentialVmSupported'}]
-        for generation in ('V1', 'V2', None):
-            for security_type in ('Standard', 'TrustedLaunch', None):
-                with self.subTest(generation=generation, security_type=security_type):
-                    namespace = Namespace(
-                        security_type=security_type, enable_secure_boot=None, enable_vtpm=None,
-                    )
-                    before = vars(namespace).copy()
+    def test_vm_marketplace_trusted_launch_defaults(self):
+        for capability in ('TrustedLaunchSupported', 'TrustedLaunchAndConfidentialVmSupported'):
+            for security_type, secure_boot, vtpm, expected in (
+                    (None, None, None, ('TrustedLaunch', True, True)),
+                    ('TrustedLaunch', False, None, ('TrustedLaunch', False, True)),
+                    ('TrustedLaunch', None, False, ('TrustedLaunch', True, False)),
+                    ('Standard', None, None, ('Standard', None, None))):
+                with self.subTest(capability=capability, security_type=security_type,
+                                  secure_boot=secure_boot, vtpm=vtpm):
+                    namespace = self._marketplace_namespace({
+                        'hyperVGeneration': 'V2',
+                        'features': [
+                            {'name': 'IsAcceleratedNetworkSupported', 'value': 'True'},
+                            {'name': 'SecurityType', 'value': capability},
+                        ],
+                    })
+                    namespace.security_type = security_type
+                    namespace.enable_secure_boot = secure_boot
+                    namespace.enable_vtpm = vtpm
                     with mock.patch.object(_validators.logger, 'warning') as warning:
-                        _validators.trusted_launch_set_default(namespace, generation, features)
+                        _validators._validate_generation_version_and_trusted_launch(mock.Mock(), namespace)
 
-                    self.assertEqual(vars(namespace), before)
-                    self.assertEqual(mock.call(UPGRADE_SECURITY_HINT) in warning.call_args_list,
-                                     generation is not None)
-
-    def test_vm_trusted_launch_defaults_preserved(self):
-        features = [SimpleNamespace(name='SecurityType', value='TrustedLaunchAndConfidentialVmSupported')]
-        for security_type, expected_security_type in (
-                (None, 'TrustedLaunch'), ('Standard', 'Standard'),
-                ('TrustedLaunch', 'TrustedLaunch'), ('ConfidentialVM', 'ConfidentialVM')):
-            for enabled in (None, False):
-                with self.subTest(security_type=security_type, enabled=enabled):
-                    namespace = Namespace(
-                        security_type=security_type, enable_secure_boot=enabled, enable_vtpm=enabled,
-                    )
-                    with mock.patch.object(_validators.logger, 'warning') as warning:
-                        _validators.trusted_launch_set_default(namespace, 'V2', features)
-
-                    expected_enabled = True if enabled is None and security_type != 'Standard' else enabled
-                    self.assertEqual(namespace.security_type, expected_security_type)
-                    self.assertEqual(namespace.enable_secure_boot, expected_enabled)
-                    self.assertEqual(namespace.enable_vtpm, expected_enabled)
+                    self.assertEqual((namespace.security_type, namespace.enable_secure_boot, namespace.enable_vtpm),
+                                     expected)
                     self.assertNotIn(mock.call(UPGRADE_SECURITY_HINT), warning.call_args_list)
+
+    def test_vm_marketplace_integrity_monitoring_identity(self):
+        for enable_secure_boot, expected_identity in ((None, [MSI_LOCAL_ID]), (False, None)):
+            with self.subTest(enable_secure_boot=enable_secure_boot):
+                namespace = self._marketplace_namespace({
+                    'hyperVGeneration': 'V2',
+                    'features': [{'name': 'SecurityType', 'value': 'TrustedLaunchSupported'}],
+                })
+                namespace.security_type = None
+                namespace.enable_secure_boot = enable_secure_boot
+                namespace.enable_integrity_monitoring = True
+                namespace.assign_identity = namespace.identity_scope = namespace.identity_role = None
+
+                _validators._validate_vm_vmss_create_security(mock.Mock(), namespace)
+
+                self.assertEqual(namespace.security_type, 'TrustedLaunch')
+                self.assertEqual(namespace.assign_identity, expected_identity)
+
+    def test_vm_marketplace_trusted_launch_no_defaults(self):
+        for generation, capability, expected_warning in (
+                ('V1', 'TrustedLaunchSupported', True),
+                ('V2', 'ConfidentialVmSupported', True),
+                ('V2', None, True),
+                (None, 'TrustedLaunchSupported', False)):
+            with self.subTest(generation=generation, capability=capability):
+                namespace = self._marketplace_namespace({
+                    'hyperVGeneration': generation,
+                    'features': [{'name': 'SecurityType', 'value': capability}] if capability else [],
+                })
+                namespace.security_type = None
+                before = vars(namespace).copy()
+                with mock.patch.object(_validators.logger, 'warning') as warning:
+                    _validators._validate_generation_version_and_trusted_launch(mock.Mock(), namespace)
+
+                self.assertEqual(vars(namespace), before)
+                self.assertEqual(mock.call(UPGRADE_SECURITY_HINT) in warning.call_args_list, expected_warning)
 
     def test_vm_create_confidential_image_lookup_error(self):
         namespace = self._marketplace_namespace({})
