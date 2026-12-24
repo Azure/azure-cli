@@ -22,9 +22,9 @@ class Assign(AAZCommand):
     """
 
     _aaz_info = {
-        "version": "2024-10-01",
+        "version": "2026-01-01",
         "resources": [
-            ["mgmt-plane", "/subscriptions/{}/resourcegroups/{}/providers/microsoft.network/networkvirtualappliances/{}", "2024-10-01", "identity"],
+            ["mgmt-plane", "/subscriptions/{}/resourcegroups/{}/providers/microsoft.network/networkvirtualappliances/{}", "2026-01-01", "identity"],
         ]
     }
 
@@ -163,7 +163,7 @@ class Assign(AAZCommand):
         def query_parameters(self):
             parameters = {
                 **self.serialize_query_param(
-                    "api-version", "2024-10-01",
+                    "api-version", "2026-01-01",
                     required=True,
                 ),
             }
@@ -262,7 +262,7 @@ class Assign(AAZCommand):
         def query_parameters(self):
             parameters = {
                 **self.serialize_query_param(
-                    "api-version", "2024-10-01",
+                    "api-version", "2026-01-01",
                     required=True,
                 ),
             }
@@ -399,8 +399,15 @@ class _AssignHelper:
         properties.additional_nics = AAZListType(
             serialized_name="additionalNics",
         )
+        properties.address_family = AAZListType(
+            serialized_name="addressFamily",
+        )
         properties.address_prefix = AAZStrType(
             serialized_name="addressPrefix",
+            flags={"read_only": True},
+        )
+        properties.address_prefix_v6 = AAZStrType(
+            serialized_name="addressPrefixV6",
             flags={"read_only": True},
         )
         properties.boot_strap_configuration_blobs = AAZListType(
@@ -424,6 +431,10 @@ class _AssignHelper:
         properties.internet_ingress_public_ips = AAZListType(
             serialized_name="internetIngressPublicIps",
         )
+        properties.migration_status = AAZObjectType(
+            serialized_name="migrationStatus",
+            flags={"read_only": True},
+        )
         properties.network_profile = AAZObjectType(
             serialized_name="networkProfile",
         )
@@ -438,6 +449,10 @@ class _AssignHelper:
         )
         properties.private_ip_address = AAZStrType(
             serialized_name="privateIpAddress",
+            flags={"read_only": True},
+        )
+        properties.private_ip_address_v6 = AAZStrType(
+            serialized_name="privateIpAddressV6",
             flags={"read_only": True},
         )
         properties.provisioning_state = AAZStrType(
@@ -476,6 +491,9 @@ class _AssignHelper:
         )
         _element.name = AAZStrType()
 
+        address_family = _schema_network_virtual_appliance_read.properties.address_family
+        address_family.Element = AAZStrType()
+
         boot_strap_configuration_blobs = _schema_network_virtual_appliance_read.properties.boot_strap_configuration_blobs
         boot_strap_configuration_blobs.Element = AAZStrType()
 
@@ -500,6 +518,17 @@ class _AssignHelper:
 
         _element = _schema_network_virtual_appliance_read.properties.internet_ingress_public_ips.Element
         _element.id = AAZStrType()
+
+        migration_status = _schema_network_virtual_appliance_read.properties.migration_status
+        migration_status.migration_phase = AAZStrType(
+            serialized_name="migrationPhase",
+        )
+        migration_status.migration_phase_status = AAZStrType(
+            serialized_name="migrationPhaseStatus",
+        )
+        migration_status.migration_type = AAZStrType(
+            serialized_name="migrationType",
+        )
 
         network_profile = _schema_network_virtual_appliance_read.properties.network_profile
         network_profile.network_interface_configurations = AAZListType(
@@ -587,8 +616,16 @@ class _AssignHelper:
             serialized_name="privateIpAddress",
             flags={"read_only": True},
         )
+        _element.private_ip_address_v6 = AAZStrType(
+            serialized_name="privateIpAddressV6",
+            flags={"read_only": True},
+        )
         _element.public_ip_address = AAZStrType(
             serialized_name="publicIpAddress",
+            flags={"read_only": True},
+        )
+        _element.public_ip_address_v6 = AAZStrType(
+            serialized_name="publicIpAddressV6",
             flags={"read_only": True},
         )
 

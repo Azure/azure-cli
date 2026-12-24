@@ -19,12 +19,15 @@ class Create(AAZCommand):
 
     :example: Create an Azure network virtual appliance.
         az network virtual-appliance create -n MyName -g MyRG --vhub {vhubID} --vendor "barracudasdwanrelease" --scale-unit 2 -v latest --asn 10000 --init-config "echo $hello" --boot-blobs {blobUrl1} {blobUrl2} --cloud-blobs {blobUrl3} {blobUrl4}
+
+    :example: Create a dual-stack Azure network virtual appliance in a virtual hub.
+        az network virtual-appliance create -n MyName -g MyRG --vhub {vhubID} --vendor "ciscosdwan" --scale-unit 2 -v 17.18.02 --asn 65222 --init-config "Hello!World" --address-family IPv4 IPv6
     """
 
     _aaz_info = {
-        "version": "2024-10-01",
+        "version": "2026-01-01",
         "resources": [
-            ["mgmt-plane", "/subscriptions/{}/resourcegroups/{}/providers/microsoft.network/networkvirtualappliances/{}", "2024-10-01"],
+            ["mgmt-plane", "/subscriptions/{}/resourcegroups/{}/providers/microsoft.network/networkvirtualappliances/{}", "2026-01-01"],
         ]
     }
 
@@ -115,6 +118,15 @@ class Create(AAZCommand):
             arg_group="Properties",
             help="Details required for Additional Network Interface.",
         )
+        _args_schema.address_family = AAZListArg(
+            options=["--address-family"],
+            arg_group="Properties",
+            help="The address families to deploy the NVA in. [\"IPv4\", \"IPv6\"] deploys a dual-stack NVA (the vHub/VNet must also be dual-stack). [\"IPv4\"], an empty array, or omitting the field deploys an IPv4-only NVA. The value \"IPv6\" may only appear in combination with \"IPv4\"; standalone [\"IPv6\"] is reserved for future use and is rejected by the service today.",
+            fmt=AAZListArgFormat(
+                unique=True,
+                max_length=2,
+            ),
+        )
         _args_schema.boot_strap_config_blobs = AAZListArg(
             options=["--boot-blobs", "--boot-strap-config-blobs"],
             arg_group="Properties",
@@ -174,6 +186,11 @@ class Create(AAZCommand):
         _element.name = AAZStrArg(
             options=["name"],
             help="Name of additional nic",
+        )
+
+        address_family = cls._args_schema.address_family
+        address_family.Element = AAZStrArg(
+            enum={"IPv4": "IPv4", "IPv6": "IPv6"},
         )
 
         boot_strap_config_blobs = cls._args_schema.boot_strap_config_blobs
@@ -369,7 +386,7 @@ class Create(AAZCommand):
         def query_parameters(self):
             parameters = {
                 **self.serialize_query_param(
-                    "api-version", "2024-10-01",
+                    "api-version", "2026-01-01",
                     required=True,
                 ),
             }
@@ -417,6 +434,7 @@ class Create(AAZCommand):
             properties = _builder.get(".properties")
             if properties is not None:
                 properties.set_prop("additionalNics", AAZListType, ".additional_nics")
+                properties.set_prop("addressFamily", AAZListType, ".address_family")
                 properties.set_prop("bootStrapConfigurationBlobs", AAZListType, ".boot_strap_config_blobs")
                 properties.set_prop("cloudInitConfiguration", AAZStrType, ".cloud_init_config")
                 properties.set_prop("cloudInitConfigurationBlobs", AAZListType, ".cloud_init_config_blobs")
@@ -436,6 +454,10 @@ class Create(AAZCommand):
             if _elements is not None:
                 _elements.set_prop("hasPublicIp", AAZBoolType, ".has_public_ip")
                 _elements.set_prop("name", AAZStrType, ".name")
+
+            address_family = _builder.get(".properties.addressFamily")
+            if address_family is not None:
+                address_family.set_elements(AAZStrType, ".")
 
             boot_strap_configuration_blobs = _builder.get(".properties.bootStrapConfigurationBlobs")
             if boot_strap_configuration_blobs is not None:
@@ -587,8 +609,15 @@ class Create(AAZCommand):
             properties.additional_nics = AAZListType(
                 serialized_name="additionalNics",
             )
+            properties.address_family = AAZListType(
+                serialized_name="addressFamily",
+            )
             properties.address_prefix = AAZStrType(
                 serialized_name="addressPrefix",
+                flags={"read_only": True},
+            )
+            properties.address_prefix_v6 = AAZStrType(
+                serialized_name="addressPrefixV6",
                 flags={"read_only": True},
             )
             properties.boot_strap_configuration_blobs = AAZListType(
@@ -612,6 +641,10 @@ class Create(AAZCommand):
             properties.internet_ingress_public_ips = AAZListType(
                 serialized_name="internetIngressPublicIps",
             )
+            properties.migration_status = AAZObjectType(
+                serialized_name="migrationStatus",
+                flags={"read_only": True},
+            )
             properties.network_profile = AAZObjectType(
                 serialized_name="networkProfile",
             )
@@ -626,6 +659,10 @@ class Create(AAZCommand):
             )
             properties.private_ip_address = AAZStrType(
                 serialized_name="privateIpAddress",
+                flags={"read_only": True},
+            )
+            properties.private_ip_address_v6 = AAZStrType(
+                serialized_name="privateIpAddressV6",
                 flags={"read_only": True},
             )
             properties.provisioning_state = AAZStrType(
@@ -664,6 +701,9 @@ class Create(AAZCommand):
             )
             _element.name = AAZStrType()
 
+            address_family = cls._schema_on_200_201.properties.address_family
+            address_family.Element = AAZStrType()
+
             boot_strap_configuration_blobs = cls._schema_on_200_201.properties.boot_strap_configuration_blobs
             boot_strap_configuration_blobs.Element = AAZStrType()
 
@@ -688,6 +728,17 @@ class Create(AAZCommand):
 
             _element = cls._schema_on_200_201.properties.internet_ingress_public_ips.Element
             _element.id = AAZStrType()
+
+            migration_status = cls._schema_on_200_201.properties.migration_status
+            migration_status.migration_phase = AAZStrType(
+                serialized_name="migrationPhase",
+            )
+            migration_status.migration_phase_status = AAZStrType(
+                serialized_name="migrationPhaseStatus",
+            )
+            migration_status.migration_type = AAZStrType(
+                serialized_name="migrationType",
+            )
 
             network_profile = cls._schema_on_200_201.properties.network_profile
             network_profile.network_interface_configurations = AAZListType(
@@ -775,8 +826,16 @@ class Create(AAZCommand):
                 serialized_name="privateIpAddress",
                 flags={"read_only": True},
             )
+            _element.private_ip_address_v6 = AAZStrType(
+                serialized_name="privateIpAddressV6",
+                flags={"read_only": True},
+            )
             _element.public_ip_address = AAZStrType(
                 serialized_name="publicIpAddress",
+                flags={"read_only": True},
+            )
+            _element.public_ip_address_v6 = AAZStrType(
+                serialized_name="publicIpAddressV6",
                 flags={"read_only": True},
             )
 
