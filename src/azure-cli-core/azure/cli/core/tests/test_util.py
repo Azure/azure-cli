@@ -859,14 +859,17 @@ class TestUploadFile(unittest.TestCase):
         path = os.path.abspath(os.path.join('directory', 'input.txt'))
         parent = os.path.dirname(path)
         handles = {}
-        winapi = mock.Mock()
+        winapi = mock.Mock(GENERIC_READ=0x80000000)
         crt = mock.Mock()
 
-        def create_file(name, _access, share, _security, _creation, options, _template):
+        def create_file(name, access, share, _security, _creation, options, _template):
             if name == path:
+                self.assertEqual(access, winapi.GENERIC_READ)
                 # Windows permits a rename only if every open handle shares delete access.
                 can_replace = all(mode & 0x04 for item, mode in handles.values() if item == parent)
                 self.assertFalse(can_replace, 'The checked parent could be replaced before the final open')
+            elif access & (winapi.GENERIC_READ | 0x01):  # FILE_LIST_DIRECTORY
+                raise PermissionError('Traversal is allowed but directory listing is denied')
             self.assertTrue(options & 0x00200000, 'Open reparse points themselves, not their targets')
             handle = len(handles) + 100
             handles[handle] = (name, share)
