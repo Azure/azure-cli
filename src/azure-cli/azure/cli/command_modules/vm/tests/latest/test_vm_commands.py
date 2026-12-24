@@ -4749,7 +4749,7 @@ class VMCreateCustomDataScenarioTest(ScenarioTest):
 class VMSSCreateAndModify(ScenarioTest):
 
     @AllowLargeResponse()
-    @ResourceGroupPreparer(name_prefix='cli_test_vmss_create_and_modify')
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_create_and_modify', location='denmarkeast')
     def test_vmss_create_and_modify(self):
 
         self.kwargs.update({
@@ -4759,7 +4759,8 @@ class VMSSCreateAndModify(ScenarioTest):
             'vmss2': self.create_random_name('vmss', 10)
         })
 
-        self.cmd('vmss create --admin-password testPassword0 --name {vmss} -g {rg} --admin-username myadmin --image Win2022Datacenter '
+        self.cmd('vmss create --admin-password testPassword0 --name {vmss} -g {rg} --admin-username myadmin '
+                 '--image MicrosoftWindowsServer:WindowsServer:2022-datacenter-g2:latest '
                  '--instance-count {count} --orchestration-mode Uniform --lb-sku Standard --vm-sku Standard_B1ls')
 
         self.cmd('vmss show --name {vmss} -g {rg}', checks=[
@@ -4966,7 +4967,7 @@ class VMSSLifecycleHookEventScenarioTest(ScenarioTest):
 
 class VMSSCreateOptions(ScenarioTest):
     @AllowLargeResponse()
-    @ResourceGroupPreparer(name_prefix='cli_test_vmss_create_options')
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_create_options', location='denmarkeast')
     def test_vmss_create_options(self, resource_group):
 
         self.kwargs.update({
@@ -4979,10 +4980,10 @@ class VMSSCreateOptions(ScenarioTest):
 
         self.cmd('network public-ip create --name {ip} -g {rg}')
 
-        self.cmd('vmss create --image Debian:debian-10:10:latest --admin-password testPassword0 -l westus -g {rg} '
+        self.cmd('vmss create --image Debian:debian-12:12:latest --admin-password testPassword0 -l denmarkeast -g {rg} '
                  '-n {vmss} --disable-overprovision --instance-count {count} --os-disk-caching {caching} '
                  '--upgrade-policy-mode {update} --authentication-type password --admin-username myadmin '
-                 '--public-ip-address {ip} --os-disk-size-gb 40 --data-disk-sizes-gb 1 --vm-sku Standard_D2s_v3 '
+                 '--public-ip-address {ip} --os-disk-size-gb 40 --data-disk-sizes-gb 1 --vm-sku Standard_DS2_v2 '
                  '--computer-name-prefix vmss1 --orchestration-mode Uniform --lb-sku Standard')
         self.cmd('network lb show -g {rg} -n {vmss}lb ',
                  checks=self.check('frontendIPConfigurations[0].publicIPAddress.id.ends_with(@, \'{ip}\')', True))
