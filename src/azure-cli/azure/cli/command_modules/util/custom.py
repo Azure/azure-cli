@@ -227,6 +227,7 @@ def _get_az_cmd_prefix():
 
 def _build_az_command(args):
     """Build a safe command for launching az, including CMD quoting for Windows batch paths."""
+    # TODO: Migrate the manual upgrade and extension relaunch call sites here too.
     import subprocess
     from azure.cli.core.util import get_python_module_cmd
 
