@@ -7476,6 +7476,145 @@ def list_deployment_logs(cmd, resource_group, name, slot=None):
     return response.json() or []
 
 
+_ROLLBACK_REQUEST_TIMEOUT_SECONDS = 120
+_ROLLBACK_DEFAULT_WAIT_TIMEOUT_SECONDS = 600
+_ROLLBACK_POLL_INTERVAL_SECONDS = 2
+_KUDU_DEPLOYMENT_STATUS_FAILED = 3
+_KUDU_DEPLOYMENT_STATUS_SUCCESS = 4
+
+
+def _get_rollback_error_message(response, default_message):
+    try:
+        payload = response.json()
+    except ValueError:
+        return default_message
+    if isinstance(payload, dict) and payload.get('error'):
+        return payload['error']
+    return default_message
+
+
+def _send_rollback_request(cmd, resource_group_name, name, slot, method, path, body=None):
+    import requests
+    from azure.cli.core.util import should_disable_connection_verify
+
+    scm_url = _get_scm_url(cmd, resource_group_name, name, slot)
+    headers = get_scm_site_headers(cmd.cli_ctx, name, resource_group_name, slot)
+    url = '{}/api/deployments/{}'.format(scm_url, path)
+
+    try:
+        response = requests.request(
+            method,
+            url,
+            headers=headers,
+            json=body,
+            timeout=_ROLLBACK_REQUEST_TIMEOUT_SECONDS,
+            verify=not should_disable_connection_verify())
+    except requests.RequestException as ex:
+        raise AzureConnectionError(
+            "Failed to connect to the deployment rollback endpoint for web app '{}'.".format(name)) from ex
+
+    if response.status_code == 404:
+        raise ResourceNotFoundError(
+            'Deployment rollback is not enabled for this web app.',
+            recommendation=(
+                'Deployment rollback is currently limited to Linux web apps on a Premium SKU running '
+                'a supported framework (DOTNETCORE, NODE or PYTHON), and must be enabled for the app.'))
+    if response.status_code == 400:
+        raise BadRequestError(_get_rollback_error_message(
+            response, 'The deployment rollback request was rejected.'))
+    if response.status_code == 401:
+        raise UnauthorizedError('Authentication to the deployment rollback endpoint failed.')
+    if response.status_code == 403:
+        raise ForbiddenError('Access to the deployment rollback endpoint was denied.')
+    if response.status_code == 409:
+        raise UnclassifiedUserFault(_get_rollback_error_message(
+            response, 'Another deployment or rollback is in progress. Please try again later.'))
+    if response.status_code not in (200, 202):
+        raise AzureResponseError(_get_rollback_error_message(
+            response, 'Deployment rollback failed with status code {}.'.format(response.status_code)))
+
+    try:
+        payload = response.json()
+    except ValueError as ex:
+        raise AzureResponseError('The deployment rollback endpoint returned invalid JSON.') from ex
+    if not isinstance(payload, dict):
+        raise AzureResponseError('The deployment rollback endpoint returned an unexpected response.')
+    return response.status_code, payload
+
+
+def list_deployment_rollback_targets(cmd, resource_group_name, name, slot=None):
+    _ensure_linux_webapp(cmd, resource_group_name, name, slot,
+                         command_label="'az webapp deployment rollback'")
+    _, payload = _send_rollback_request(cmd, resource_group_name, name, slot, 'GET', 'rollback/targets')
+    return payload
+
+
+def _wait_for_rollback_deployment(cmd, resource_group_name, name, slot, deployment_id, timeout):
+    import requests
+    from azure.cli.core.util import should_disable_connection_verify
+
+    scm_url = _get_scm_url(cmd, resource_group_name, name, slot)
+    headers = get_scm_site_headers(cmd.cli_ctx, name, resource_group_name, slot)
+    status_url = '{}/api/deployments/{}'.format(scm_url, deployment_id)
+    log_command = 'az webapp log deployment show -n {} -g {} --deployment-id {}{}'.format(
+        name, resource_group_name, deployment_id, ' --slot {}'.format(slot) if slot else '')
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        time.sleep(_ROLLBACK_POLL_INTERVAL_SECONDS)
+        try:
+            response = requests.get(status_url, headers=headers, timeout=_ROLLBACK_REQUEST_TIMEOUT_SECONDS,
+                                    verify=not should_disable_connection_verify())
+        except requests.RequestException as ex:
+            logger.info("Failed to query rollback status, retrying: %s", ex)
+            continue
+        # The deployment record may not exist yet right after the rollback is accepted.
+        if response.status_code != 200:
+            continue
+        try:
+            status = response.json()
+        except ValueError:
+            continue
+        if not isinstance(status, dict):
+            continue
+        if status.get('status') == _KUDU_DEPLOYMENT_STATUS_SUCCESS:
+            return status
+        if status.get('status') == _KUDU_DEPLOYMENT_STATUS_FAILED:
+            raise AzureResponseError(
+                "Rollback deployment '{}' failed. {}".format(deployment_id, status.get('status_text') or ''),
+                recommendation="Run '{}' to view the rollback logs.".format(log_command))
+        if status.get('progress'):
+            logger.info(status['progress'])
+
+    raise AzureResponseError(
+        "Timed out waiting for rollback deployment '{}' to complete; the rollback is still in "
+        "progress.".format(deployment_id),
+        recommendation="Run '{}' to check the rollback progress.".format(log_command))
+
+
+def start_deployment_rollback(cmd, resource_group_name, name, slot=None, target_deployment_id=None,
+                              timeout=None, no_wait=False):
+    _ensure_linux_webapp(cmd, resource_group_name, name, slot,
+                         command_label="'az webapp deployment rollback'")
+    body = {'targetDeploymentId': target_deployment_id} if target_deployment_id else {}
+    status_code, payload = _send_rollback_request(
+        cmd, resource_group_name, name, slot, 'POST', 'rollback', body=body)
+
+    # 200 means the rollback (package pointer swap) completed synchronously.
+    if status_code != 202 or no_wait:
+        return payload
+
+    deployment_id = payload.get('deploymentId')
+    if not deployment_id:
+        raise AzureResponseError('The deployment rollback endpoint did not return a deployment ID.')
+    logger.warning("Rollback deployment '%s' started. Waiting for it to complete...", deployment_id)
+    _wait_for_rollback_deployment(cmd, resource_group_name, name, slot, deployment_id,
+                                  timeout or _ROLLBACK_DEFAULT_WAIT_TIMEOUT_SECONDS)
+    payload['status'] = 'Success'
+    payload['message'] = 'Rollback succeeded'
+    return payload
+
+
 _SECURE_BUILD_TIMEOUT_SECONDS = 330
 
 

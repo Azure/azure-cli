@@ -52,6 +52,8 @@ from azure.cli.command_modules.appservice.custom import (set_deployment_user,
                                                          troubleshoot_deployment,
                                                          show_secure_build_report,
                                                          show_webapp_runtime_version,
+                                                         list_deployment_rollback_targets,
+                                                         start_deployment_rollback,
                                                          _log_secure_build_report_summary,
                                                          _render_secure_build_table_report,
                                                          _terminal_hyperlink,
@@ -401,6 +403,100 @@ class TestWebappOutputTransformers(unittest.TestCase):
         result = transform_web_output({'name': 'app', 'state': 'Running'})
 
         self.assertEqual(result, {'name': 'app', 'state': 'Running'})
+
+
+class TestDeploymentRollbackMocked(unittest.TestCase):
+
+    def setUp(self):
+        patches = [
+            mock.patch('azure.cli.core.util.should_disable_connection_verify', return_value=False),
+            mock.patch('azure.cli.command_modules.appservice.custom.get_scm_site_headers',
+                       return_value={'Authorization': 'Bearer token'}),
+            mock.patch('azure.cli.command_modules.appservice.custom._get_scm_url',
+                       return_value='https://myapp.scm.azurewebsites.net'),
+            mock.patch('azure.cli.command_modules.appservice.custom._ensure_linux_webapp'),
+            mock.patch('azure.cli.command_modules.appservice.custom.time.sleep'),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    @staticmethod
+    def _response(status_code, payload=None):
+        response = mock.MagicMock(status_code=status_code)
+        response.json.return_value = payload
+        return response
+
+    @mock.patch('requests.request')
+    def test_list_targets_returns_payload(self, request_mock):
+        payload = {'available': True, 'targets': [{'deploymentId': 'abc'}]}
+        request_mock.return_value = self._response(200, payload)
+
+        result = list_deployment_rollback_targets(_get_test_cmd(), 'myRG', 'myApp')
+
+        self.assertEqual(result, payload)
+        request_mock.assert_called_once_with(
+            'GET', 'https://myapp.scm.azurewebsites.net/api/deployments/rollback/targets',
+            headers={'Authorization': 'Bearer token'}, json=None, timeout=120, verify=True)
+
+    @mock.patch('requests.request')
+    def test_rollback_feature_disabled_raises_not_found(self, request_mock):
+        request_mock.return_value = self._response(404, {'error': 'Deployment rollback feature is disabled'})
+
+        with self.assertRaises(ResourceNotFoundError):
+            start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp')
+
+    @mock.patch('requests.request')
+    def test_start_bad_target_surfaces_kudu_error(self, request_mock):
+        request_mock.return_value = self._response(400, {'error': "Target deployment 'x' not found"})
+
+        with self.assertRaisesRegex(Exception, "Target deployment 'x' not found"):
+            start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp', target_deployment_id='x')
+        self.assertEqual(request_mock.call_args.kwargs['json'], {'targetDeploymentId': 'x'})
+
+    @mock.patch('requests.get')
+    @mock.patch('requests.request')
+    def test_start_sync_rollback_does_not_poll(self, request_mock, get_mock):
+        payload = {'status': 'Success', 'deploymentId': 'r1'}
+        request_mock.return_value = self._response(200, payload)
+
+        result = start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp')
+
+        self.assertEqual(result, payload)
+        self.assertEqual(request_mock.call_args.kwargs['json'], {})
+        get_mock.assert_not_called()
+
+    @mock.patch('requests.get')
+    @mock.patch('requests.request')
+    def test_start_async_rollback_no_wait_does_not_poll(self, request_mock, get_mock):
+        request_mock.return_value = self._response(202, {'status': 'InProgress', 'deploymentId': 'r1'})
+
+        result = start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp', no_wait=True)
+
+        self.assertEqual(result['status'], 'InProgress')
+        get_mock.assert_not_called()
+
+    @mock.patch('requests.get')
+    @mock.patch('requests.request')
+    def test_start_async_rollback_waits_for_success(self, request_mock, get_mock):
+        request_mock.return_value = self._response(202, {'status': 'InProgress', 'deploymentId': 'r1'})
+        get_mock.side_effect = [self._response(404), self._response(200, {'status': 1}),
+                                self._response(200, {'status': 4})]
+
+        result = start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp')
+
+        self.assertEqual(result['status'], 'Success')
+        self.assertEqual(get_mock.call_count, 3)
+        self.assertEqual(get_mock.call_args.args[0], 'https://myapp.scm.azurewebsites.net/api/deployments/r1')
+
+    @mock.patch('requests.get')
+    @mock.patch('requests.request')
+    def test_start_async_rollback_failure_raises(self, request_mock, get_mock):
+        request_mock.return_value = self._response(202, {'status': 'InProgress', 'deploymentId': 'r1'})
+        get_mock.return_value = self._response(200, {'status': 3, 'status_text': 'extract failed'})
+
+        with self.assertRaisesRegex(AzureResponseError, 'extract failed'):
+            start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp')
 
 
 class TestSecureBuildMocked(unittest.TestCase):

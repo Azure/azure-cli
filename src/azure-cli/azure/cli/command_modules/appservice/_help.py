@@ -2407,6 +2407,34 @@ examples:
         az webapp deployment user show
 """
 
+helps['webapp deployment rollback'] = """
+type: group
+short-summary: Roll back a Linux web app to the content of a previous deployment.
+long-summary: >
+    Deployment rollback is only available for Linux web apps on a Premium SKU running a supported framework
+    (DOTNETCORE, NODE or PYTHON) where the feature has been enabled.
+"""
+
+helps['webapp deployment rollback list-targets'] = """
+type: command
+short-summary: List the previous deployments that a web app can be rolled back to.
+examples:
+  - name: List the rollback targets of a web app.
+    text: az webapp deployment rollback list-targets --name MyWebApp --resource-group MyResourceGroup
+  - name: List the rollback targets of a web app slot.
+    text: az webapp deployment rollback list-targets --name MyWebApp --resource-group MyResourceGroup --slot staging
+"""
+
+helps['webapp deployment rollback start'] = """
+type: command
+short-summary: Roll back a web app to a previous deployment.
+examples:
+  - name: Roll back a web app to its most recent previous deployment.
+    text: az webapp deployment rollback start --name MyWebApp --resource-group MyResourceGroup
+  - name: Roll back a web app to a specific previous deployment without waiting for completion.
+    text: az webapp deployment rollback start --name MyWebApp --resource-group MyResourceGroup --target-deployment-id MyDeploymentId --no-wait
+"""
+
 helps['webapp deployment github-actions'] = """
 type: group
 short-summary: Configure GitHub Actions for a webapp
