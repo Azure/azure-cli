@@ -43,7 +43,7 @@ _CODING_AGENT_RULES = (
     ('amp', (('AMP_HOME', None),)),
     ('qwen', (('QWEN_CODE', None),)),
     ('droid', (('DROID_CLI', None),)),
-    ('opencode', (('OPENCODE', None),)),
+    ('opencode', (('OPENCODE_AI', None), ('OPENCODE', '1'), ('OPENCODE_PID', None))),
     ('zed', (('ZED_ENVIRONMENT', None), ('ZED_TERM', None))),
     ('kimi', (('KIMI_CLI', None),)),
     ('openhands', (('OR_APP_NAME', 'openhands'),)),
@@ -56,6 +56,8 @@ _CODING_AGENT_RULES = (
     ('antigravity', (('ANTIGRAVITY_AGENT', None),)),
     ('generic_agent', (('AGENT_CLI', None),)),
 )
+# Markers that match when set, even to an empty value
+_CODING_AGENT_EMPTY_VALUE_MARKERS = ('OPENCODE_PID',)
 
 
 class TelemetrySession:  # pylint: disable=too-many-instance-attributes
@@ -629,7 +631,9 @@ def _get_coding_agents(environment=None):
             continue
         for variable, expected in conditions:
             value = environment.get(variable)
-            if value and (expected is None or (value.isascii() and value.lower() == expected)):
+            if value is None or (not value and variable not in _CODING_AGENT_EMPTY_VALUE_MARKERS):
+                continue
+            if (expected is None or (value.isascii() and value.lower() == expected)):
                 agents.append(label)
                 break
     return ', '.join(agents)
