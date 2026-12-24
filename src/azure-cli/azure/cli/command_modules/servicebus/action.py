@@ -69,7 +69,7 @@ class AlertAddVirtualNetwork(argparse._AppendAction):
             else:
                 raise InvalidArgumentValueError("Invalid Argument for:'{}' Only allowed arguments are 'id, ignore-missing-endpoint'".format(option_string))
 
-        if VirtualNetworkList["id"] is None:
+        if not VirtualNetworkList.get("id"):
             raise CLIError('id is mandatory properties')
 
         return VirtualNetworkList
