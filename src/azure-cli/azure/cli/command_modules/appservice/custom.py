@@ -4598,7 +4598,15 @@ def get_azure_storage_accounts(cmd, resource_group_name, name, slot=None):
 
 
 def _fill_ftp_publishing_url(cmd, webapp, resource_group_name, name, slot=None):
-    profiles = list_publish_profiles(cmd, resource_group_name, name, slot)
+    try:
+        profiles = list_publish_profiles(cmd, resource_group_name, name, slot)
+    except HttpResponseError as ex:
+        # Read-only roles such as Reader lack publishxml/action, and the FTP URL is optional.
+        if ex.status_code != 403:
+            raise
+        logger.warning("Unable to retrieve the publishing profile due to insufficient permissions "
+                       "('Microsoft.Web/sites/publishxml/action'). 'ftpPublishingUrl' will be omitted.")
+        return webapp
     try:
         url = next(p['publishUrl'] for p in profiles if p['publishMethod'] == 'FTP')
         # Support both dict-style (new SDK) and attribute-style (old SDK) access

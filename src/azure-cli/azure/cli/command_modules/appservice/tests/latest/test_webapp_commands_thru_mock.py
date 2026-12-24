@@ -1283,6 +1283,27 @@ class TestWebappMocked(unittest.TestCase):
         self.assertTrue(rename_mock.called)
         self.assertTrue(file_ftp_mock.called)
 
+    @mock.patch('azure.cli.command_modules.appservice.custom.list_publish_profiles', autospec=True)
+    def test_fill_ftp_publishing_url_skips_on_forbidden(self, list_profiles_mock):
+        from azure.cli.command_modules.appservice.custom import _fill_ftp_publishing_url
+        resp = FakedResponse(403)
+        setattr(resp, 'reason', 'error')
+        list_profiles_mock.side_effect = HttpResponseError(response=resp)
+        webapp = {}
+        with self.assertLogs('cli.azure.cli.command_modules.appservice.custom', level='WARNING'):
+            result = _fill_ftp_publishing_url(mock.MagicMock(), webapp, 'myRG', 'myweb')
+        self.assertIs(webapp, result)
+        self.assertNotIn('ftpPublishingUrl', result)
+
+    @mock.patch('azure.cli.command_modules.appservice.custom.list_publish_profiles', autospec=True)
+    def test_fill_ftp_publishing_url_raises_other_errors(self, list_profiles_mock):
+        from azure.cli.command_modules.appservice.custom import _fill_ftp_publishing_url
+        resp = FakedResponse(500)
+        setattr(resp, 'reason', 'error')
+        list_profiles_mock.side_effect = HttpResponseError(response=resp)
+        with self.assertRaises(HttpResponseError):
+            _fill_ftp_publishing_url(mock.MagicMock(), {}, 'myRG', 'myweb')
+
     @mock.patch('azure.cli.command_modules.appservice.custom._generic_site_operation', autospec=True)
     def test_sync_repository_skip_bad_error(self, site_op_mock):
         resp = FakedResponse(200)  # because of bad spec, sdk throws on 200.
