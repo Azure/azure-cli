@@ -182,8 +182,7 @@ def upgrade_version(cmd, update_all=None, yes=None, allow_preview=None):  # pyli
     importlib.reload(subprocess)
     importlib.reload(json)
 
-    az_cmd_prefix = _get_az_cmd_prefix()
-    version_result = subprocess.check_output(az_cmd_prefix + ['version', '-o', 'json'])
+    version_result = subprocess.check_output(_get_az_command(['version', '-o', 'json']))
     version_json = json.loads(version_result)
     new_version = version_json['azure-cli-core']
 
@@ -198,31 +197,33 @@ def upgrade_version(cmd, update_all=None, yes=None, allow_preview=None):  # pyli
     for ext_name in exts:
         try:
             logger.warning("Checking update for %s", ext_name)
-            cmds = az_cmd_prefix + ['extension', 'update', '-n', ext_name]
+            cmd_args = ['extension', 'update', '-n', ext_name]
             if allow_preview is not None:
-                cmds += ["--allow-preview", str(allow_preview)]
-            subprocess.call(cmds)
+                cmd_args += ["--allow-preview", str(allow_preview)]
+            subprocess.call(_get_az_command(cmd_args))
         except Exception as ex:  # pylint: disable=broad-except
             msg = "Extension {} update failed during az upgrade. {}".format(ext_name, str(ex))
             raise CLIError(msg)
     logger.warning("Upgrade finished.")
 
 
-def _get_az_cmd_prefix():
-    """Return an absolute-path command prefix for spawning 'az', so nothing is resolved from the CWD (CWE-427).
-    On Windows, az.cmd runs through cmd.exe. Fall back to the current interpreter if either can't be resolved.
+def _get_az_command(args):
+    """Build a command to spawn 'az' without resolving it from the CWD (CWE-427).
+    On Windows, return a command line string so cmd.exe preserves quotes around the batch-file path.
     """
     import platform
+    import subprocess
     from azure.cli.core.util import get_safe_executable_path, get_python_module_cmd
 
     az_path = get_safe_executable_path('az')
     if platform.system() == 'Windows':
         cmd_path = get_safe_executable_path('cmd.exe')
         if az_path and cmd_path:
-            return [cmd_path, '/c', az_path]
+            return '{} /s /c ""{}" {}"'.format(
+                subprocess.list2cmdline([cmd_path]), az_path, subprocess.list2cmdline(args))
     elif az_path:
-        return [az_path]
-    return get_python_module_cmd('azure.cli')
+        return [az_path] + args
+    return get_python_module_cmd('azure.cli') + args
 
 
 def _upgrade_on_windows():

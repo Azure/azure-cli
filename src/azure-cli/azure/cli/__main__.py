@@ -83,11 +83,11 @@ finally:
                 if 'pypi' in VERSIONS['versions']['core'] and parse(VERSIONS['versions']['core']['local']) < parse(VERSIONS['versions']['core']['pypi']):  # pylint: disable=line-too-long
                     import subprocess
                     from azure.cli.core.azclierror import UnclassifiedUserFault  # pylint: disable=ungrouped-imports
-                    from azure.cli.command_modules.util.custom import _get_az_cmd_prefix
+                    from azure.cli.command_modules.util.custom import _get_az_command
                     logger.warning("New Azure CLI version available. Running 'az upgrade' to update automatically.")
                     update_all = az_cli.config.getboolean('auto-upgrade', 'all', True)
                     prompt = az_cli.config.getboolean('auto-upgrade', 'prompt', True)
-                    cmd = _get_az_cmd_prefix() + ['upgrade', '--all', str(update_all)]
+                    cmd_args = ['upgrade', '--all', str(update_all)]
                     az_upgrade_run = False
                     upgrade_exit_code = None
                     if prompt:
@@ -102,11 +102,11 @@ finally:
                             logger.warning(err_msg)
                             telemetry.set_exception(UnclassifiedUserFault(err_msg), fault_type='auto-upgrade-failed')
                         else:
-                            upgrade_exit_code = subprocess.call(cmd)
+                            upgrade_exit_code = subprocess.call(_get_az_command(cmd_args))
                     else:
                         devnull = open(os.devnull, 'w')
-                        cmd.append('-y')
-                        upgrade_exit_code = subprocess.call(cmd, stdout=devnull)
+                        cmd_args.append('-y')
+                        upgrade_exit_code = subprocess.call(_get_az_command(cmd_args), stdout=devnull)
                     if az_upgrade_run and upgrade_exit_code != 0:
                         err_msg = "Auto upgrade failed with exit code {}".format(exit_code)
                         logger.warning(err_msg)
