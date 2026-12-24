@@ -9122,6 +9122,57 @@ class NetworkSecurityPartnerProviderScenarioTest(ScenarioTest):
         self.cmd('network security-partner-provider delete -n {name} -g {rg}')
 
 
+class NetworkVirtualApplianceVhubScenarioTest(ScenarioTest):
+    FILTER_HEADERS = ScenarioTest.FILTER_HEADERS + ['x-ms-operation-identifier']
+
+    @AllowLargeResponse()
+    @ResourceGroupPreparer(location='australiaeast', name_prefix='test_nva_vhub_dual_stack')
+    def test_network_virtual_appliance_vhub_address_family(self, resource_group):
+        import json
+        from time import sleep
+
+        self.kwargs.update({
+            'vwan': 'cli-nva-vwan-v6',
+            'vhub': 'cli-nva-vhub-v6',
+            'name': 'cli-nva-dual-stack',
+            'vwan_properties': '{"type": "Standard"}',
+        })
+        vwan = self.cmd("resource create -g {rg} -n {vwan} -l australiaeast "
+                        "--resource-type Microsoft.Network/virtualWans --api-version 2026-01-01 "
+                        "--properties '{vwan_properties}'").get_output_in_json()
+        self.kwargs['vhub_id'] = resource_id(
+            subscription=self.get_subscription_id(), resource_group=resource_group,
+            namespace='Microsoft.Network', type='virtualHubs', name=self.kwargs['vhub'])
+        self.kwargs['vhub_body'] = json.dumps({
+            'location': 'australiaeast',
+            'properties': {
+                'virtualWan': {'id': vwan['id']},
+                'addressPrefix': '10.30.0.0/16',
+                'addressPrefixV6': 'fd00:db8:30::/56',
+                'sku': 'Standard',
+            },
+        })
+        # The virtual-wan extension does not yet expose the IPv6 prefix on create.
+        self.cmd("resource create --id {vhub_id} --api-version 2026-01-01 "
+                 "--is-full-object --properties '{vhub_body}'")
+        self.cmd("resource wait --ids {vhub_id} --api-version 2026-01-01 "
+                 "--custom \"properties.provisioningState=='Succeeded' && properties.routingState=='Provisioned'\"")
+        self.cmd('network virtual-appliance create -g {rg} -n {name} --vhub {vhub_id} '
+                 '--vendor fortinet-sdwan-and-ngfw --scale-unit 2 -v 7.6.8 --asn 65222 '
+                 '--address-family ipv4 ipv6', checks=[
+                     self.check('addressFamily', ['IPv4', 'IPv6']),
+                     self.check('provisioningState', 'Succeeded'),
+                 ])
+        self.cmd('network virtual-appliance show -g {rg} -n {name}', checks=[
+            self.check('addressFamily', ['IPv4', 'IPv6']),
+            self.exists('addressPrefixV6'),
+        ])
+        # Backend VMs can still be updating after NVA provisioning succeeds.
+        sleep(15 * 60)
+        self.cmd("network virtual-appliance update -g {rg} -n {name} --address-family '[IPv4,IPv6]'",
+                 checks=[self.check('addressFamily', ['IPv4', 'IPv6'])])
+
+
 class NetworkVirtualApplianceScenarioTest(ScenarioTest):
     def setUp(self):
         super().setUp()
@@ -9574,6 +9625,7 @@ class NetworkVirtualApplianceMigrationScenarioTest(ScenarioTest):
                  ])
 
 class NetworkVirtualApplianceVnetScenarioTest(ScenarioTest):
+    FILTER_HEADERS = ScenarioTest.FILTER_HEADERS + ['x-ms-operation-identifier']
 
     @AllowLargeResponse()
     @ResourceGroupPreparer(location='eastus2euap', name_prefix='test_nva_vnet')
@@ -9755,7 +9807,6 @@ class NetworkVirtualApplianceVnetScenarioTest(ScenarioTest):
         # ------- (8) verify deletion -------
         self.cmd('network virtual-appliance show -n {name} -g {rg}', expect_failure=True)
 
-    @live_only()  # requires a subscription enabled for managed NVA in VNet with IPv6
     @AllowLargeResponse()
     @ResourceGroupPreparer(location='australiaeast', name_prefix='test_nva_vnet_dual_stack')
     def test_network_virtual_appliance_vnet_address_family(self, resource_group):
