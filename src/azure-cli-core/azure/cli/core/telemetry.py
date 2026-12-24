@@ -43,7 +43,7 @@ _CODING_AGENT_RULES = (
     ('amp', (('AMP_HOME', None),)),
     ('qwen', (('QWEN_CODE', None),)),
     ('droid', (('DROID_CLI', None),)),
-    ('opencode', (('OPENCODE', '1'), ('OPENCODE_PID', None))),
+    ('opencode', (('OPENCODE_AI', None), ('OPENCODE', '1'), ('OPENCODE_PID', None))),
     ('zed', (('ZED_ENVIRONMENT', None), ('ZED_TERM', None))),
     ('kimi', (('KIMI_CLI', None),)),
     ('openhands', (('OR_APP_NAME', 'openhands'),)),

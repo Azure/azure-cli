@@ -127,6 +127,10 @@ class TestCodingAgentDetection(unittest.TestCase):
                 with self.subTest(marker=marker):
                     self.assertEqual(self.detect({marker: ''}), label)
 
+    def test_opencode_ai_marker_requires_nonempty_value(self):
+        self.assertEqual(self.detect({'OPENCODE_AI': '1'}), 'opencode')
+        self.assertEqual(self.detect({'OPENCODE_AI': ''}), '')
+
     def test_exact_markers_accept_ascii_case_changes(self):
         for label, marker, value in self.exact_markers:
             for candidate in (value, value.upper(), value.swapcase(), value.title()):
