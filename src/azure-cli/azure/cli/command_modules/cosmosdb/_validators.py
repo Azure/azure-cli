@@ -319,8 +319,9 @@ def _parse_resource_path(resource,
                          account_name=None):
     """Returns a properly formatted role definition or assignment id or scope. If scope, type=None."""
     import re
+    # Resource IDs are case-insensitive, so "resourcegroups" or "Microsoft.DocumentDb" must match too.
     regex = "/subscriptions/(?P<subscription>.*)/resourceGroups/(?P<resource_group>.*)/providers/" \
-            "Microsoft.DocumentDB/databaseAccounts/(?P<database_account>.*)"
+            "Microsoft\\.DocumentDB/databaseAccounts/(?P<database_account>.*)"
     formatted = "/subscriptions/{0}/resourceGroups/{1}/providers/Microsoft.DocumentDB/databaseAccounts/{2}"
 
     if resource_type is not None:
@@ -330,13 +331,13 @@ def _parse_resource_path(resource,
     formatted += "{3}"
 
     if to_fully_qualified:
-        result = re.match(regex, resource)
+        result = re.match(regex, resource, re.IGNORECASE)
         if result is not None:
             return resource
 
         return formatted.format(subscription_id, resource_group_name, account_name, resource)
 
-    result = re.match(regex, resource)
+    result = re.match(regex, resource, re.IGNORECASE)
     if result is None:
         return resource
 
