@@ -51,12 +51,12 @@ class List(AAZCommand):
 
     def _execute_operations(self):
         self.pre_operations()
-        condition_0 = has_value(self.ctx.args.resource_group) and has_value(self.ctx.subscription_id)
-        condition_1 = has_value(self.ctx.subscription_id) and has_value(self.ctx.args.resource_group) is not True
+        condition_0 = has_value(self.ctx.subscription_id) and has_value(self.ctx.args.resource_group) is not True
+        condition_1 = has_value(self.ctx.args.resource_group) and has_value(self.ctx.subscription_id)
         if condition_0:
-            self.VirtualMachineScaleSetsList(ctx=self.ctx)()
-        if condition_1:
             self.VirtualMachineScaleSetsListAll(ctx=self.ctx)()
+        if condition_1:
+            self.VirtualMachineScaleSetsList(ctx=self.ctx)()
         self.post_operations()
 
     @register_callback
@@ -71,6 +71,1306 @@ class List(AAZCommand):
         result = self.deserialize_output(self.ctx.vars.instance.value, client_flatten=True)
         next_link = self.deserialize_output(self.ctx.vars.instance.next_link)
         return result, next_link
+
+    class VirtualMachineScaleSetsListAll(AAZHttpOperation):
+        CLIENT_TYPE = "MgmtClient"
+
+        def __call__(self, *args, **kwargs):
+            request = self.make_request()
+            session = self.client.send_request(request=request, stream=False, **kwargs)
+            if session.http_response.status_code in [200]:
+                return self.on_200(session)
+
+            return self.on_error(session.http_response)
+
+        @property
+        def url(self):
+            return self.client.format_url(
+                "/subscriptions/{subscriptionId}/providers/Microsoft.Compute/virtualMachineScaleSets",
+                **self.url_parameters
+            )
+
+        @property
+        def method(self):
+            return "GET"
+
+        @property
+        def error_format(self):
+            return "ODataV4Format"
+
+        @property
+        def url_parameters(self):
+            parameters = {
+                **self.serialize_url_param(
+                    "subscriptionId", self.ctx.subscription_id,
+                    required=True,
+                ),
+            }
+            return parameters
+
+        @property
+        def query_parameters(self):
+            parameters = {
+                **self.serialize_query_param(
+                    "api-version", "2026-04-01",
+                    required=True,
+                ),
+            }
+            return parameters
+
+        @property
+        def header_parameters(self):
+            parameters = {
+                **self.serialize_header_param(
+                    "Accept", "application/json",
+                ),
+            }
+            return parameters
+
+        def on_200(self, session):
+            data = self.deserialize_http_content(session)
+            self.ctx.set_var(
+                "instance",
+                data,
+                schema_builder=self._build_schema_on_200
+            )
+
+        _schema_on_200 = None
+
+        @classmethod
+        def _build_schema_on_200(cls):
+            if cls._schema_on_200 is not None:
+                return cls._schema_on_200
+
+            cls._schema_on_200 = AAZObjectType()
+
+            _schema_on_200 = cls._schema_on_200
+            _schema_on_200.next_link = AAZStrType(
+                serialized_name="nextLink",
+            )
+            _schema_on_200.value = AAZListType(
+                flags={"required": True},
+            )
+
+            value = cls._schema_on_200.value
+            value.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.extended_location = AAZObjectType(
+                serialized_name="extendedLocation",
+            )
+            _element.id = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.identity = AAZIdentityObjectType()
+            _element.location = AAZStrType(
+                flags={"required": True},
+            )
+            _element.name = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.placement = AAZObjectType()
+            _element.plan = AAZObjectType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.sku = AAZObjectType()
+            _element.system_data = AAZObjectType(
+                serialized_name="systemData",
+                flags={"read_only": True},
+            )
+            _element.tags = AAZDictType()
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.zones = AAZListType()
+
+            extended_location = cls._schema_on_200.value.Element.extended_location
+            extended_location.name = AAZStrType()
+            extended_location.type = AAZStrType()
+
+            identity = cls._schema_on_200.value.Element.identity
+            identity.principal_id = AAZStrType(
+                serialized_name="principalId",
+                flags={"read_only": True},
+            )
+            identity.tenant_id = AAZStrType(
+                serialized_name="tenantId",
+                flags={"read_only": True},
+            )
+            identity.type = AAZStrType()
+            identity.user_assigned_identities = AAZDictType(
+                serialized_name="userAssignedIdentities",
+            )
+
+            user_assigned_identities = cls._schema_on_200.value.Element.identity.user_assigned_identities
+            user_assigned_identities.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.identity.user_assigned_identities.Element
+            _element.client_id = AAZStrType(
+                serialized_name="clientId",
+                flags={"read_only": True},
+            )
+            _element.principal_id = AAZStrType(
+                serialized_name="principalId",
+                flags={"read_only": True},
+            )
+
+            placement = cls._schema_on_200.value.Element.placement
+            placement.exclude_zones = AAZListType(
+                serialized_name="excludeZones",
+            )
+            placement.include_zones = AAZListType(
+                serialized_name="includeZones",
+            )
+            placement.zone_placement_policy = AAZStrType(
+                serialized_name="zonePlacementPolicy",
+            )
+
+            exclude_zones = cls._schema_on_200.value.Element.placement.exclude_zones
+            exclude_zones.Element = AAZStrType()
+
+            include_zones = cls._schema_on_200.value.Element.placement.include_zones
+            include_zones.Element = AAZStrType()
+
+            plan = cls._schema_on_200.value.Element.plan
+            plan.name = AAZStrType()
+            plan.product = AAZStrType()
+            plan.promotion_code = AAZStrType(
+                serialized_name="promotionCode",
+            )
+            plan.publisher = AAZStrType()
+
+            properties = cls._schema_on_200.value.Element.properties
+            properties.additional_capabilities = AAZObjectType(
+                serialized_name="additionalCapabilities",
+            )
+            properties.automatic_repairs_policy = AAZObjectType(
+                serialized_name="automaticRepairsPolicy",
+            )
+            properties.constrained_maximum_capacity = AAZBoolType(
+                serialized_name="constrainedMaximumCapacity",
+            )
+            properties.do_not_run_extensions_on_overprovisioned_v_ms = AAZBoolType(
+                serialized_name="doNotRunExtensionsOnOverprovisionedVMs",
+            )
+            properties.external_health_policy = AAZObjectType(
+                serialized_name="externalHealthPolicy",
+            )
+            properties.high_speed_interconnect_placement = AAZStrType(
+                serialized_name="highSpeedInterconnectPlacement",
+            )
+            properties.host_group = AAZObjectType(
+                serialized_name="hostGroup",
+            )
+            _ListHelper._build_schema_common_sub_resource_read(properties.host_group)
+            properties.lifecycle_hooks_profile = AAZObjectType(
+                serialized_name="lifecycleHooksProfile",
+            )
+            properties.orchestration_mode = AAZStrType(
+                serialized_name="orchestrationMode",
+            )
+            properties.overprovision = AAZBoolType()
+            properties.platform_fault_domain_count = AAZIntType(
+                serialized_name="platformFaultDomainCount",
+            )
+            properties.priority_mix_policy = AAZObjectType(
+                serialized_name="priorityMixPolicy",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.proximity_placement_group = AAZObjectType(
+                serialized_name="proximityPlacementGroup",
+            )
+            _ListHelper._build_schema_common_sub_resource_read(properties.proximity_placement_group)
+            properties.resiliency_policy = AAZObjectType(
+                serialized_name="resiliencyPolicy",
+            )
+            properties.scale_in_policy = AAZObjectType(
+                serialized_name="scaleInPolicy",
+            )
+            properties.scheduled_events_policy = AAZObjectType(
+                serialized_name="scheduledEventsPolicy",
+            )
+            properties.single_placement_group = AAZBoolType(
+                serialized_name="singlePlacementGroup",
+            )
+            properties.sku_profile = AAZObjectType(
+                serialized_name="skuProfile",
+            )
+            properties.spot_restore_policy = AAZObjectType(
+                serialized_name="spotRestorePolicy",
+            )
+            properties.time_created = AAZStrType(
+                serialized_name="timeCreated",
+                flags={"read_only": True},
+            )
+            properties.unique_id = AAZStrType(
+                serialized_name="uniqueId",
+                flags={"read_only": True},
+            )
+            properties.upgrade_policy = AAZObjectType(
+                serialized_name="upgradePolicy",
+            )
+            properties.virtual_machine_profile = AAZObjectType(
+                serialized_name="virtualMachineProfile",
+            )
+            properties.zonal_platform_fault_domain_align_mode = AAZStrType(
+                serialized_name="zonalPlatformFaultDomainAlignMode",
+            )
+            properties.zone_balance = AAZBoolType(
+                serialized_name="zoneBalance",
+            )
+
+            additional_capabilities = cls._schema_on_200.value.Element.properties.additional_capabilities
+            additional_capabilities.enable_fips1403_encryption = AAZBoolType(
+                serialized_name="enableFips1403Encryption",
+            )
+            additional_capabilities.hibernation_enabled = AAZBoolType(
+                serialized_name="hibernationEnabled",
+            )
+            additional_capabilities.ultra_ssd_enabled = AAZBoolType(
+                serialized_name="ultraSSDEnabled",
+            )
+
+            automatic_repairs_policy = cls._schema_on_200.value.Element.properties.automatic_repairs_policy
+            automatic_repairs_policy.enabled = AAZBoolType()
+            automatic_repairs_policy.grace_period = AAZStrType(
+                serialized_name="gracePeriod",
+            )
+            automatic_repairs_policy.repair_action = AAZStrType(
+                serialized_name="repairAction",
+            )
+
+            external_health_policy = cls._schema_on_200.value.Element.properties.external_health_policy
+            external_health_policy.enabled = AAZBoolType()
+            external_health_policy.expiry_duration = AAZStrType(
+                serialized_name="expiryDuration",
+            )
+            external_health_policy.grace_period = AAZStrType(
+                serialized_name="gracePeriod",
+            )
+
+            lifecycle_hooks_profile = cls._schema_on_200.value.Element.properties.lifecycle_hooks_profile
+            lifecycle_hooks_profile.lifecycle_hooks = AAZListType(
+                serialized_name="lifecycleHooks",
+            )
+
+            lifecycle_hooks = cls._schema_on_200.value.Element.properties.lifecycle_hooks_profile.lifecycle_hooks
+            lifecycle_hooks.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.properties.lifecycle_hooks_profile.lifecycle_hooks.Element
+            _element.default_action = AAZStrType(
+                serialized_name="defaultAction",
+            )
+            _element.type = AAZStrType()
+            _element.wait_duration = AAZStrType(
+                serialized_name="waitDuration",
+            )
+
+            priority_mix_policy = cls._schema_on_200.value.Element.properties.priority_mix_policy
+            priority_mix_policy.base_regular_priority_count = AAZIntType(
+                serialized_name="baseRegularPriorityCount",
+            )
+            priority_mix_policy.regular_priority_percentage_above_base = AAZIntType(
+                serialized_name="regularPriorityPercentageAboveBase",
+            )
+
+            resiliency_policy = cls._schema_on_200.value.Element.properties.resiliency_policy
+            resiliency_policy.automatic_zone_rebalancing_policy = AAZObjectType(
+                serialized_name="automaticZoneRebalancingPolicy",
+            )
+            resiliency_policy.operation_recovery_settings = AAZObjectType(
+                serialized_name="operationRecoverySettings",
+            )
+            resiliency_policy.resilient_vm_creation_policy = AAZObjectType(
+                serialized_name="resilientVMCreationPolicy",
+            )
+            resiliency_policy.resilient_vm_deletion_policy = AAZObjectType(
+                serialized_name="resilientVMDeletionPolicy",
+            )
+            resiliency_policy.zone_allocation_policy = AAZObjectType(
+                serialized_name="zoneAllocationPolicy",
+            )
+
+            automatic_zone_rebalancing_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.automatic_zone_rebalancing_policy
+            automatic_zone_rebalancing_policy.enabled = AAZBoolType()
+            automatic_zone_rebalancing_policy.rebalance_behavior = AAZStrType(
+                serialized_name="rebalanceBehavior",
+            )
+            automatic_zone_rebalancing_policy.rebalance_strategy = AAZStrType(
+                serialized_name="rebalanceStrategy",
+            )
+
+            operation_recovery_settings = cls._schema_on_200.value.Element.properties.resiliency_policy.operation_recovery_settings
+            operation_recovery_settings.reimage_recovery_policy = AAZObjectType(
+                serialized_name="reimageRecoveryPolicy",
+            )
+            operation_recovery_settings.restart_recovery_policy = AAZObjectType(
+                serialized_name="restartRecoveryPolicy",
+            )
+            operation_recovery_settings.start_recovery_policy = AAZObjectType(
+                serialized_name="startRecoveryPolicy",
+            )
+
+            reimage_recovery_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.operation_recovery_settings.reimage_recovery_policy
+            reimage_recovery_policy.enabled = AAZBoolType()
+
+            restart_recovery_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.operation_recovery_settings.restart_recovery_policy
+            restart_recovery_policy.enabled = AAZBoolType()
+
+            start_recovery_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.operation_recovery_settings.start_recovery_policy
+            start_recovery_policy.enabled = AAZBoolType()
+
+            resilient_vm_creation_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.resilient_vm_creation_policy
+            resilient_vm_creation_policy.enabled = AAZBoolType()
+
+            resilient_vm_deletion_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.resilient_vm_deletion_policy
+            resilient_vm_deletion_policy.enabled = AAZBoolType()
+
+            zone_allocation_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.zone_allocation_policy
+            zone_allocation_policy.max_instance_percent_per_zone_policy = AAZObjectType(
+                serialized_name="maxInstancePercentPerZonePolicy",
+            )
+            zone_allocation_policy.max_zone_count = AAZIntType(
+                serialized_name="maxZoneCount",
+            )
+
+            max_instance_percent_per_zone_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.zone_allocation_policy.max_instance_percent_per_zone_policy
+            max_instance_percent_per_zone_policy.enabled = AAZBoolType()
+            max_instance_percent_per_zone_policy.value = AAZIntType()
+
+            scale_in_policy = cls._schema_on_200.value.Element.properties.scale_in_policy
+            scale_in_policy.force_deletion = AAZBoolType(
+                serialized_name="forceDeletion",
+            )
+            scale_in_policy.prioritize_unhealthy_v_ms = AAZBoolType(
+                serialized_name="prioritizeUnhealthyVMs",
+            )
+            scale_in_policy.rules = AAZListType()
+
+            rules = cls._schema_on_200.value.Element.properties.scale_in_policy.rules
+            rules.Element = AAZStrType()
+
+            scheduled_events_policy = cls._schema_on_200.value.Element.properties.scheduled_events_policy
+            scheduled_events_policy.all_instances_down = AAZObjectType(
+                serialized_name="allInstancesDown",
+            )
+            scheduled_events_policy.scheduled_events_additional_publishing_targets = AAZObjectType(
+                serialized_name="scheduledEventsAdditionalPublishingTargets",
+            )
+            scheduled_events_policy.user_initiated_reboot = AAZObjectType(
+                serialized_name="userInitiatedReboot",
+            )
+            scheduled_events_policy.user_initiated_redeploy = AAZObjectType(
+                serialized_name="userInitiatedRedeploy",
+            )
+
+            all_instances_down = cls._schema_on_200.value.Element.properties.scheduled_events_policy.all_instances_down
+            all_instances_down.automatically_approve = AAZBoolType(
+                serialized_name="automaticallyApprove",
+            )
+
+            scheduled_events_additional_publishing_targets = cls._schema_on_200.value.Element.properties.scheduled_events_policy.scheduled_events_additional_publishing_targets
+            scheduled_events_additional_publishing_targets.event_grid_and_resource_graph = AAZObjectType(
+                serialized_name="eventGridAndResourceGraph",
+            )
+
+            event_grid_and_resource_graph = cls._schema_on_200.value.Element.properties.scheduled_events_policy.scheduled_events_additional_publishing_targets.event_grid_and_resource_graph
+            event_grid_and_resource_graph.enable = AAZBoolType()
+            event_grid_and_resource_graph.scheduled_events_api_version = AAZStrType(
+                serialized_name="scheduledEventsApiVersion",
+            )
+
+            user_initiated_reboot = cls._schema_on_200.value.Element.properties.scheduled_events_policy.user_initiated_reboot
+            user_initiated_reboot.automatically_approve = AAZBoolType(
+                serialized_name="automaticallyApprove",
+            )
+
+            user_initiated_redeploy = cls._schema_on_200.value.Element.properties.scheduled_events_policy.user_initiated_redeploy
+            user_initiated_redeploy.automatically_approve = AAZBoolType(
+                serialized_name="automaticallyApprove",
+            )
+
+            sku_profile = cls._schema_on_200.value.Element.properties.sku_profile
+            sku_profile.allocation_strategy = AAZStrType(
+                serialized_name="allocationStrategy",
+            )
+            sku_profile.automatic_sku_migration_policy = AAZObjectType(
+                serialized_name="automaticSkuMigrationPolicy",
+            )
+            sku_profile.vm_sizes = AAZListType(
+                serialized_name="vmSizes",
+            )
+
+            automatic_sku_migration_policy = cls._schema_on_200.value.Element.properties.sku_profile.automatic_sku_migration_policy
+            automatic_sku_migration_policy.enabled = AAZBoolType()
+
+            vm_sizes = cls._schema_on_200.value.Element.properties.sku_profile.vm_sizes
+            vm_sizes.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.properties.sku_profile.vm_sizes.Element
+            _element.name = AAZStrType()
+            _element.rank = AAZIntType()
+
+            spot_restore_policy = cls._schema_on_200.value.Element.properties.spot_restore_policy
+            spot_restore_policy.enabled = AAZBoolType()
+            spot_restore_policy.restore_timeout = AAZStrType(
+                serialized_name="restoreTimeout",
+            )
+
+            upgrade_policy = cls._schema_on_200.value.Element.properties.upgrade_policy
+            upgrade_policy.automatic_os_upgrade_policy = AAZObjectType(
+                serialized_name="automaticOSUpgradePolicy",
+            )
+            upgrade_policy.mode = AAZStrType()
+            upgrade_policy.rolling_upgrade_policy = AAZObjectType(
+                serialized_name="rollingUpgradePolicy",
+            )
+
+            automatic_os_upgrade_policy = cls._schema_on_200.value.Element.properties.upgrade_policy.automatic_os_upgrade_policy
+            automatic_os_upgrade_policy.disable_automatic_rollback = AAZBoolType(
+                serialized_name="disableAutomaticRollback",
+            )
+            automatic_os_upgrade_policy.enable_automatic_os_upgrade = AAZBoolType(
+                serialized_name="enableAutomaticOSUpgrade",
+            )
+            automatic_os_upgrade_policy.os_rolling_upgrade_deferral = AAZBoolType(
+                serialized_name="osRollingUpgradeDeferral",
+            )
+            automatic_os_upgrade_policy.use_rolling_upgrade_policy = AAZBoolType(
+                serialized_name="useRollingUpgradePolicy",
+            )
+
+            rolling_upgrade_policy = cls._schema_on_200.value.Element.properties.upgrade_policy.rolling_upgrade_policy
+            rolling_upgrade_policy.enable_cross_zone_upgrade = AAZBoolType(
+                serialized_name="enableCrossZoneUpgrade",
+            )
+            rolling_upgrade_policy.max_batch_instance_percent = AAZIntType(
+                serialized_name="maxBatchInstancePercent",
+            )
+            rolling_upgrade_policy.max_surge = AAZBoolType(
+                serialized_name="maxSurge",
+            )
+            rolling_upgrade_policy.max_unhealthy_instance_percent = AAZIntType(
+                serialized_name="maxUnhealthyInstancePercent",
+            )
+            rolling_upgrade_policy.max_unhealthy_upgraded_instance_percent = AAZIntType(
+                serialized_name="maxUnhealthyUpgradedInstancePercent",
+            )
+            rolling_upgrade_policy.pause_time_between_batches = AAZStrType(
+                serialized_name="pauseTimeBetweenBatches",
+            )
+            rolling_upgrade_policy.prioritize_unhealthy_instances = AAZBoolType(
+                serialized_name="prioritizeUnhealthyInstances",
+            )
+            rolling_upgrade_policy.rollback_failed_instances_on_policy_breach = AAZBoolType(
+                serialized_name="rollbackFailedInstancesOnPolicyBreach",
+            )
+
+            virtual_machine_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile
+            virtual_machine_profile.application_profile = AAZObjectType(
+                serialized_name="applicationProfile",
+            )
+            virtual_machine_profile.billing_profile = AAZObjectType(
+                serialized_name="billingProfile",
+            )
+            virtual_machine_profile.capacity_reservation = AAZObjectType(
+                serialized_name="capacityReservation",
+            )
+            virtual_machine_profile.diagnostics_profile = AAZObjectType(
+                serialized_name="diagnosticsProfile",
+            )
+            virtual_machine_profile.eviction_policy = AAZStrType(
+                serialized_name="evictionPolicy",
+            )
+            virtual_machine_profile.extension_profile = AAZObjectType(
+                serialized_name="extensionProfile",
+            )
+            virtual_machine_profile.hardware_profile = AAZObjectType(
+                serialized_name="hardwareProfile",
+            )
+            virtual_machine_profile.interconnect_block_profile = AAZObjectType(
+                serialized_name="interconnectBlockProfile",
+            )
+            virtual_machine_profile.license_type = AAZStrType(
+                serialized_name="licenseType",
+            )
+            virtual_machine_profile.network_profile = AAZObjectType(
+                serialized_name="networkProfile",
+            )
+            virtual_machine_profile.os_profile = AAZObjectType(
+                serialized_name="osProfile",
+            )
+            virtual_machine_profile.priority = AAZStrType()
+            virtual_machine_profile.scheduled_events_profile = AAZObjectType(
+                serialized_name="scheduledEventsProfile",
+            )
+            virtual_machine_profile.security_posture_reference = AAZObjectType(
+                serialized_name="securityPostureReference",
+            )
+            virtual_machine_profile.security_profile = AAZObjectType(
+                serialized_name="securityProfile",
+            )
+            virtual_machine_profile.service_artifact_reference = AAZObjectType(
+                serialized_name="serviceArtifactReference",
+            )
+            virtual_machine_profile.storage_profile = AAZObjectType(
+                serialized_name="storageProfile",
+            )
+            virtual_machine_profile.time_created = AAZStrType(
+                serialized_name="timeCreated",
+                flags={"read_only": True},
+            )
+            virtual_machine_profile.user_data = AAZStrType(
+                serialized_name="userData",
+            )
+
+            application_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.application_profile
+            application_profile.gallery_applications = AAZListType(
+                serialized_name="galleryApplications",
+            )
+
+            gallery_applications = cls._schema_on_200.value.Element.properties.virtual_machine_profile.application_profile.gallery_applications
+            gallery_applications.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.application_profile.gallery_applications.Element
+            _element.configuration_reference = AAZStrType(
+                serialized_name="configurationReference",
+            )
+            _element.enable_automatic_upgrade = AAZBoolType(
+                serialized_name="enableAutomaticUpgrade",
+            )
+            _element.order = AAZIntType()
+            _element.package_reference_id = AAZStrType(
+                serialized_name="packageReferenceId",
+                flags={"required": True},
+            )
+            _element.tags = AAZStrType()
+            _element.treat_failure_as_deployment_failure = AAZBoolType(
+                serialized_name="treatFailureAsDeploymentFailure",
+            )
+
+            billing_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.billing_profile
+            billing_profile.max_price = AAZFloatType(
+                serialized_name="maxPrice",
+            )
+
+            capacity_reservation = cls._schema_on_200.value.Element.properties.virtual_machine_profile.capacity_reservation
+            capacity_reservation.capacity_reservation_group = AAZObjectType(
+                serialized_name="capacityReservationGroup",
+            )
+            _ListHelper._build_schema_common_sub_resource_read(capacity_reservation.capacity_reservation_group)
+            capacity_reservation.disable_capacity_reservation_assignment = AAZBoolType(
+                serialized_name="disableCapacityReservationAssignment",
+            )
+
+            diagnostics_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.diagnostics_profile
+            diagnostics_profile.boot_diagnostics = AAZObjectType(
+                serialized_name="bootDiagnostics",
+            )
+
+            boot_diagnostics = cls._schema_on_200.value.Element.properties.virtual_machine_profile.diagnostics_profile.boot_diagnostics
+            boot_diagnostics.enabled = AAZBoolType()
+            boot_diagnostics.storage_uri = AAZStrType(
+                serialized_name="storageUri",
+            )
+
+            extension_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.extension_profile
+            extension_profile.extensions = AAZListType()
+            extension_profile.extensions_time_budget = AAZStrType(
+                serialized_name="extensionsTimeBudget",
+            )
+
+            extensions = cls._schema_on_200.value.Element.properties.virtual_machine_profile.extension_profile.extensions
+            extensions.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.extension_profile.extensions.Element
+            _element.id = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.value.Element.properties.virtual_machine_profile.extension_profile.extensions.Element.properties
+            properties.auto_upgrade_minor_version = AAZBoolType(
+                serialized_name="autoUpgradeMinorVersion",
+            )
+            properties.enable_automatic_upgrade = AAZBoolType(
+                serialized_name="enableAutomaticUpgrade",
+            )
+            properties.force_update_tag = AAZStrType(
+                serialized_name="forceUpdateTag",
+            )
+            properties.protected_settings = AAZAnyType(
+                serialized_name="protectedSettings",
+            )
+            properties.protected_settings_from_key_vault = AAZObjectType(
+                serialized_name="protectedSettingsFromKeyVault",
+            )
+            properties.provision_after_extensions = AAZListType(
+                serialized_name="provisionAfterExtensions",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.publisher = AAZStrType()
+            properties.settings = AAZAnyType()
+            properties.suppress_failures = AAZBoolType(
+                serialized_name="suppressFailures",
+            )
+            properties.type = AAZStrType()
+            properties.type_handler_version = AAZStrType(
+                serialized_name="typeHandlerVersion",
+            )
+
+            protected_settings_from_key_vault = cls._schema_on_200.value.Element.properties.virtual_machine_profile.extension_profile.extensions.Element.properties.protected_settings_from_key_vault
+            protected_settings_from_key_vault.secret_url = AAZStrType(
+                serialized_name="secretUrl",
+                flags={"required": True},
+            )
+            protected_settings_from_key_vault.source_vault = AAZObjectType(
+                serialized_name="sourceVault",
+                flags={"required": True},
+            )
+            _ListHelper._build_schema_common_sub_resource_read(protected_settings_from_key_vault.source_vault)
+
+            provision_after_extensions = cls._schema_on_200.value.Element.properties.virtual_machine_profile.extension_profile.extensions.Element.properties.provision_after_extensions
+            provision_after_extensions.Element = AAZStrType()
+
+            hardware_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.hardware_profile
+            hardware_profile.processor_mode = AAZStrType(
+                serialized_name="processorMode",
+            )
+            hardware_profile.vm_size_properties = AAZObjectType(
+                serialized_name="vmSizeProperties",
+            )
+
+            vm_size_properties = cls._schema_on_200.value.Element.properties.virtual_machine_profile.hardware_profile.vm_size_properties
+            vm_size_properties.v_cp_us_available = AAZIntType(
+                serialized_name="vCPUsAvailable",
+            )
+            vm_size_properties.v_cp_us_per_core = AAZIntType(
+                serialized_name="vCPUsPerCore",
+            )
+
+            interconnect_block_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.interconnect_block_profile
+            interconnect_block_profile.interconnect_block = AAZObjectType(
+                serialized_name="interconnectBlock",
+            )
+            _ListHelper._build_schema_api_entity_reference_read(interconnect_block_profile.interconnect_block)
+
+            network_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile
+            network_profile.health_probe = AAZObjectType(
+                serialized_name="healthProbe",
+            )
+            _ListHelper._build_schema_api_entity_reference_read(network_profile.health_probe)
+            network_profile.interconnect_group_profile = AAZObjectType(
+                serialized_name="interconnectGroupProfile",
+            )
+            network_profile.network_api_version = AAZStrType(
+                serialized_name="networkApiVersion",
+            )
+            network_profile.network_interface_configurations = AAZListType(
+                serialized_name="networkInterfaceConfigurations",
+            )
+
+            interconnect_group_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.interconnect_group_profile
+            interconnect_group_profile.interconnect_group = AAZObjectType(
+                serialized_name="interconnectGroup",
+            )
+            _ListHelper._build_schema_common_sub_resource_read(interconnect_group_profile.interconnect_group)
+            interconnect_group_profile.subgroups = AAZListType()
+
+            subgroups = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.interconnect_group_profile.subgroups
+            subgroups.Element = AAZObjectType()
+            _ListHelper._build_schema_common_sub_resource_read(subgroups.Element)
+
+            network_interface_configurations = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations
+            network_interface_configurations.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element
+            _element.name = AAZStrType(
+                flags={"required": True},
+            )
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.tags = AAZDictType()
+
+            properties = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties
+            properties.auxiliary_mode = AAZStrType(
+                serialized_name="auxiliaryMode",
+            )
+            properties.auxiliary_sku = AAZStrType(
+                serialized_name="auxiliarySku",
+            )
+            properties.delete_option = AAZStrType(
+                serialized_name="deleteOption",
+            )
+            properties.disable_tcp_state_tracking = AAZBoolType(
+                serialized_name="disableTcpStateTracking",
+            )
+            properties.dns_settings = AAZObjectType(
+                serialized_name="dnsSettings",
+            )
+            properties.enable_accelerated_networking = AAZBoolType(
+                serialized_name="enableAcceleratedNetworking",
+            )
+            properties.enable_fpga = AAZBoolType(
+                serialized_name="enableFpga",
+            )
+            properties.enable_ip_forwarding = AAZBoolType(
+                serialized_name="enableIPForwarding",
+            )
+            properties.ip_configurations = AAZListType(
+                serialized_name="ipConfigurations",
+                flags={"required": True},
+            )
+            properties.network_security_group = AAZObjectType(
+                serialized_name="networkSecurityGroup",
+            )
+            _ListHelper._build_schema_common_sub_resource_read(properties.network_security_group)
+            properties.primary = AAZBoolType()
+
+            dns_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.dns_settings
+            dns_settings.dns_servers = AAZListType(
+                serialized_name="dnsServers",
+            )
+
+            dns_servers = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.dns_settings.dns_servers
+            dns_servers.Element = AAZStrType()
+
+            ip_configurations = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations
+            ip_configurations.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element
+            _element.name = AAZStrType(
+                flags={"required": True},
+            )
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+
+            properties = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties
+            properties.application_gateway_backend_address_pools = AAZListType(
+                serialized_name="applicationGatewayBackendAddressPools",
+            )
+            properties.application_security_groups = AAZListType(
+                serialized_name="applicationSecurityGroups",
+            )
+            properties.load_balancer_backend_address_pools = AAZListType(
+                serialized_name="loadBalancerBackendAddressPools",
+            )
+            properties.load_balancer_inbound_nat_pools = AAZListType(
+                serialized_name="loadBalancerInboundNatPools",
+            )
+            properties.primary = AAZBoolType()
+            properties.private_ip_address_prefix_length = AAZIntType(
+                serialized_name="privateIPAddressPrefixLength",
+            )
+            properties.private_ip_address_version = AAZStrType(
+                serialized_name="privateIPAddressVersion",
+            )
+            properties.public_ip_address_configuration = AAZObjectType(
+                serialized_name="publicIPAddressConfiguration",
+            )
+            properties.subnet = AAZObjectType()
+            _ListHelper._build_schema_api_entity_reference_read(properties.subnet)
+
+            application_gateway_backend_address_pools = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.application_gateway_backend_address_pools
+            application_gateway_backend_address_pools.Element = AAZObjectType()
+            _ListHelper._build_schema_common_sub_resource_read(application_gateway_backend_address_pools.Element)
+
+            application_security_groups = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.application_security_groups
+            application_security_groups.Element = AAZObjectType()
+            _ListHelper._build_schema_common_sub_resource_read(application_security_groups.Element)
+
+            load_balancer_backend_address_pools = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.load_balancer_backend_address_pools
+            load_balancer_backend_address_pools.Element = AAZObjectType()
+            _ListHelper._build_schema_common_sub_resource_read(load_balancer_backend_address_pools.Element)
+
+            load_balancer_inbound_nat_pools = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.load_balancer_inbound_nat_pools
+            load_balancer_inbound_nat_pools.Element = AAZObjectType()
+            _ListHelper._build_schema_common_sub_resource_read(load_balancer_inbound_nat_pools.Element)
+
+            public_ip_address_configuration = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration
+            public_ip_address_configuration.name = AAZStrType(
+                flags={"required": True},
+            )
+            public_ip_address_configuration.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            public_ip_address_configuration.sku = AAZObjectType()
+            public_ip_address_configuration.tags = AAZDictType()
+
+            properties = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration.properties
+            properties.delete_option = AAZStrType(
+                serialized_name="deleteOption",
+            )
+            properties.dns_settings = AAZObjectType(
+                serialized_name="dnsSettings",
+            )
+            properties.idle_timeout_in_minutes = AAZIntType(
+                serialized_name="idleTimeoutInMinutes",
+            )
+            properties.ip_tags = AAZListType(
+                serialized_name="ipTags",
+            )
+            properties.public_ip_address_version = AAZStrType(
+                serialized_name="publicIPAddressVersion",
+            )
+            properties.public_ip_prefix = AAZObjectType(
+                serialized_name="publicIPPrefix",
+            )
+            _ListHelper._build_schema_common_sub_resource_read(properties.public_ip_prefix)
+
+            dns_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration.properties.dns_settings
+            dns_settings.domain_name_label = AAZStrType(
+                serialized_name="domainNameLabel",
+                flags={"required": True},
+            )
+            dns_settings.domain_name_label_scope = AAZStrType(
+                serialized_name="domainNameLabelScope",
+            )
+
+            ip_tags = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration.properties.ip_tags
+            ip_tags.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration.properties.ip_tags.Element
+            _element.first_party_service_tag_id = AAZStrType(
+                serialized_name="firstPartyServiceTagId",
+            )
+            _element.ip_tag_type = AAZStrType(
+                serialized_name="ipTagType",
+            )
+            _element.tag = AAZStrType()
+
+            sku = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration.sku
+            sku.name = AAZStrType()
+            sku.tier = AAZStrType()
+
+            tags = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration.tags
+            tags.Element = AAZStrType()
+
+            tags = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.tags
+            tags.Element = AAZStrType()
+
+            os_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile
+            os_profile.admin_password = AAZStrType(
+                serialized_name="adminPassword",
+                flags={"secret": True},
+            )
+            os_profile.admin_username = AAZStrType(
+                serialized_name="adminUsername",
+            )
+            os_profile.allow_extension_operations = AAZBoolType(
+                serialized_name="allowExtensionOperations",
+            )
+            os_profile.computer_name_prefix = AAZStrType(
+                serialized_name="computerNamePrefix",
+            )
+            os_profile.custom_data = AAZStrType(
+                serialized_name="customData",
+            )
+            os_profile.linux_configuration = AAZObjectType(
+                serialized_name="linuxConfiguration",
+            )
+            os_profile.require_guest_provision_signal = AAZBoolType(
+                serialized_name="requireGuestProvisionSignal",
+            )
+            os_profile.secrets = AAZListType()
+            os_profile.windows_configuration = AAZObjectType(
+                serialized_name="windowsConfiguration",
+            )
+
+            linux_configuration = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.linux_configuration
+            linux_configuration.disable_password_authentication = AAZBoolType(
+                serialized_name="disablePasswordAuthentication",
+            )
+            linux_configuration.enable_vm_agent_platform_updates = AAZBoolType(
+                serialized_name="enableVMAgentPlatformUpdates",
+            )
+            linux_configuration.patch_settings = AAZObjectType(
+                serialized_name="patchSettings",
+            )
+            linux_configuration.provision_vm_agent = AAZBoolType(
+                serialized_name="provisionVMAgent",
+            )
+            linux_configuration.ssh = AAZObjectType()
+
+            patch_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.linux_configuration.patch_settings
+            patch_settings.assessment_mode = AAZStrType(
+                serialized_name="assessmentMode",
+            )
+            patch_settings.automatic_by_platform_settings = AAZObjectType(
+                serialized_name="automaticByPlatformSettings",
+            )
+            patch_settings.patch_mode = AAZStrType(
+                serialized_name="patchMode",
+            )
+
+            automatic_by_platform_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.linux_configuration.patch_settings.automatic_by_platform_settings
+            automatic_by_platform_settings.bypass_platform_safety_checks_on_user_schedule = AAZBoolType(
+                serialized_name="bypassPlatformSafetyChecksOnUserSchedule",
+            )
+            automatic_by_platform_settings.reboot_setting = AAZStrType(
+                serialized_name="rebootSetting",
+            )
+
+            ssh = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.linux_configuration.ssh
+            ssh.public_keys = AAZListType(
+                serialized_name="publicKeys",
+            )
+
+            public_keys = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.linux_configuration.ssh.public_keys
+            public_keys.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.linux_configuration.ssh.public_keys.Element
+            _element.key_data = AAZStrType(
+                serialized_name="keyData",
+            )
+            _element.path = AAZStrType()
+
+            secrets = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.secrets
+            secrets.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.secrets.Element
+            _element.source_vault = AAZObjectType(
+                serialized_name="sourceVault",
+            )
+            _ListHelper._build_schema_common_sub_resource_read(_element.source_vault)
+            _element.vault_certificates = AAZListType(
+                serialized_name="vaultCertificates",
+            )
+
+            vault_certificates = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.secrets.Element.vault_certificates
+            vault_certificates.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.secrets.Element.vault_certificates.Element
+            _element.certificate_store = AAZStrType(
+                serialized_name="certificateStore",
+            )
+            _element.certificate_url = AAZStrType(
+                serialized_name="certificateUrl",
+            )
+
+            windows_configuration = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration
+            windows_configuration.additional_unattend_content = AAZListType(
+                serialized_name="additionalUnattendContent",
+            )
+            windows_configuration.enable_automatic_updates = AAZBoolType(
+                serialized_name="enableAutomaticUpdates",
+            )
+            windows_configuration.enable_vm_agent_platform_updates = AAZBoolType(
+                serialized_name="enableVMAgentPlatformUpdates",
+                flags={"read_only": True},
+            )
+            windows_configuration.patch_settings = AAZObjectType(
+                serialized_name="patchSettings",
+            )
+            windows_configuration.provision_vm_agent = AAZBoolType(
+                serialized_name="provisionVMAgent",
+            )
+            windows_configuration.time_zone = AAZStrType(
+                serialized_name="timeZone",
+            )
+            windows_configuration.win_rm = AAZObjectType(
+                serialized_name="winRM",
+            )
+
+            additional_unattend_content = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.additional_unattend_content
+            additional_unattend_content.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.additional_unattend_content.Element
+            _element.component_name = AAZStrType(
+                serialized_name="componentName",
+            )
+            _element.content = AAZStrType()
+            _element.pass_name = AAZStrType(
+                serialized_name="passName",
+            )
+            _element.setting_name = AAZStrType(
+                serialized_name="settingName",
+            )
+
+            patch_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.patch_settings
+            patch_settings.assessment_mode = AAZStrType(
+                serialized_name="assessmentMode",
+            )
+            patch_settings.automatic_by_platform_settings = AAZObjectType(
+                serialized_name="automaticByPlatformSettings",
+            )
+            patch_settings.enable_hotpatching = AAZBoolType(
+                serialized_name="enableHotpatching",
+            )
+            patch_settings.patch_mode = AAZStrType(
+                serialized_name="patchMode",
+            )
+
+            automatic_by_platform_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.patch_settings.automatic_by_platform_settings
+            automatic_by_platform_settings.bypass_platform_safety_checks_on_user_schedule = AAZBoolType(
+                serialized_name="bypassPlatformSafetyChecksOnUserSchedule",
+            )
+            automatic_by_platform_settings.reboot_setting = AAZStrType(
+                serialized_name="rebootSetting",
+            )
+
+            win_rm = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.win_rm
+            win_rm.listeners = AAZListType()
+
+            listeners = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.win_rm.listeners
+            listeners.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.win_rm.listeners.Element
+            _element.certificate_url = AAZStrType(
+                serialized_name="certificateUrl",
+            )
+            _element.protocol = AAZStrType()
+
+            scheduled_events_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.scheduled_events_profile
+            scheduled_events_profile.os_image_notification_profile = AAZObjectType(
+                serialized_name="osImageNotificationProfile",
+            )
+            scheduled_events_profile.terminate_notification_profile = AAZObjectType(
+                serialized_name="terminateNotificationProfile",
+            )
+
+            os_image_notification_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.scheduled_events_profile.os_image_notification_profile
+            os_image_notification_profile.enable = AAZBoolType()
+            os_image_notification_profile.not_before_timeout = AAZStrType(
+                serialized_name="notBeforeTimeout",
+            )
+
+            terminate_notification_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.scheduled_events_profile.terminate_notification_profile
+            terminate_notification_profile.enable = AAZBoolType()
+            terminate_notification_profile.not_before_timeout = AAZStrType(
+                serialized_name="notBeforeTimeout",
+            )
+
+            security_posture_reference = cls._schema_on_200.value.Element.properties.virtual_machine_profile.security_posture_reference
+            security_posture_reference.exclude_extensions = AAZListType(
+                serialized_name="excludeExtensions",
+            )
+            security_posture_reference.id = AAZStrType(
+                flags={"required": True},
+            )
+            security_posture_reference.is_overridable = AAZBoolType(
+                serialized_name="isOverridable",
+            )
+
+            exclude_extensions = cls._schema_on_200.value.Element.properties.virtual_machine_profile.security_posture_reference.exclude_extensions
+            exclude_extensions.Element = AAZStrType()
+
+            security_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.security_profile
+            security_profile.encryption_at_host = AAZBoolType(
+                serialized_name="encryptionAtHost",
+            )
+            security_profile.encryption_identity = AAZObjectType(
+                serialized_name="encryptionIdentity",
+            )
+            security_profile.proxy_agent_settings = AAZObjectType(
+                serialized_name="proxyAgentSettings",
+            )
+            security_profile.security_type = AAZStrType(
+                serialized_name="securityType",
+            )
+            security_profile.uefi_settings = AAZObjectType(
+                serialized_name="uefiSettings",
+            )
+
+            encryption_identity = cls._schema_on_200.value.Element.properties.virtual_machine_profile.security_profile.encryption_identity
+            encryption_identity.user_assigned_identity_resource_id = AAZStrType(
+                serialized_name="userAssignedIdentityResourceId",
+            )
+
+            proxy_agent_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.security_profile.proxy_agent_settings
+            proxy_agent_settings.add_proxy_agent_extension = AAZBoolType(
+                serialized_name="addProxyAgentExtension",
+            )
+            proxy_agent_settings.enabled = AAZBoolType()
+            proxy_agent_settings.imds = AAZObjectType()
+            _ListHelper._build_schema_host_endpoint_settings_read(proxy_agent_settings.imds)
+            proxy_agent_settings.key_incarnation_id = AAZIntType(
+                serialized_name="keyIncarnationId",
+            )
+            proxy_agent_settings.mode = AAZStrType()
+            proxy_agent_settings.wire_server = AAZObjectType(
+                serialized_name="wireServer",
+            )
+            _ListHelper._build_schema_host_endpoint_settings_read(proxy_agent_settings.wire_server)
+
+            uefi_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.security_profile.uefi_settings
+            uefi_settings.secure_boot_enabled = AAZBoolType(
+                serialized_name="secureBootEnabled",
+            )
+            uefi_settings.v_tpm_enabled = AAZBoolType(
+                serialized_name="vTpmEnabled",
+            )
+
+            service_artifact_reference = cls._schema_on_200.value.Element.properties.virtual_machine_profile.service_artifact_reference
+            service_artifact_reference.id = AAZStrType()
+
+            storage_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile
+            storage_profile.data_disks = AAZListType(
+                serialized_name="dataDisks",
+            )
+            storage_profile.disk_api_version = AAZStrType(
+                serialized_name="diskApiVersion",
+            )
+            storage_profile.disk_controller_type = AAZStrType(
+                serialized_name="diskControllerType",
+            )
+            storage_profile.image_reference = AAZObjectType(
+                serialized_name="imageReference",
+            )
+            storage_profile.os_disk = AAZObjectType(
+                serialized_name="osDisk",
+            )
+
+            data_disks = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.data_disks
+            data_disks.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.data_disks.Element
+            _element.caching = AAZStrType()
+            _element.create_option = AAZStrType(
+                serialized_name="createOption",
+                flags={"required": True},
+            )
+            _element.delete_option = AAZStrType(
+                serialized_name="deleteOption",
+            )
+            _element.disk_iops_read_write = AAZIntType(
+                serialized_name="diskIOPSReadWrite",
+            )
+            _element.disk_m_bps_read_write = AAZIntType(
+                serialized_name="diskMBpsReadWrite",
+            )
+            _element.disk_size_gb = AAZIntType(
+                serialized_name="diskSizeGB",
+            )
+            _element.lun = AAZIntType(
+                flags={"required": True},
+            )
+            _element.managed_disk = AAZObjectType(
+                serialized_name="managedDisk",
+            )
+            _ListHelper._build_schema_virtual_machine_scale_set_managed_disk_parameters_read(_element.managed_disk)
+            _element.name = AAZStrType()
+            _element.storage_fault_domain_alignment = AAZStrType(
+                serialized_name="storageFaultDomainAlignment",
+            )
+            _element.write_accelerator_enabled = AAZBoolType(
+                serialized_name="writeAcceleratorEnabled",
+            )
+
+            image_reference = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.image_reference
+            image_reference.community_gallery_image_id = AAZStrType(
+                serialized_name="communityGalleryImageId",
+            )
+            image_reference.exact_version = AAZStrType(
+                serialized_name="exactVersion",
+                flags={"read_only": True},
+            )
+            image_reference.id = AAZStrType()
+            image_reference.offer = AAZStrType()
+            image_reference.publisher = AAZStrType()
+            image_reference.shared_gallery_image_id = AAZStrType(
+                serialized_name="sharedGalleryImageId",
+            )
+            image_reference.sku = AAZStrType()
+            image_reference.version = AAZStrType()
+
+            os_disk = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.os_disk
+            os_disk.caching = AAZStrType()
+            os_disk.create_option = AAZStrType(
+                serialized_name="createOption",
+                flags={"required": True},
+            )
+            os_disk.delete_option = AAZStrType(
+                serialized_name="deleteOption",
+            )
+            os_disk.diff_disk_settings = AAZObjectType(
+                serialized_name="diffDiskSettings",
+            )
+            os_disk.disk_size_gb = AAZIntType(
+                serialized_name="diskSizeGB",
+            )
+            os_disk.image = AAZObjectType()
+            os_disk.managed_disk = AAZObjectType(
+                serialized_name="managedDisk",
+            )
+            _ListHelper._build_schema_virtual_machine_scale_set_managed_disk_parameters_read(os_disk.managed_disk)
+            os_disk.name = AAZStrType()
+            os_disk.os_type = AAZStrType(
+                serialized_name="osType",
+            )
+            os_disk.storage_fault_domain_alignment = AAZStrType(
+                serialized_name="storageFaultDomainAlignment",
+            )
+            os_disk.vhd_containers = AAZListType(
+                serialized_name="vhdContainers",
+            )
+            os_disk.write_accelerator_enabled = AAZBoolType(
+                serialized_name="writeAcceleratorEnabled",
+            )
+
+            diff_disk_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.os_disk.diff_disk_settings
+            diff_disk_settings.enable_full_caching = AAZBoolType(
+                serialized_name="enableFullCaching",
+            )
+            diff_disk_settings.option = AAZStrType()
+            diff_disk_settings.placement = AAZStrType()
+
+            image = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.os_disk.image
+            image.uri = AAZStrType()
+
+            vhd_containers = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.os_disk.vhd_containers
+            vhd_containers.Element = AAZStrType()
+
+            sku = cls._schema_on_200.value.Element.sku
+            sku.capacity = AAZIntType()
+            sku.name = AAZStrType()
+            sku.tier = AAZStrType()
+
+            system_data = cls._schema_on_200.value.Element.system_data
+            system_data.created_at = AAZStrType(
+                serialized_name="createdAt",
+            )
+            system_data.created_by = AAZStrType(
+                serialized_name="createdBy",
+            )
+            system_data.created_by_type = AAZStrType(
+                serialized_name="createdByType",
+            )
+            system_data.last_modified_at = AAZStrType(
+                serialized_name="lastModifiedAt",
+            )
+            system_data.last_modified_by = AAZStrType(
+                serialized_name="lastModifiedBy",
+            )
+            system_data.last_modified_by_type = AAZStrType(
+                serialized_name="lastModifiedByType",
+            )
+
+            tags = cls._schema_on_200.value.Element.tags
+            tags.Element = AAZStrType()
+
+            zones = cls._schema_on_200.value.Element.zones
+            zones.Element = AAZStrType()
+
+            return cls._schema_on_200
 
     class VirtualMachineScaleSetsList(AAZHttpOperation):
         CLIENT_TYPE = "MgmtClient"
@@ -974,1305 +2274,7 @@ class List(AAZCommand):
             os_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile
             os_profile.admin_password = AAZStrType(
                 serialized_name="adminPassword",
-            )
-            os_profile.admin_username = AAZStrType(
-                serialized_name="adminUsername",
-            )
-            os_profile.allow_extension_operations = AAZBoolType(
-                serialized_name="allowExtensionOperations",
-            )
-            os_profile.computer_name_prefix = AAZStrType(
-                serialized_name="computerNamePrefix",
-            )
-            os_profile.custom_data = AAZStrType(
-                serialized_name="customData",
-            )
-            os_profile.linux_configuration = AAZObjectType(
-                serialized_name="linuxConfiguration",
-            )
-            os_profile.require_guest_provision_signal = AAZBoolType(
-                serialized_name="requireGuestProvisionSignal",
-            )
-            os_profile.secrets = AAZListType()
-            os_profile.windows_configuration = AAZObjectType(
-                serialized_name="windowsConfiguration",
-            )
-
-            linux_configuration = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.linux_configuration
-            linux_configuration.disable_password_authentication = AAZBoolType(
-                serialized_name="disablePasswordAuthentication",
-            )
-            linux_configuration.enable_vm_agent_platform_updates = AAZBoolType(
-                serialized_name="enableVMAgentPlatformUpdates",
-            )
-            linux_configuration.patch_settings = AAZObjectType(
-                serialized_name="patchSettings",
-            )
-            linux_configuration.provision_vm_agent = AAZBoolType(
-                serialized_name="provisionVMAgent",
-            )
-            linux_configuration.ssh = AAZObjectType()
-
-            patch_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.linux_configuration.patch_settings
-            patch_settings.assessment_mode = AAZStrType(
-                serialized_name="assessmentMode",
-            )
-            patch_settings.automatic_by_platform_settings = AAZObjectType(
-                serialized_name="automaticByPlatformSettings",
-            )
-            patch_settings.patch_mode = AAZStrType(
-                serialized_name="patchMode",
-            )
-
-            automatic_by_platform_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.linux_configuration.patch_settings.automatic_by_platform_settings
-            automatic_by_platform_settings.bypass_platform_safety_checks_on_user_schedule = AAZBoolType(
-                serialized_name="bypassPlatformSafetyChecksOnUserSchedule",
-            )
-            automatic_by_platform_settings.reboot_setting = AAZStrType(
-                serialized_name="rebootSetting",
-            )
-
-            ssh = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.linux_configuration.ssh
-            ssh.public_keys = AAZListType(
-                serialized_name="publicKeys",
-            )
-
-            public_keys = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.linux_configuration.ssh.public_keys
-            public_keys.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.linux_configuration.ssh.public_keys.Element
-            _element.key_data = AAZStrType(
-                serialized_name="keyData",
-            )
-            _element.path = AAZStrType()
-
-            secrets = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.secrets
-            secrets.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.secrets.Element
-            _element.source_vault = AAZObjectType(
-                serialized_name="sourceVault",
-            )
-            _ListHelper._build_schema_common_sub_resource_read(_element.source_vault)
-            _element.vault_certificates = AAZListType(
-                serialized_name="vaultCertificates",
-            )
-
-            vault_certificates = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.secrets.Element.vault_certificates
-            vault_certificates.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.secrets.Element.vault_certificates.Element
-            _element.certificate_store = AAZStrType(
-                serialized_name="certificateStore",
-            )
-            _element.certificate_url = AAZStrType(
-                serialized_name="certificateUrl",
-            )
-
-            windows_configuration = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration
-            windows_configuration.additional_unattend_content = AAZListType(
-                serialized_name="additionalUnattendContent",
-            )
-            windows_configuration.enable_automatic_updates = AAZBoolType(
-                serialized_name="enableAutomaticUpdates",
-            )
-            windows_configuration.enable_vm_agent_platform_updates = AAZBoolType(
-                serialized_name="enableVMAgentPlatformUpdates",
-                flags={"read_only": True},
-            )
-            windows_configuration.patch_settings = AAZObjectType(
-                serialized_name="patchSettings",
-            )
-            windows_configuration.provision_vm_agent = AAZBoolType(
-                serialized_name="provisionVMAgent",
-            )
-            windows_configuration.time_zone = AAZStrType(
-                serialized_name="timeZone",
-            )
-            windows_configuration.win_rm = AAZObjectType(
-                serialized_name="winRM",
-            )
-
-            additional_unattend_content = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.additional_unattend_content
-            additional_unattend_content.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.additional_unattend_content.Element
-            _element.component_name = AAZStrType(
-                serialized_name="componentName",
-            )
-            _element.content = AAZStrType()
-            _element.pass_name = AAZStrType(
-                serialized_name="passName",
-            )
-            _element.setting_name = AAZStrType(
-                serialized_name="settingName",
-            )
-
-            patch_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.patch_settings
-            patch_settings.assessment_mode = AAZStrType(
-                serialized_name="assessmentMode",
-            )
-            patch_settings.automatic_by_platform_settings = AAZObjectType(
-                serialized_name="automaticByPlatformSettings",
-            )
-            patch_settings.enable_hotpatching = AAZBoolType(
-                serialized_name="enableHotpatching",
-            )
-            patch_settings.patch_mode = AAZStrType(
-                serialized_name="patchMode",
-            )
-
-            automatic_by_platform_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.patch_settings.automatic_by_platform_settings
-            automatic_by_platform_settings.bypass_platform_safety_checks_on_user_schedule = AAZBoolType(
-                serialized_name="bypassPlatformSafetyChecksOnUserSchedule",
-            )
-            automatic_by_platform_settings.reboot_setting = AAZStrType(
-                serialized_name="rebootSetting",
-            )
-
-            win_rm = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.win_rm
-            win_rm.listeners = AAZListType()
-
-            listeners = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.win_rm.listeners
-            listeners.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile.windows_configuration.win_rm.listeners.Element
-            _element.certificate_url = AAZStrType(
-                serialized_name="certificateUrl",
-            )
-            _element.protocol = AAZStrType()
-
-            scheduled_events_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.scheduled_events_profile
-            scheduled_events_profile.os_image_notification_profile = AAZObjectType(
-                serialized_name="osImageNotificationProfile",
-            )
-            scheduled_events_profile.terminate_notification_profile = AAZObjectType(
-                serialized_name="terminateNotificationProfile",
-            )
-
-            os_image_notification_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.scheduled_events_profile.os_image_notification_profile
-            os_image_notification_profile.enable = AAZBoolType()
-            os_image_notification_profile.not_before_timeout = AAZStrType(
-                serialized_name="notBeforeTimeout",
-            )
-
-            terminate_notification_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.scheduled_events_profile.terminate_notification_profile
-            terminate_notification_profile.enable = AAZBoolType()
-            terminate_notification_profile.not_before_timeout = AAZStrType(
-                serialized_name="notBeforeTimeout",
-            )
-
-            security_posture_reference = cls._schema_on_200.value.Element.properties.virtual_machine_profile.security_posture_reference
-            security_posture_reference.exclude_extensions = AAZListType(
-                serialized_name="excludeExtensions",
-            )
-            security_posture_reference.id = AAZStrType(
-                flags={"required": True},
-            )
-            security_posture_reference.is_overridable = AAZBoolType(
-                serialized_name="isOverridable",
-            )
-
-            exclude_extensions = cls._schema_on_200.value.Element.properties.virtual_machine_profile.security_posture_reference.exclude_extensions
-            exclude_extensions.Element = AAZStrType()
-
-            security_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.security_profile
-            security_profile.encryption_at_host = AAZBoolType(
-                serialized_name="encryptionAtHost",
-            )
-            security_profile.encryption_identity = AAZObjectType(
-                serialized_name="encryptionIdentity",
-            )
-            security_profile.proxy_agent_settings = AAZObjectType(
-                serialized_name="proxyAgentSettings",
-            )
-            security_profile.security_type = AAZStrType(
-                serialized_name="securityType",
-            )
-            security_profile.uefi_settings = AAZObjectType(
-                serialized_name="uefiSettings",
-            )
-
-            encryption_identity = cls._schema_on_200.value.Element.properties.virtual_machine_profile.security_profile.encryption_identity
-            encryption_identity.user_assigned_identity_resource_id = AAZStrType(
-                serialized_name="userAssignedIdentityResourceId",
-            )
-
-            proxy_agent_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.security_profile.proxy_agent_settings
-            proxy_agent_settings.add_proxy_agent_extension = AAZBoolType(
-                serialized_name="addProxyAgentExtension",
-            )
-            proxy_agent_settings.enabled = AAZBoolType()
-            proxy_agent_settings.imds = AAZObjectType()
-            _ListHelper._build_schema_host_endpoint_settings_read(proxy_agent_settings.imds)
-            proxy_agent_settings.key_incarnation_id = AAZIntType(
-                serialized_name="keyIncarnationId",
-            )
-            proxy_agent_settings.mode = AAZStrType()
-            proxy_agent_settings.wire_server = AAZObjectType(
-                serialized_name="wireServer",
-            )
-            _ListHelper._build_schema_host_endpoint_settings_read(proxy_agent_settings.wire_server)
-
-            uefi_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.security_profile.uefi_settings
-            uefi_settings.secure_boot_enabled = AAZBoolType(
-                serialized_name="secureBootEnabled",
-            )
-            uefi_settings.v_tpm_enabled = AAZBoolType(
-                serialized_name="vTpmEnabled",
-            )
-
-            service_artifact_reference = cls._schema_on_200.value.Element.properties.virtual_machine_profile.service_artifact_reference
-            service_artifact_reference.id = AAZStrType()
-
-            storage_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile
-            storage_profile.data_disks = AAZListType(
-                serialized_name="dataDisks",
-            )
-            storage_profile.disk_api_version = AAZStrType(
-                serialized_name="diskApiVersion",
-            )
-            storage_profile.disk_controller_type = AAZStrType(
-                serialized_name="diskControllerType",
-            )
-            storage_profile.image_reference = AAZObjectType(
-                serialized_name="imageReference",
-            )
-            storage_profile.os_disk = AAZObjectType(
-                serialized_name="osDisk",
-            )
-
-            data_disks = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.data_disks
-            data_disks.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.data_disks.Element
-            _element.caching = AAZStrType()
-            _element.create_option = AAZStrType(
-                serialized_name="createOption",
-                flags={"required": True},
-            )
-            _element.delete_option = AAZStrType(
-                serialized_name="deleteOption",
-            )
-            _element.disk_iops_read_write = AAZIntType(
-                serialized_name="diskIOPSReadWrite",
-            )
-            _element.disk_m_bps_read_write = AAZIntType(
-                serialized_name="diskMBpsReadWrite",
-            )
-            _element.disk_size_gb = AAZIntType(
-                serialized_name="diskSizeGB",
-            )
-            _element.lun = AAZIntType(
-                flags={"required": True},
-            )
-            _element.managed_disk = AAZObjectType(
-                serialized_name="managedDisk",
-            )
-            _ListHelper._build_schema_virtual_machine_scale_set_managed_disk_parameters_read(_element.managed_disk)
-            _element.name = AAZStrType()
-            _element.storage_fault_domain_alignment = AAZStrType(
-                serialized_name="storageFaultDomainAlignment",
-            )
-            _element.write_accelerator_enabled = AAZBoolType(
-                serialized_name="writeAcceleratorEnabled",
-            )
-
-            image_reference = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.image_reference
-            image_reference.community_gallery_image_id = AAZStrType(
-                serialized_name="communityGalleryImageId",
-            )
-            image_reference.exact_version = AAZStrType(
-                serialized_name="exactVersion",
-                flags={"read_only": True},
-            )
-            image_reference.id = AAZStrType()
-            image_reference.offer = AAZStrType()
-            image_reference.publisher = AAZStrType()
-            image_reference.shared_gallery_image_id = AAZStrType(
-                serialized_name="sharedGalleryImageId",
-            )
-            image_reference.sku = AAZStrType()
-            image_reference.version = AAZStrType()
-
-            os_disk = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.os_disk
-            os_disk.caching = AAZStrType()
-            os_disk.create_option = AAZStrType(
-                serialized_name="createOption",
-                flags={"required": True},
-            )
-            os_disk.delete_option = AAZStrType(
-                serialized_name="deleteOption",
-            )
-            os_disk.diff_disk_settings = AAZObjectType(
-                serialized_name="diffDiskSettings",
-            )
-            os_disk.disk_size_gb = AAZIntType(
-                serialized_name="diskSizeGB",
-            )
-            os_disk.image = AAZObjectType()
-            os_disk.managed_disk = AAZObjectType(
-                serialized_name="managedDisk",
-            )
-            _ListHelper._build_schema_virtual_machine_scale_set_managed_disk_parameters_read(os_disk.managed_disk)
-            os_disk.name = AAZStrType()
-            os_disk.os_type = AAZStrType(
-                serialized_name="osType",
-            )
-            os_disk.storage_fault_domain_alignment = AAZStrType(
-                serialized_name="storageFaultDomainAlignment",
-            )
-            os_disk.vhd_containers = AAZListType(
-                serialized_name="vhdContainers",
-            )
-            os_disk.write_accelerator_enabled = AAZBoolType(
-                serialized_name="writeAcceleratorEnabled",
-            )
-
-            diff_disk_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.os_disk.diff_disk_settings
-            diff_disk_settings.enable_full_caching = AAZBoolType(
-                serialized_name="enableFullCaching",
-            )
-            diff_disk_settings.option = AAZStrType()
-            diff_disk_settings.placement = AAZStrType()
-
-            image = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.os_disk.image
-            image.uri = AAZStrType()
-
-            vhd_containers = cls._schema_on_200.value.Element.properties.virtual_machine_profile.storage_profile.os_disk.vhd_containers
-            vhd_containers.Element = AAZStrType()
-
-            sku = cls._schema_on_200.value.Element.sku
-            sku.capacity = AAZIntType()
-            sku.name = AAZStrType()
-            sku.tier = AAZStrType()
-
-            system_data = cls._schema_on_200.value.Element.system_data
-            system_data.created_at = AAZStrType(
-                serialized_name="createdAt",
-            )
-            system_data.created_by = AAZStrType(
-                serialized_name="createdBy",
-            )
-            system_data.created_by_type = AAZStrType(
-                serialized_name="createdByType",
-            )
-            system_data.last_modified_at = AAZStrType(
-                serialized_name="lastModifiedAt",
-            )
-            system_data.last_modified_by = AAZStrType(
-                serialized_name="lastModifiedBy",
-            )
-            system_data.last_modified_by_type = AAZStrType(
-                serialized_name="lastModifiedByType",
-            )
-
-            tags = cls._schema_on_200.value.Element.tags
-            tags.Element = AAZStrType()
-
-            zones = cls._schema_on_200.value.Element.zones
-            zones.Element = AAZStrType()
-
-            return cls._schema_on_200
-
-    class VirtualMachineScaleSetsListAll(AAZHttpOperation):
-        CLIENT_TYPE = "MgmtClient"
-
-        def __call__(self, *args, **kwargs):
-            request = self.make_request()
-            session = self.client.send_request(request=request, stream=False, **kwargs)
-            if session.http_response.status_code in [200]:
-                return self.on_200(session)
-
-            return self.on_error(session.http_response)
-
-        @property
-        def url(self):
-            return self.client.format_url(
-                "/subscriptions/{subscriptionId}/providers/Microsoft.Compute/virtualMachineScaleSets",
-                **self.url_parameters
-            )
-
-        @property
-        def method(self):
-            return "GET"
-
-        @property
-        def error_format(self):
-            return "ODataV4Format"
-
-        @property
-        def url_parameters(self):
-            parameters = {
-                **self.serialize_url_param(
-                    "subscriptionId", self.ctx.subscription_id,
-                    required=True,
-                ),
-            }
-            return parameters
-
-        @property
-        def query_parameters(self):
-            parameters = {
-                **self.serialize_query_param(
-                    "api-version", "2026-04-01",
-                    required=True,
-                ),
-            }
-            return parameters
-
-        @property
-        def header_parameters(self):
-            parameters = {
-                **self.serialize_header_param(
-                    "Accept", "application/json",
-                ),
-            }
-            return parameters
-
-        def on_200(self, session):
-            data = self.deserialize_http_content(session)
-            self.ctx.set_var(
-                "instance",
-                data,
-                schema_builder=self._build_schema_on_200
-            )
-
-        _schema_on_200 = None
-
-        @classmethod
-        def _build_schema_on_200(cls):
-            if cls._schema_on_200 is not None:
-                return cls._schema_on_200
-
-            cls._schema_on_200 = AAZObjectType()
-
-            _schema_on_200 = cls._schema_on_200
-            _schema_on_200.next_link = AAZStrType(
-                serialized_name="nextLink",
-            )
-            _schema_on_200.value = AAZListType(
-                flags={"required": True},
-            )
-
-            value = cls._schema_on_200.value
-            value.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element
-            _element.etag = AAZStrType(
-                flags={"read_only": True},
-            )
-            _element.extended_location = AAZObjectType(
-                serialized_name="extendedLocation",
-            )
-            _element.id = AAZStrType(
-                flags={"read_only": True},
-            )
-            _element.identity = AAZIdentityObjectType()
-            _element.location = AAZStrType(
-                flags={"required": True},
-            )
-            _element.name = AAZStrType(
-                flags={"read_only": True},
-            )
-            _element.placement = AAZObjectType()
-            _element.plan = AAZObjectType()
-            _element.properties = AAZObjectType(
-                flags={"client_flatten": True},
-            )
-            _element.sku = AAZObjectType()
-            _element.system_data = AAZObjectType(
-                serialized_name="systemData",
-                flags={"read_only": True},
-            )
-            _element.tags = AAZDictType()
-            _element.type = AAZStrType(
-                flags={"read_only": True},
-            )
-            _element.zones = AAZListType()
-
-            extended_location = cls._schema_on_200.value.Element.extended_location
-            extended_location.name = AAZStrType()
-            extended_location.type = AAZStrType()
-
-            identity = cls._schema_on_200.value.Element.identity
-            identity.principal_id = AAZStrType(
-                serialized_name="principalId",
-                flags={"read_only": True},
-            )
-            identity.tenant_id = AAZStrType(
-                serialized_name="tenantId",
-                flags={"read_only": True},
-            )
-            identity.type = AAZStrType()
-            identity.user_assigned_identities = AAZDictType(
-                serialized_name="userAssignedIdentities",
-            )
-
-            user_assigned_identities = cls._schema_on_200.value.Element.identity.user_assigned_identities
-            user_assigned_identities.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.identity.user_assigned_identities.Element
-            _element.client_id = AAZStrType(
-                serialized_name="clientId",
-                flags={"read_only": True},
-            )
-            _element.principal_id = AAZStrType(
-                serialized_name="principalId",
-                flags={"read_only": True},
-            )
-
-            placement = cls._schema_on_200.value.Element.placement
-            placement.exclude_zones = AAZListType(
-                serialized_name="excludeZones",
-            )
-            placement.include_zones = AAZListType(
-                serialized_name="includeZones",
-            )
-            placement.zone_placement_policy = AAZStrType(
-                serialized_name="zonePlacementPolicy",
-            )
-
-            exclude_zones = cls._schema_on_200.value.Element.placement.exclude_zones
-            exclude_zones.Element = AAZStrType()
-
-            include_zones = cls._schema_on_200.value.Element.placement.include_zones
-            include_zones.Element = AAZStrType()
-
-            plan = cls._schema_on_200.value.Element.plan
-            plan.name = AAZStrType()
-            plan.product = AAZStrType()
-            plan.promotion_code = AAZStrType(
-                serialized_name="promotionCode",
-            )
-            plan.publisher = AAZStrType()
-
-            properties = cls._schema_on_200.value.Element.properties
-            properties.additional_capabilities = AAZObjectType(
-                serialized_name="additionalCapabilities",
-            )
-            properties.automatic_repairs_policy = AAZObjectType(
-                serialized_name="automaticRepairsPolicy",
-            )
-            properties.constrained_maximum_capacity = AAZBoolType(
-                serialized_name="constrainedMaximumCapacity",
-            )
-            properties.do_not_run_extensions_on_overprovisioned_v_ms = AAZBoolType(
-                serialized_name="doNotRunExtensionsOnOverprovisionedVMs",
-            )
-            properties.external_health_policy = AAZObjectType(
-                serialized_name="externalHealthPolicy",
-            )
-            properties.high_speed_interconnect_placement = AAZStrType(
-                serialized_name="highSpeedInterconnectPlacement",
-            )
-            properties.host_group = AAZObjectType(
-                serialized_name="hostGroup",
-            )
-            _ListHelper._build_schema_common_sub_resource_read(properties.host_group)
-            properties.lifecycle_hooks_profile = AAZObjectType(
-                serialized_name="lifecycleHooksProfile",
-            )
-            properties.orchestration_mode = AAZStrType(
-                serialized_name="orchestrationMode",
-            )
-            properties.overprovision = AAZBoolType()
-            properties.platform_fault_domain_count = AAZIntType(
-                serialized_name="platformFaultDomainCount",
-            )
-            properties.priority_mix_policy = AAZObjectType(
-                serialized_name="priorityMixPolicy",
-            )
-            properties.provisioning_state = AAZStrType(
-                serialized_name="provisioningState",
-                flags={"read_only": True},
-            )
-            properties.proximity_placement_group = AAZObjectType(
-                serialized_name="proximityPlacementGroup",
-            )
-            _ListHelper._build_schema_common_sub_resource_read(properties.proximity_placement_group)
-            properties.resiliency_policy = AAZObjectType(
-                serialized_name="resiliencyPolicy",
-            )
-            properties.scale_in_policy = AAZObjectType(
-                serialized_name="scaleInPolicy",
-            )
-            properties.scheduled_events_policy = AAZObjectType(
-                serialized_name="scheduledEventsPolicy",
-            )
-            properties.single_placement_group = AAZBoolType(
-                serialized_name="singlePlacementGroup",
-            )
-            properties.sku_profile = AAZObjectType(
-                serialized_name="skuProfile",
-            )
-            properties.spot_restore_policy = AAZObjectType(
-                serialized_name="spotRestorePolicy",
-            )
-            properties.time_created = AAZStrType(
-                serialized_name="timeCreated",
-                flags={"read_only": True},
-            )
-            properties.unique_id = AAZStrType(
-                serialized_name="uniqueId",
-                flags={"read_only": True},
-            )
-            properties.upgrade_policy = AAZObjectType(
-                serialized_name="upgradePolicy",
-            )
-            properties.virtual_machine_profile = AAZObjectType(
-                serialized_name="virtualMachineProfile",
-            )
-            properties.zonal_platform_fault_domain_align_mode = AAZStrType(
-                serialized_name="zonalPlatformFaultDomainAlignMode",
-            )
-            properties.zone_balance = AAZBoolType(
-                serialized_name="zoneBalance",
-            )
-
-            additional_capabilities = cls._schema_on_200.value.Element.properties.additional_capabilities
-            additional_capabilities.enable_fips1403_encryption = AAZBoolType(
-                serialized_name="enableFips1403Encryption",
-            )
-            additional_capabilities.hibernation_enabled = AAZBoolType(
-                serialized_name="hibernationEnabled",
-            )
-            additional_capabilities.ultra_ssd_enabled = AAZBoolType(
-                serialized_name="ultraSSDEnabled",
-            )
-
-            automatic_repairs_policy = cls._schema_on_200.value.Element.properties.automatic_repairs_policy
-            automatic_repairs_policy.enabled = AAZBoolType()
-            automatic_repairs_policy.grace_period = AAZStrType(
-                serialized_name="gracePeriod",
-            )
-            automatic_repairs_policy.repair_action = AAZStrType(
-                serialized_name="repairAction",
-            )
-
-            external_health_policy = cls._schema_on_200.value.Element.properties.external_health_policy
-            external_health_policy.enabled = AAZBoolType()
-            external_health_policy.expiry_duration = AAZStrType(
-                serialized_name="expiryDuration",
-            )
-            external_health_policy.grace_period = AAZStrType(
-                serialized_name="gracePeriod",
-            )
-
-            lifecycle_hooks_profile = cls._schema_on_200.value.Element.properties.lifecycle_hooks_profile
-            lifecycle_hooks_profile.lifecycle_hooks = AAZListType(
-                serialized_name="lifecycleHooks",
-            )
-
-            lifecycle_hooks = cls._schema_on_200.value.Element.properties.lifecycle_hooks_profile.lifecycle_hooks
-            lifecycle_hooks.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.properties.lifecycle_hooks_profile.lifecycle_hooks.Element
-            _element.default_action = AAZStrType(
-                serialized_name="defaultAction",
-            )
-            _element.type = AAZStrType()
-            _element.wait_duration = AAZStrType(
-                serialized_name="waitDuration",
-            )
-
-            priority_mix_policy = cls._schema_on_200.value.Element.properties.priority_mix_policy
-            priority_mix_policy.base_regular_priority_count = AAZIntType(
-                serialized_name="baseRegularPriorityCount",
-            )
-            priority_mix_policy.regular_priority_percentage_above_base = AAZIntType(
-                serialized_name="regularPriorityPercentageAboveBase",
-            )
-
-            resiliency_policy = cls._schema_on_200.value.Element.properties.resiliency_policy
-            resiliency_policy.automatic_zone_rebalancing_policy = AAZObjectType(
-                serialized_name="automaticZoneRebalancingPolicy",
-            )
-            resiliency_policy.operation_recovery_settings = AAZObjectType(
-                serialized_name="operationRecoverySettings",
-            )
-            resiliency_policy.resilient_vm_creation_policy = AAZObjectType(
-                serialized_name="resilientVMCreationPolicy",
-            )
-            resiliency_policy.resilient_vm_deletion_policy = AAZObjectType(
-                serialized_name="resilientVMDeletionPolicy",
-            )
-            resiliency_policy.zone_allocation_policy = AAZObjectType(
-                serialized_name="zoneAllocationPolicy",
-            )
-
-            automatic_zone_rebalancing_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.automatic_zone_rebalancing_policy
-            automatic_zone_rebalancing_policy.enabled = AAZBoolType()
-            automatic_zone_rebalancing_policy.rebalance_behavior = AAZStrType(
-                serialized_name="rebalanceBehavior",
-            )
-            automatic_zone_rebalancing_policy.rebalance_strategy = AAZStrType(
-                serialized_name="rebalanceStrategy",
-            )
-
-            operation_recovery_settings = cls._schema_on_200.value.Element.properties.resiliency_policy.operation_recovery_settings
-            operation_recovery_settings.reimage_recovery_policy = AAZObjectType(
-                serialized_name="reimageRecoveryPolicy",
-            )
-            operation_recovery_settings.restart_recovery_policy = AAZObjectType(
-                serialized_name="restartRecoveryPolicy",
-            )
-            operation_recovery_settings.start_recovery_policy = AAZObjectType(
-                serialized_name="startRecoveryPolicy",
-            )
-
-            reimage_recovery_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.operation_recovery_settings.reimage_recovery_policy
-            reimage_recovery_policy.enabled = AAZBoolType()
-
-            restart_recovery_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.operation_recovery_settings.restart_recovery_policy
-            restart_recovery_policy.enabled = AAZBoolType()
-
-            start_recovery_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.operation_recovery_settings.start_recovery_policy
-            start_recovery_policy.enabled = AAZBoolType()
-
-            resilient_vm_creation_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.resilient_vm_creation_policy
-            resilient_vm_creation_policy.enabled = AAZBoolType()
-
-            resilient_vm_deletion_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.resilient_vm_deletion_policy
-            resilient_vm_deletion_policy.enabled = AAZBoolType()
-
-            zone_allocation_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.zone_allocation_policy
-            zone_allocation_policy.max_instance_percent_per_zone_policy = AAZObjectType(
-                serialized_name="maxInstancePercentPerZonePolicy",
-            )
-            zone_allocation_policy.max_zone_count = AAZIntType(
-                serialized_name="maxZoneCount",
-            )
-
-            max_instance_percent_per_zone_policy = cls._schema_on_200.value.Element.properties.resiliency_policy.zone_allocation_policy.max_instance_percent_per_zone_policy
-            max_instance_percent_per_zone_policy.enabled = AAZBoolType()
-            max_instance_percent_per_zone_policy.value = AAZIntType()
-
-            scale_in_policy = cls._schema_on_200.value.Element.properties.scale_in_policy
-            scale_in_policy.force_deletion = AAZBoolType(
-                serialized_name="forceDeletion",
-            )
-            scale_in_policy.prioritize_unhealthy_v_ms = AAZBoolType(
-                serialized_name="prioritizeUnhealthyVMs",
-            )
-            scale_in_policy.rules = AAZListType()
-
-            rules = cls._schema_on_200.value.Element.properties.scale_in_policy.rules
-            rules.Element = AAZStrType()
-
-            scheduled_events_policy = cls._schema_on_200.value.Element.properties.scheduled_events_policy
-            scheduled_events_policy.all_instances_down = AAZObjectType(
-                serialized_name="allInstancesDown",
-            )
-            scheduled_events_policy.scheduled_events_additional_publishing_targets = AAZObjectType(
-                serialized_name="scheduledEventsAdditionalPublishingTargets",
-            )
-            scheduled_events_policy.user_initiated_reboot = AAZObjectType(
-                serialized_name="userInitiatedReboot",
-            )
-            scheduled_events_policy.user_initiated_redeploy = AAZObjectType(
-                serialized_name="userInitiatedRedeploy",
-            )
-
-            all_instances_down = cls._schema_on_200.value.Element.properties.scheduled_events_policy.all_instances_down
-            all_instances_down.automatically_approve = AAZBoolType(
-                serialized_name="automaticallyApprove",
-            )
-
-            scheduled_events_additional_publishing_targets = cls._schema_on_200.value.Element.properties.scheduled_events_policy.scheduled_events_additional_publishing_targets
-            scheduled_events_additional_publishing_targets.event_grid_and_resource_graph = AAZObjectType(
-                serialized_name="eventGridAndResourceGraph",
-            )
-
-            event_grid_and_resource_graph = cls._schema_on_200.value.Element.properties.scheduled_events_policy.scheduled_events_additional_publishing_targets.event_grid_and_resource_graph
-            event_grid_and_resource_graph.enable = AAZBoolType()
-            event_grid_and_resource_graph.scheduled_events_api_version = AAZStrType(
-                serialized_name="scheduledEventsApiVersion",
-            )
-
-            user_initiated_reboot = cls._schema_on_200.value.Element.properties.scheduled_events_policy.user_initiated_reboot
-            user_initiated_reboot.automatically_approve = AAZBoolType(
-                serialized_name="automaticallyApprove",
-            )
-
-            user_initiated_redeploy = cls._schema_on_200.value.Element.properties.scheduled_events_policy.user_initiated_redeploy
-            user_initiated_redeploy.automatically_approve = AAZBoolType(
-                serialized_name="automaticallyApprove",
-            )
-
-            sku_profile = cls._schema_on_200.value.Element.properties.sku_profile
-            sku_profile.allocation_strategy = AAZStrType(
-                serialized_name="allocationStrategy",
-            )
-            sku_profile.automatic_sku_migration_policy = AAZObjectType(
-                serialized_name="automaticSkuMigrationPolicy",
-            )
-            sku_profile.vm_sizes = AAZListType(
-                serialized_name="vmSizes",
-            )
-
-            automatic_sku_migration_policy = cls._schema_on_200.value.Element.properties.sku_profile.automatic_sku_migration_policy
-            automatic_sku_migration_policy.enabled = AAZBoolType()
-
-            vm_sizes = cls._schema_on_200.value.Element.properties.sku_profile.vm_sizes
-            vm_sizes.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.properties.sku_profile.vm_sizes.Element
-            _element.name = AAZStrType()
-            _element.rank = AAZIntType()
-
-            spot_restore_policy = cls._schema_on_200.value.Element.properties.spot_restore_policy
-            spot_restore_policy.enabled = AAZBoolType()
-            spot_restore_policy.restore_timeout = AAZStrType(
-                serialized_name="restoreTimeout",
-            )
-
-            upgrade_policy = cls._schema_on_200.value.Element.properties.upgrade_policy
-            upgrade_policy.automatic_os_upgrade_policy = AAZObjectType(
-                serialized_name="automaticOSUpgradePolicy",
-            )
-            upgrade_policy.mode = AAZStrType()
-            upgrade_policy.rolling_upgrade_policy = AAZObjectType(
-                serialized_name="rollingUpgradePolicy",
-            )
-
-            automatic_os_upgrade_policy = cls._schema_on_200.value.Element.properties.upgrade_policy.automatic_os_upgrade_policy
-            automatic_os_upgrade_policy.disable_automatic_rollback = AAZBoolType(
-                serialized_name="disableAutomaticRollback",
-            )
-            automatic_os_upgrade_policy.enable_automatic_os_upgrade = AAZBoolType(
-                serialized_name="enableAutomaticOSUpgrade",
-            )
-            automatic_os_upgrade_policy.os_rolling_upgrade_deferral = AAZBoolType(
-                serialized_name="osRollingUpgradeDeferral",
-            )
-            automatic_os_upgrade_policy.use_rolling_upgrade_policy = AAZBoolType(
-                serialized_name="useRollingUpgradePolicy",
-            )
-
-            rolling_upgrade_policy = cls._schema_on_200.value.Element.properties.upgrade_policy.rolling_upgrade_policy
-            rolling_upgrade_policy.enable_cross_zone_upgrade = AAZBoolType(
-                serialized_name="enableCrossZoneUpgrade",
-            )
-            rolling_upgrade_policy.max_batch_instance_percent = AAZIntType(
-                serialized_name="maxBatchInstancePercent",
-            )
-            rolling_upgrade_policy.max_surge = AAZBoolType(
-                serialized_name="maxSurge",
-            )
-            rolling_upgrade_policy.max_unhealthy_instance_percent = AAZIntType(
-                serialized_name="maxUnhealthyInstancePercent",
-            )
-            rolling_upgrade_policy.max_unhealthy_upgraded_instance_percent = AAZIntType(
-                serialized_name="maxUnhealthyUpgradedInstancePercent",
-            )
-            rolling_upgrade_policy.pause_time_between_batches = AAZStrType(
-                serialized_name="pauseTimeBetweenBatches",
-            )
-            rolling_upgrade_policy.prioritize_unhealthy_instances = AAZBoolType(
-                serialized_name="prioritizeUnhealthyInstances",
-            )
-            rolling_upgrade_policy.rollback_failed_instances_on_policy_breach = AAZBoolType(
-                serialized_name="rollbackFailedInstancesOnPolicyBreach",
-            )
-
-            virtual_machine_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile
-            virtual_machine_profile.application_profile = AAZObjectType(
-                serialized_name="applicationProfile",
-            )
-            virtual_machine_profile.billing_profile = AAZObjectType(
-                serialized_name="billingProfile",
-            )
-            virtual_machine_profile.capacity_reservation = AAZObjectType(
-                serialized_name="capacityReservation",
-            )
-            virtual_machine_profile.diagnostics_profile = AAZObjectType(
-                serialized_name="diagnosticsProfile",
-            )
-            virtual_machine_profile.eviction_policy = AAZStrType(
-                serialized_name="evictionPolicy",
-            )
-            virtual_machine_profile.extension_profile = AAZObjectType(
-                serialized_name="extensionProfile",
-            )
-            virtual_machine_profile.hardware_profile = AAZObjectType(
-                serialized_name="hardwareProfile",
-            )
-            virtual_machine_profile.interconnect_block_profile = AAZObjectType(
-                serialized_name="interconnectBlockProfile",
-            )
-            virtual_machine_profile.license_type = AAZStrType(
-                serialized_name="licenseType",
-            )
-            virtual_machine_profile.network_profile = AAZObjectType(
-                serialized_name="networkProfile",
-            )
-            virtual_machine_profile.os_profile = AAZObjectType(
-                serialized_name="osProfile",
-            )
-            virtual_machine_profile.priority = AAZStrType()
-            virtual_machine_profile.scheduled_events_profile = AAZObjectType(
-                serialized_name="scheduledEventsProfile",
-            )
-            virtual_machine_profile.security_posture_reference = AAZObjectType(
-                serialized_name="securityPostureReference",
-            )
-            virtual_machine_profile.security_profile = AAZObjectType(
-                serialized_name="securityProfile",
-            )
-            virtual_machine_profile.service_artifact_reference = AAZObjectType(
-                serialized_name="serviceArtifactReference",
-            )
-            virtual_machine_profile.storage_profile = AAZObjectType(
-                serialized_name="storageProfile",
-            )
-            virtual_machine_profile.time_created = AAZStrType(
-                serialized_name="timeCreated",
-                flags={"read_only": True},
-            )
-            virtual_machine_profile.user_data = AAZStrType(
-                serialized_name="userData",
-            )
-
-            application_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.application_profile
-            application_profile.gallery_applications = AAZListType(
-                serialized_name="galleryApplications",
-            )
-
-            gallery_applications = cls._schema_on_200.value.Element.properties.virtual_machine_profile.application_profile.gallery_applications
-            gallery_applications.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.application_profile.gallery_applications.Element
-            _element.configuration_reference = AAZStrType(
-                serialized_name="configurationReference",
-            )
-            _element.enable_automatic_upgrade = AAZBoolType(
-                serialized_name="enableAutomaticUpgrade",
-            )
-            _element.order = AAZIntType()
-            _element.package_reference_id = AAZStrType(
-                serialized_name="packageReferenceId",
-                flags={"required": True},
-            )
-            _element.tags = AAZStrType()
-            _element.treat_failure_as_deployment_failure = AAZBoolType(
-                serialized_name="treatFailureAsDeploymentFailure",
-            )
-
-            billing_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.billing_profile
-            billing_profile.max_price = AAZFloatType(
-                serialized_name="maxPrice",
-            )
-
-            capacity_reservation = cls._schema_on_200.value.Element.properties.virtual_machine_profile.capacity_reservation
-            capacity_reservation.capacity_reservation_group = AAZObjectType(
-                serialized_name="capacityReservationGroup",
-            )
-            _ListHelper._build_schema_common_sub_resource_read(capacity_reservation.capacity_reservation_group)
-            capacity_reservation.disable_capacity_reservation_assignment = AAZBoolType(
-                serialized_name="disableCapacityReservationAssignment",
-            )
-
-            diagnostics_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.diagnostics_profile
-            diagnostics_profile.boot_diagnostics = AAZObjectType(
-                serialized_name="bootDiagnostics",
-            )
-
-            boot_diagnostics = cls._schema_on_200.value.Element.properties.virtual_machine_profile.diagnostics_profile.boot_diagnostics
-            boot_diagnostics.enabled = AAZBoolType()
-            boot_diagnostics.storage_uri = AAZStrType(
-                serialized_name="storageUri",
-            )
-
-            extension_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.extension_profile
-            extension_profile.extensions = AAZListType()
-            extension_profile.extensions_time_budget = AAZStrType(
-                serialized_name="extensionsTimeBudget",
-            )
-
-            extensions = cls._schema_on_200.value.Element.properties.virtual_machine_profile.extension_profile.extensions
-            extensions.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.extension_profile.extensions.Element
-            _element.id = AAZStrType(
-                flags={"read_only": True},
-            )
-            _element.name = AAZStrType()
-            _element.properties = AAZObjectType(
-                flags={"client_flatten": True},
-            )
-            _element.type = AAZStrType(
-                flags={"read_only": True},
-            )
-
-            properties = cls._schema_on_200.value.Element.properties.virtual_machine_profile.extension_profile.extensions.Element.properties
-            properties.auto_upgrade_minor_version = AAZBoolType(
-                serialized_name="autoUpgradeMinorVersion",
-            )
-            properties.enable_automatic_upgrade = AAZBoolType(
-                serialized_name="enableAutomaticUpgrade",
-            )
-            properties.force_update_tag = AAZStrType(
-                serialized_name="forceUpdateTag",
-            )
-            properties.protected_settings = AAZAnyType(
-                serialized_name="protectedSettings",
-            )
-            properties.protected_settings_from_key_vault = AAZObjectType(
-                serialized_name="protectedSettingsFromKeyVault",
-            )
-            properties.provision_after_extensions = AAZListType(
-                serialized_name="provisionAfterExtensions",
-            )
-            properties.provisioning_state = AAZStrType(
-                serialized_name="provisioningState",
-                flags={"read_only": True},
-            )
-            properties.publisher = AAZStrType()
-            properties.settings = AAZAnyType()
-            properties.suppress_failures = AAZBoolType(
-                serialized_name="suppressFailures",
-            )
-            properties.type = AAZStrType()
-            properties.type_handler_version = AAZStrType(
-                serialized_name="typeHandlerVersion",
-            )
-
-            protected_settings_from_key_vault = cls._schema_on_200.value.Element.properties.virtual_machine_profile.extension_profile.extensions.Element.properties.protected_settings_from_key_vault
-            protected_settings_from_key_vault.secret_url = AAZStrType(
-                serialized_name="secretUrl",
-                flags={"required": True},
-            )
-            protected_settings_from_key_vault.source_vault = AAZObjectType(
-                serialized_name="sourceVault",
-                flags={"required": True},
-            )
-            _ListHelper._build_schema_common_sub_resource_read(protected_settings_from_key_vault.source_vault)
-
-            provision_after_extensions = cls._schema_on_200.value.Element.properties.virtual_machine_profile.extension_profile.extensions.Element.properties.provision_after_extensions
-            provision_after_extensions.Element = AAZStrType()
-
-            hardware_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.hardware_profile
-            hardware_profile.processor_mode = AAZStrType(
-                serialized_name="processorMode",
-            )
-            hardware_profile.vm_size_properties = AAZObjectType(
-                serialized_name="vmSizeProperties",
-            )
-
-            vm_size_properties = cls._schema_on_200.value.Element.properties.virtual_machine_profile.hardware_profile.vm_size_properties
-            vm_size_properties.v_cp_us_available = AAZIntType(
-                serialized_name="vCPUsAvailable",
-            )
-            vm_size_properties.v_cp_us_per_core = AAZIntType(
-                serialized_name="vCPUsPerCore",
-            )
-
-            interconnect_block_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.interconnect_block_profile
-            interconnect_block_profile.interconnect_block = AAZObjectType(
-                serialized_name="interconnectBlock",
-            )
-            _ListHelper._build_schema_api_entity_reference_read(interconnect_block_profile.interconnect_block)
-
-            network_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile
-            network_profile.health_probe = AAZObjectType(
-                serialized_name="healthProbe",
-            )
-            _ListHelper._build_schema_api_entity_reference_read(network_profile.health_probe)
-            network_profile.interconnect_group_profile = AAZObjectType(
-                serialized_name="interconnectGroupProfile",
-            )
-            network_profile.network_api_version = AAZStrType(
-                serialized_name="networkApiVersion",
-            )
-            network_profile.network_interface_configurations = AAZListType(
-                serialized_name="networkInterfaceConfigurations",
-            )
-
-            interconnect_group_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.interconnect_group_profile
-            interconnect_group_profile.interconnect_group = AAZObjectType(
-                serialized_name="interconnectGroup",
-            )
-            _ListHelper._build_schema_common_sub_resource_read(interconnect_group_profile.interconnect_group)
-            interconnect_group_profile.subgroups = AAZListType()
-
-            subgroups = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.interconnect_group_profile.subgroups
-            subgroups.Element = AAZObjectType()
-            _ListHelper._build_schema_common_sub_resource_read(subgroups.Element)
-
-            network_interface_configurations = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations
-            network_interface_configurations.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element
-            _element.name = AAZStrType(
-                flags={"required": True},
-            )
-            _element.properties = AAZObjectType(
-                flags={"client_flatten": True},
-            )
-            _element.tags = AAZDictType()
-
-            properties = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties
-            properties.auxiliary_mode = AAZStrType(
-                serialized_name="auxiliaryMode",
-            )
-            properties.auxiliary_sku = AAZStrType(
-                serialized_name="auxiliarySku",
-            )
-            properties.delete_option = AAZStrType(
-                serialized_name="deleteOption",
-            )
-            properties.disable_tcp_state_tracking = AAZBoolType(
-                serialized_name="disableTcpStateTracking",
-            )
-            properties.dns_settings = AAZObjectType(
-                serialized_name="dnsSettings",
-            )
-            properties.enable_accelerated_networking = AAZBoolType(
-                serialized_name="enableAcceleratedNetworking",
-            )
-            properties.enable_fpga = AAZBoolType(
-                serialized_name="enableFpga",
-            )
-            properties.enable_ip_forwarding = AAZBoolType(
-                serialized_name="enableIPForwarding",
-            )
-            properties.ip_configurations = AAZListType(
-                serialized_name="ipConfigurations",
-                flags={"required": True},
-            )
-            properties.network_security_group = AAZObjectType(
-                serialized_name="networkSecurityGroup",
-            )
-            _ListHelper._build_schema_common_sub_resource_read(properties.network_security_group)
-            properties.primary = AAZBoolType()
-
-            dns_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.dns_settings
-            dns_settings.dns_servers = AAZListType(
-                serialized_name="dnsServers",
-            )
-
-            dns_servers = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.dns_settings.dns_servers
-            dns_servers.Element = AAZStrType()
-
-            ip_configurations = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations
-            ip_configurations.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element
-            _element.name = AAZStrType(
-                flags={"required": True},
-            )
-            _element.properties = AAZObjectType(
-                flags={"client_flatten": True},
-            )
-
-            properties = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties
-            properties.application_gateway_backend_address_pools = AAZListType(
-                serialized_name="applicationGatewayBackendAddressPools",
-            )
-            properties.application_security_groups = AAZListType(
-                serialized_name="applicationSecurityGroups",
-            )
-            properties.load_balancer_backend_address_pools = AAZListType(
-                serialized_name="loadBalancerBackendAddressPools",
-            )
-            properties.load_balancer_inbound_nat_pools = AAZListType(
-                serialized_name="loadBalancerInboundNatPools",
-            )
-            properties.primary = AAZBoolType()
-            properties.private_ip_address_prefix_length = AAZIntType(
-                serialized_name="privateIPAddressPrefixLength",
-            )
-            properties.private_ip_address_version = AAZStrType(
-                serialized_name="privateIPAddressVersion",
-            )
-            properties.public_ip_address_configuration = AAZObjectType(
-                serialized_name="publicIPAddressConfiguration",
-            )
-            properties.subnet = AAZObjectType()
-            _ListHelper._build_schema_api_entity_reference_read(properties.subnet)
-
-            application_gateway_backend_address_pools = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.application_gateway_backend_address_pools
-            application_gateway_backend_address_pools.Element = AAZObjectType()
-            _ListHelper._build_schema_common_sub_resource_read(application_gateway_backend_address_pools.Element)
-
-            application_security_groups = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.application_security_groups
-            application_security_groups.Element = AAZObjectType()
-            _ListHelper._build_schema_common_sub_resource_read(application_security_groups.Element)
-
-            load_balancer_backend_address_pools = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.load_balancer_backend_address_pools
-            load_balancer_backend_address_pools.Element = AAZObjectType()
-            _ListHelper._build_schema_common_sub_resource_read(load_balancer_backend_address_pools.Element)
-
-            load_balancer_inbound_nat_pools = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.load_balancer_inbound_nat_pools
-            load_balancer_inbound_nat_pools.Element = AAZObjectType()
-            _ListHelper._build_schema_common_sub_resource_read(load_balancer_inbound_nat_pools.Element)
-
-            public_ip_address_configuration = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration
-            public_ip_address_configuration.name = AAZStrType(
-                flags={"required": True},
-            )
-            public_ip_address_configuration.properties = AAZObjectType(
-                flags={"client_flatten": True},
-            )
-            public_ip_address_configuration.sku = AAZObjectType()
-            public_ip_address_configuration.tags = AAZDictType()
-
-            properties = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration.properties
-            properties.delete_option = AAZStrType(
-                serialized_name="deleteOption",
-            )
-            properties.dns_settings = AAZObjectType(
-                serialized_name="dnsSettings",
-            )
-            properties.idle_timeout_in_minutes = AAZIntType(
-                serialized_name="idleTimeoutInMinutes",
-            )
-            properties.ip_tags = AAZListType(
-                serialized_name="ipTags",
-            )
-            properties.public_ip_address_version = AAZStrType(
-                serialized_name="publicIPAddressVersion",
-            )
-            properties.public_ip_prefix = AAZObjectType(
-                serialized_name="publicIPPrefix",
-            )
-            _ListHelper._build_schema_common_sub_resource_read(properties.public_ip_prefix)
-
-            dns_settings = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration.properties.dns_settings
-            dns_settings.domain_name_label = AAZStrType(
-                serialized_name="domainNameLabel",
-                flags={"required": True},
-            )
-            dns_settings.domain_name_label_scope = AAZStrType(
-                serialized_name="domainNameLabelScope",
-            )
-
-            ip_tags = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration.properties.ip_tags
-            ip_tags.Element = AAZObjectType()
-
-            _element = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration.properties.ip_tags.Element
-            _element.first_party_service_tag_id = AAZStrType(
-                serialized_name="firstPartyServiceTagId",
-            )
-            _element.ip_tag_type = AAZStrType(
-                serialized_name="ipTagType",
-            )
-            _element.tag = AAZStrType()
-
-            sku = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration.sku
-            sku.name = AAZStrType()
-            sku.tier = AAZStrType()
-
-            tags = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.properties.ip_configurations.Element.properties.public_ip_address_configuration.tags
-            tags.Element = AAZStrType()
-
-            tags = cls._schema_on_200.value.Element.properties.virtual_machine_profile.network_profile.network_interface_configurations.Element.tags
-            tags.Element = AAZStrType()
-
-            os_profile = cls._schema_on_200.value.Element.properties.virtual_machine_profile.os_profile
-            os_profile.admin_password = AAZStrType(
-                serialized_name="adminPassword",
+                flags={"secret": True},
             )
             os_profile.admin_username = AAZStrType(
                 serialized_name="adminUsername",

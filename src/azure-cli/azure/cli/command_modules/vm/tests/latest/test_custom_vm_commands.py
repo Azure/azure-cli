@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 from azure.core import PipelineClient
+from azure.core.pipeline.policies import ContentDecodePolicy
 from knack.util import CLIError
 
 from azure.cli.command_modules.vm import custom
@@ -49,6 +50,33 @@ def _get_test_cmd():
     cmd.command_kwargs = {'resource_type': ResourceType.MGMT_COMPUTE, 'operation_group': 'virtual_machines'}
     cmd.cli_ctx = cli_ctx
     return cmd
+
+
+class TestVMSSList(unittest.TestCase):
+
+    def test_vmss_list_hides_admin_password(self):
+        from azure.cli.command_modules.vm.aaz.latest.vmss import List
+
+        payload = {'value': [{'name': 'vmss1', 'properties': {
+            'virtualMachineProfile': {'osProfile': {
+                'adminPassword': 'not-a-real-password',
+                'adminUsername': 'myadmin',
+            }},
+        }}]}
+        client = mock.Mock()
+        client.send_request.return_value = mock.Mock(
+            http_response=mock.Mock(status_code=200),
+            context={ContentDecodePolicy.CONTEXT_NAME: payload},
+        )
+        for resource_group in (None, 'rg1'):
+            with self.subTest(resource_group=resource_group):
+                args = {'subscription': '00000000-0000-0000-0000-000000000000'}
+                if resource_group:
+                    args['resource_group'] = resource_group
+                with mock.patch.object(AAZCommandCtx, 'get_http_client', return_value=client):
+                    result = list(List(cli_ctx=DummyCli())(command_args=args))
+                self.assertEqual(result[0]['name'], 'vmss1')
+                self.assertEqual(result[0]['virtualMachineProfile']['osProfile'], {'adminUsername': 'myadmin'})
 
 
 class TestIdentityAssignment(unittest.TestCase):
