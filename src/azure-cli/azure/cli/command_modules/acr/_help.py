@@ -178,6 +178,13 @@ examples:
 helps['acr create'] = """
 type: command
 short-summary: Create an Azure Container Registry.
+parameters:
+  - name: --single-region-write
+    long-summary: |
+      Preview. Routes supported artifact writes to the home region, not all registry operations.
+      Requires a supporting SDK and service feature enablement; specifying Disabled also requires feature enablement.
+      Omit this option to leave the property out of the request. New registries default to Disabled on the service;
+      an existing registry's setting is preserved.
 examples:
   - name: Create a managed container registry with the Standard SKU.
     text: >
@@ -1515,6 +1522,12 @@ examples:
 helps['acr update'] = """
 type: command
 short-summary: Update an Azure Container Registry.
+parameters:
+  - name: --single-region-write
+    long-summary: |
+      Preview. Routes supported artifact writes to the home region, not all registry operations.
+      Requires a supporting SDK and service feature enablement; specifying Disabled also requires feature enablement.
+      Omit this option to leave the current setting unchanged.
 examples:
   - name: Update tags for an Azure Container Registry.
     text: >
