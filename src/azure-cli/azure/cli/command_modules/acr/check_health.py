@@ -3,13 +3,11 @@
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 
-import re
 import json
 from knack.util import CLIError
 from knack.log import get_logger
 from .custom import get_docker_command
 from ._docker_utils import _get_aad_token
-from .helm import get_helm_command
 from ._utils import get_registry_by_name, resolve_identity_client_id
 from ._errors import ErrorClass
 from ._format import add_timestamp
@@ -21,8 +19,6 @@ DOCKER_IMAGE_UP_TO_DATE = "Image is up to date for {}"
 IMAGE = "mcr.microsoft.com/mcr/hello-world:latest"
 FAQ_MESSAGE = "\nPlease refer to https://aka.ms/acr/health-check for more information."
 ERROR_MSG_DEEP_LINK = "\nPlease refer to https://aka.ms/acr/errors#{} for more information."
-MIN_HELM_VERSION = "2.11.0"
-HELM_VERSION_REGEX = re.compile(r'(SemVer|Version):"v([.\d]+)"')
 ACR_CHECK_HEALTH_MSG = "Try running 'az acr check-health -n {} --yes' to diagnose this issue."
 DOCKER_PULL_WRONG_PLATFORM = 'cannot be used on this platform'
 
@@ -141,45 +137,6 @@ def _get_docker_status_and_version(ignore_errors, yes):
 def _get_cli_version():
     from azure.cli.core import __version__ as core_version
     logger.warning('Azure CLI version: %s', core_version)
-
-
-# Get helm versions
-def _get_helm_version(ignore_errors):
-    from ._errors import HELM_VERSION_ERROR
-    from packaging.version import parse  # pylint: disable=import-error,no-name-in-module
-
-    # Helm command check
-    helm_command, error = get_helm_command(is_diagnostics_context=True)
-
-    if error:
-        _handle_error(error, ignore_errors)
-        return
-
-    # Helm version check
-    output, warning, stderr, succeeded = _subprocess_communicate([helm_command, "version", "--client"])
-    if not succeeded and stderr and "unknown flag: --client" in stderr:
-        output, warning, stderr, succeeded = _subprocess_communicate([helm_command, "version"])
-
-    if not succeeded:
-        _handle_error(HELM_VERSION_ERROR.append_error_message(stderr), ignore_errors)
-        return
-
-    if warning:
-        logger.warning(warning)
-
-    # Retrieve the helm version if regex pattern is found
-    match_obj = HELM_VERSION_REGEX.search(output)
-    if match_obj:
-        output = match_obj.group(2)
-
-    logger.warning("Helm version: %s", output)
-
-    # Display an error message if the current helm version < min required version
-    if match_obj and parse(output) < parse(MIN_HELM_VERSION):
-        obsolete_ver_error = HELM_VERSION_ERROR.set_error_message(
-            "Current Helm client version is not recommended. Please upgrade your Helm client to at least version {}."
-            .format(MIN_HELM_VERSION))
-        _handle_error(obsolete_ver_error, ignore_errors)
 
 
 # Checks for the connectivity
@@ -441,8 +398,5 @@ def acr_check_health(cmd,  # pylint: disable useless-return
 
     if vnet:
         _check_private_endpoint(cmd, registry_name, vnet)
-
-    if not in_cloud_console:
-        _get_helm_version(ignore_errors)
 
     logger.warning(FAQ_MESSAGE)

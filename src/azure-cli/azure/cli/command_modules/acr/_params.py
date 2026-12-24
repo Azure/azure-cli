@@ -4,10 +4,6 @@
 # --------------------------------------------------------------------------------------------
 
 # pylint: disable=line-too-long
-import argparse
-import os.path
-import platform
-
 from argcomplete.completers import FilesCompleter
 from knack.arguments import CLIArgumentType
 
@@ -442,27 +438,6 @@ def load_arguments(self, _):  # pylint: disable=too-many-statements
         c.argument('registry_name', options_list=['--registry', '-r'])
         c.argument('taskrun_name', options_list=['--name', '-n'], help='The name of the taskrun.', completer=get_resource_name_completion_list(TASKRUN_RESOURCE_TYPE))
 
-    with self.argument_context('acr helm') as c:
-        c.argument('resource_group_name', deprecate_info=c.deprecate(hide=True))
-        c.argument('repository', help=argparse.SUPPRESS)
-        c.argument('version', help='The helm chart version.')
-
-    with self.argument_context('acr helm show') as c:
-        c.positional('chart', help='The helm chart name.')
-
-    with self.argument_context('acr helm delete') as c:
-        c.positional('chart', help='The helm chart name.')
-        c.argument('prov', help='Only delete the provenance file.', action='store_true')
-
-    with self.argument_context('acr helm push') as c:
-        c.positional('chart_package', help="The helm chart package.", completer=FilesCompleter())
-        c.argument('force', help='Overwrite the existing chart package.', action='store_true')
-
-    with self.argument_context('acr helm install-cli') as c:
-        c.argument('client_version', help='The target Helm CLI version. (Attention: Currently, Helm 3 does not work with "az acr helm" commands) ')
-        c.argument('install_location', help='Path at which to install Helm CLI (Existing one at the same path will be overwritten)', default=_get_helm_default_install_location())
-        c.argument('yes', help='Agree to the license of Helm, and do not prompt for confirmation.')
-
     with self.argument_context('acr network-rule') as c:
         c.argument('subnet', help='Name or ID of subnet. If name is supplied, `--vnet-name` must be supplied.')
         c.argument('vnet_name', help='Name of a virtual network.')
@@ -617,18 +592,3 @@ def load_arguments(self, _):  # pylint: disable=too-many-statements
                    help='repository permissions to be added to the targeted connected registry and it\'s ancestors sync scope maps. Use the format "--add [REPO1 REPO2 ...]" per flag. ' + repo_valid_actions)
         c.argument('remove_repos', options_list=['--remove'], nargs='*',
                    help='repository permissions to be removed from the targeted connected registry and it\'s succesors sync scope maps. Use the format "--remove [REPO1 REPO2 ...]" per flag. ' + repo_valid_actions)
-
-
-def _get_helm_default_install_location():
-    exe_name = 'helm'
-    system = platform.system()
-    if system == 'Windows':
-        home_dir = os.environ.get('USERPROFILE')
-        if not home_dir:
-            return None
-        install_location = os.path.join(home_dir, r'.azure-{0}\{0}.exe'.format(exe_name))
-    elif system in ('Linux', 'Darwin'):
-        install_location = '/usr/local/bin/{}'.format(exe_name)
-    else:
-        install_location = None
-    return install_location
