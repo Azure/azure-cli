@@ -39,13 +39,15 @@ def _open_windows_no_follow(name, flags):
     except ImportError as ex:
         raise FileOperationError("This runtime cannot safely open Windows files for upload.") from ex
 
+    file_traverse = 0x00000020
+    file_read_attributes = 0x00000080
     file_share_read = 0x00000001
     file_flag_open_reparse_point = 0x00200000
     file_flag_backup_semantics = 0x02000000
 
-    def open_component(component, expected_type, cleanup):
+    def open_component(component, access, expected_type, cleanup):
         # Deny write and delete sharing until the leaf has been opened and checked.
-        handle = _winapi.CreateFile(str(component), _winapi.GENERIC_READ, file_share_read, _winapi.NULL,
+        handle = _winapi.CreateFile(str(component), access, file_share_read, _winapi.NULL,
                                     _winapi.OPEN_EXISTING, file_flag_open_reparse_point | file_flag_backup_semantics,
                                     _winapi.NULL)
         try:
@@ -62,9 +64,10 @@ def _open_windows_no_follow(name, flags):
     path = Path(os.path.abspath(name))
     with ExitStack() as target:
         with ExitStack() as directories:
+            # Pin parents without requiring permission to list their contents.
             for parent in reversed(path.parents):
-                open_component(parent, stat.S_ISDIR, directories)
-            fd = open_component(path, stat.S_ISREG, target)
+                open_component(parent, file_traverse | file_read_attributes, stat.S_ISDIR, directories)
+            fd = open_component(path, _winapi.GENERIC_READ, stat.S_ISREG, target)
         target.pop_all()  # Transfer ownership of the checked file descriptor to open().
         return fd
 

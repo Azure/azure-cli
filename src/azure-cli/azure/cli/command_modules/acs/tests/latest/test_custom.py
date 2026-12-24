@@ -3053,13 +3053,17 @@ class TestRunCommand(unittest.TestCase):
     def test_windows_upload_fallback_pins_parents_and_rejects_reparse_handles(self):
         path = get_test_data_file_path("ns.yaml")
         handles = {}
-        winapi = mock.Mock()
+        winapi = mock.Mock(GENERIC_READ=0x80000000)
         crt = mock.Mock()
 
-        def create_file(name, _access, share, _security, _creation, options, _template):
+        def create_file(name, access, share, _security, _creation, options, _template):
             parent = os.path.dirname(name)
             if parent != name:
                 self.assertIn(parent, handles.values())
+            if name == path:
+                self.assertEqual(access, winapi.GENERIC_READ)
+            else:
+                self.assertFalse(access & (winapi.GENERIC_READ | 0x01), "Cannot require directory listing")
             self.assertEqual(share, 1)  # FILE_SHARE_READ excludes writes and renames.
             self.assertTrue(options & 0x00200000)  # FILE_FLAG_OPEN_REPARSE_POINT
             handle = 100 + len(handles)
