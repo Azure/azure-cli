@@ -225,6 +225,24 @@ def _get_az_cmd_prefix():
     return get_python_module_cmd('azure.cli')
 
 
+def _build_az_command(args):
+    """Build a safe command for launching az, including CMD quoting for Windows batch paths."""
+    # TODO: Migrate the manual upgrade and extension relaunch call sites here too.
+    import subprocess
+    from azure.cli.core.util import get_python_module_cmd
+
+    prefix = _get_az_cmd_prefix()
+    if len(prefix) == 3 and prefix[1] == '/c':
+        cmd_path, _, az_path = prefix
+        if '%' in az_path:
+            logger.debug("Using the current interpreter to avoid CMD expansion in the launcher path.")
+            return get_python_module_cmd('azure.cli') + args
+        # /s strips the outer quotes and keeps the quotes around the launcher path.
+        return '{} /s /c ""{}" {}"'.format(
+            subprocess.list2cmdline([cmd_path]), az_path, subprocess.list2cmdline(args))
+    return prefix + args
+
+
 def _upgrade_on_windows():
     """Download MSI to a temp folder and install it with msiexec.exe.
     Directly installing from URL may be blocked by policy: https://github.com/Azure/azure-cli/issues/19171
