@@ -13,7 +13,7 @@ import unittest
 from unittest import mock
 
 from azure.cli.core import __version__ as core_version
-from azure.cli.command_modules.util.custom import _get_az_command
+from azure.cli.command_modules.util.custom import _build_az_command
 
 # Runs azure.cli as __main__ and records the auto-upgrade subprocess.call instead of upgrading.
 _CHILD_SCRIPT = """
@@ -62,9 +62,14 @@ class AutoUpgradeLaunchTest(unittest.TestCase):
             self.assertFalse(calls[0]['shell'])
             real_cwd = os.path.normcase(os.path.realpath(cwd))
             if isinstance(args, str):
-                self.assertTrue(os.path.isabs(args.split(' ', 1)[0].strip('"')), args)
-                self.assertTrue(args.endswith('upgrade --all True -y"'), args)
-                self.assertNotIn(os.path.join(cwd, 'az.cmd'), args)
+                cmd_path, separator, command = args.partition(' /s /c ""')
+                self.assertTrue(separator, args)
+                launcher, quote, upgrade_args = command.partition('"')
+                self.assertTrue(quote, args)
+                self.assertEqual(upgrade_args, ' upgrade --all True -y"')
+                for path in (cmd_path.strip('"'), launcher):
+                    self.assertTrue(os.path.isabs(path), args)
+                    self.assertNotEqual(os.path.normcase(os.path.dirname(os.path.realpath(path))), real_cwd, args)
             else:
                 self.assertTrue(os.path.isabs(args[0]), args)
                 self.assertEqual(args[-4:], ['upgrade', '--all', 'True', '-y'])
@@ -73,19 +78,25 @@ class AutoUpgradeLaunchTest(unittest.TestCase):
                         self.assertNotEqual(os.path.normcase(os.path.dirname(os.path.realpath(arg))), real_cwd, args)
 
 
-class GetAzCommandTest(unittest.TestCase):
+class BuildAzCommandTest(unittest.TestCase):
 
     def _command(self, system, resolved, args=None):
+        args = args or ['upgrade', '--all', 'True', '-y']
         with mock.patch('platform.system', return_value=system), \
                 mock.patch('azure.cli.core.util.get_safe_executable_path', side_effect=resolved.get), \
                 mock.patch('azure.cli.core.util.get_python_module_cmd',
                            side_effect=lambda module: ['python', '-P', '-m', module]):
-            return _get_az_command(args or ['upgrade', '--all', 'True', '-y'])
+            return _build_az_command(args)
 
     def test_windows_runs_resolved_az_through_resolved_cmd(self):
         resolved = {'az': r'C:\CLI\wbin\az.cmd', 'cmd.exe': r'C:\Windows\System32\cmd.exe'}
         self.assertEqual(self._command('Windows', resolved),
                          r'C:\Windows\System32\cmd.exe /s /c ""C:\CLI\wbin\az.cmd" upgrade --all True -y"')
+
+    def test_windows_uses_interpreter_for_launcher_path_with_percent(self):
+        resolved = {'az': r'C:\CLI%test%\az.cmd', 'cmd.exe': r'C:\Windows\System32\cmd.exe'}
+        self.assertEqual(self._command('Windows', resolved),
+                         ['python', '-P', '-m', 'azure.cli', 'upgrade', '--all', 'True', '-y'])
 
     def test_windows_falls_back_to_interpreter_when_az_or_cmd_missing(self):
         for resolved in ({'cmd.exe': r'C:\Windows\System32\cmd.exe'}, {'az': r'C:\CLI\wbin\az.cmd'}):
@@ -103,15 +114,12 @@ class GetAzCommandTest(unittest.TestCase):
 
     @unittest.skipUnless(os.name == 'nt', 'requires Windows cmd.exe')
     def test_windows_runs_batch_file_from_parenthesized_path(self):
-        with tempfile.TemporaryDirectory(dir=os.getcwd()) as cwd:
-            if ' ' in cwd:
-                self.skipTest('requires a temporary path without spaces to exercise cmd.exe parenthesis parsing')
+        with tempfile.TemporaryDirectory() as cwd:
             launcher_dir = os.path.join(cwd, 'CLI(test)')
             os.makedirs(launcher_dir)
             launcher = os.path.join(launcher_dir, 'az.cmd')
-            marker = os.path.join(cwd, 'args.txt')
-            with open(launcher, 'w', newline='') as f:
-                f.write('@echo off\r\necho %* > "{}"\r\n'.format(marker))
+            with open(launcher, 'w', encoding='ascii') as f:
+                f.write('@echo off\necho %*\n')
 
             cmd_path = os.path.join(os.environ['SystemRoot'], 'System32', 'cmd.exe')
             resolved = {'az': launcher, 'cmd.exe': cmd_path}
@@ -119,8 +127,7 @@ class GetAzCommandTest(unittest.TestCase):
             result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=10)
 
             self.assertEqual(result.returncode, 0, result.stderr)
-            with open(marker) as f:
-                self.assertEqual(f.read().strip(), 'upgrade "argument with spaces"')
+            self.assertEqual(result.stdout.strip(), 'upgrade "argument with spaces"')
 
 
 if __name__ == '__main__':
