@@ -4,6 +4,18 @@
 # --------------------------------------------------------------------------------------------
 from azure.cli.core.breaking_change import register_default_value_breaking_change
 
+register_default_value_breaking_change(
+    command_name='vm create',
+    arg='--image',
+    current_default='MicrosoftWindowsServer:WindowsServer:2022-datacenter-azure-edition:latest',
+    new_default='MicrosoftWindowsServer:WindowsServer:2025-datacenter-azure-edition:latest')
+
+register_default_value_breaking_change(
+    command_name='vmss create',
+    arg='--image',
+    current_default='MicrosoftWindowsServer:WindowsServer:2022-datacenter-azure-edition:latest',
+    new_default='MicrosoftWindowsServer:WindowsServer:2025-datacenter-azure-edition:latest')
+
 register_default_value_breaking_change(command_name='sig image-version create',
                                        arg='--end-of-life-date',
                                        current_default=None,
