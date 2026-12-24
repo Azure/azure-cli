@@ -9159,18 +9159,19 @@ class NetworkVirtualApplianceVhubScenarioTest(ScenarioTest):
                  "--custom \"properties.provisioningState=='Succeeded' && properties.routingState=='Provisioned'\"")
         self.cmd('network virtual-appliance create -g {rg} -n {name} --vhub {vhub_id} '
                  '--vendor fortinet-sdwan-and-ngfw --scale-unit 2 -v 7.6.8 --asn 65222 '
-                 '--address-family ipv4 ipv6', checks=[
-                     self.check('addressFamily', ['IPv4', 'IPv6']),
+                 '--address-family IPv4', checks=[
+                     self.check('addressFamily', ['IPv4']),
                      self.check('provisioningState', 'Succeeded'),
                  ])
+        # Backend VMs can still be updating after NVA provisioning succeeds.
+        sleep(15 * 60)
+        # upgrade IPv4-only to dual-stack
+        self.cmd("network virtual-appliance update -g {rg} -n {name} --address-family '[IPv4,IPv6]'",
+                 checks=[self.check('addressFamily', ['IPv4', 'IPv6'])])
         self.cmd('network virtual-appliance show -g {rg} -n {name}', checks=[
             self.check('addressFamily', ['IPv4', 'IPv6']),
             self.exists('addressPrefixV6'),
         ])
-        # Backend VMs can still be updating after NVA provisioning succeeds.
-        sleep(15 * 60)
-        self.cmd("network virtual-appliance update -g {rg} -n {name} --address-family '[IPv4,IPv6]'",
-                 checks=[self.check('addressFamily', ['IPv4', 'IPv6'])])
 
 
 class NetworkVirtualApplianceScenarioTest(ScenarioTest):

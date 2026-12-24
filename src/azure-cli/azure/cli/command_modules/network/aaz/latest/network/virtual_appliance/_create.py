@@ -19,6 +19,9 @@ class Create(AAZCommand):
 
     :example: Create an Azure network virtual appliance.
         az network virtual-appliance create -n MyName -g MyRG --vhub {vhubID} --vendor "barracudasdwanrelease" --scale-unit 2 -v latest --asn 10000 --init-config "echo $hello" --boot-blobs {blobUrl1} {blobUrl2} --cloud-blobs {blobUrl3} {blobUrl4}
+
+    :example: Create a dual-stack Azure network virtual appliance in a virtual hub.
+        az network virtual-appliance create -n MyName -g MyRG --vhub {vhubID} --vendor "ciscosdwan" --scale-unit 2 -v 17.18.02 --asn 65222 --init-config "Hello!World" --address-family IPv4 IPv6
     """
 
     _aaz_info = {
