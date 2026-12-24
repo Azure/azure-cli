@@ -91,8 +91,10 @@ from azure.cli.command_modules.acs._roleassignments import (
     add_role_assignment_executor,
     ensure_aks_acr,
     ensure_cluster_identity_permission_on_kubelet_identity,
+    parse_acr_resource_id,
     subnet_role_assignment_exists,
 )
+from azure.cli.command_modules.acs._upload import read_upload_text
 from azure.cli.command_modules.acs._validators import extract_comma_separated_string
 from azure.cli.command_modules.acs.addonconfiguration import (
     add_ingress_appgw_addon_role_assignment,
@@ -136,7 +138,7 @@ from azure.cli.core.cloud import get_active_cloud
 from azure.cli.core.commands import AzCliCommand, LongRunningOperation
 from azure.cli.core.keys import is_valid_ssh_rsa_public_key
 from azure.cli.core.profiles import ResourceType
-from azure.cli.core.util import sdk_no_wait, truncate_text, get_file_json, read_file_content
+from azure.cli.core.util import sdk_no_wait, truncate_text, get_file_json
 from azure.core.exceptions import HttpResponseError
 from azure.mgmt.core.tools import is_valid_resource_id, parse_resource_id
 from knack.log import get_logger
@@ -1192,14 +1194,8 @@ class AKSManagedClusterContext(BaseAKSContext):
             raise InvalidArgumentValueError(
                 "custom_ca_trust_certificates cannot be an empty string. Please provide a valid file path."
             )
-        if not os.path.isfile(custom_ca_certs_file_path):
-            raise InvalidArgumentValueError(
-                "{} is not valid file, or not accessible.".format(
-                    custom_ca_certs_file_path
-                )
-            )
         # CAs are supposed to be separated with a new line, we filter out empty strings (e.g. some stray new line). We only allow up to 10 CAs
-        file_content = read_file_content(custom_ca_certs_file_path).split(os.linesep + os.linesep)
+        file_content = read_upload_text(custom_ca_certs_file_path).split("\n\n")
         certs = [str.encode(x) for x in file_content if len(x) > 1]
         if len(certs) > 10:
             raise InvalidArgumentValueError(
@@ -2177,7 +2173,7 @@ class AKSManagedClusterContext(BaseAKSContext):
         return self.get_identity_by_msi_client(assigned_identity).principal_id
 
     def get_attach_acr(self) -> Union[str, None]:
-        """Obtain the value of attach_acr.
+        """Resolve attach_acr to a registry ID, scoping short names to the cluster resource group.
 
         Note: attach_acr will not be decorated into the `mc` object.
 
@@ -2207,7 +2203,20 @@ class AKSManagedClusterContext(BaseAKSContext):
                     raise RequiredArgumentMissingError(
                         "No service principal provided to create the acrpull role assignment for acr."
                     )
-        return attach_acr
+        if not attach_acr:
+            return attach_acr
+        if is_valid_resource_id(attach_acr):
+            parse_acr_resource_id(attach_acr)
+            return attach_acr
+
+        from azure.mgmt.core.tools import resource_id
+        group = self.get_resource_group_name()
+        if not group or not attach_acr.isascii() or not attach_acr.isalnum():
+            raise InvalidArgumentValueError(
+                "Specify a registry name in the cluster resource group or a full registry resource ID for --attach-acr."
+            )
+        return resource_id(subscription=self.get_subscription_id(), resource_group=group,
+                           namespace="Microsoft.ContainerRegistry", type="registries", name=attach_acr)
 
     def get_detach_acr(self) -> Union[str, None]:
         """Obtain the value of detach_acr.
@@ -7645,7 +7654,6 @@ class AKSManagedClusterCreateDecorator(BaseAKSManagedClusterDecorator):
                     self.cmd,
                     assignee=service_principal_profile.client_id,
                     acr_name_or_id=attach_acr,
-                    # not actually used
                     subscription_id=self.context.get_subscription_id(),
                 )
 
@@ -8962,7 +8970,9 @@ class AKSManagedClusterCreateDecorator(BaseAKSManagedClusterDecorator):
         mc = self.set_up_windows_profile(mc)
         # set up service principal profile
         mc = self.set_up_service_principal_profile(mc)
-        # add role assignment for vent subnet
+        # Reject invalid registry and certificate inputs before granting any roles.
+        self.context.get_attach_acr()
+        mc = self.set_up_custom_ca_trust_certificates(mc)
         self.process_add_role_assignment_for_vnet_subnet(mc)
         # attach acr (add role assignment for acr)
         self.process_attach_acr(mc)
@@ -9012,8 +9022,6 @@ class AKSManagedClusterCreateDecorator(BaseAKSManagedClusterDecorator):
         mc = self.set_up_ingress_profile_app_routing_istio(mc)
         # set up gateway api
         mc = self.set_up_ingress_profile_gateway_api(mc)
-        # set up custom ca trust certificates
-        mc = self.set_up_custom_ca_trust_certificates(mc)
         # set up run command
         mc = self.set_up_run_command(mc)
         # setup k8s support plan
@@ -12048,6 +12056,8 @@ class AKSManagedClusterUpdateDecorator(BaseAKSManagedClusterDecorator):
         mc = self.update_auto_scaler_profile(mc)
         # update tags
         mc = self.update_tags(mc)
+        # Read checked CA input before changing ACR permissions.
+        mc = self.update_custom_ca_trust_certificates(mc)
         # attach or detach acr (add or delete role assignment for acr)
         self.process_attach_detach_acr(mc)
         # update sku (uptime sla)
@@ -12078,8 +12088,6 @@ class AKSManagedClusterUpdateDecorator(BaseAKSManagedClusterDecorator):
         mc = self.update_oidc_issuer_profile(mc)
         # update auto upgrade profile
         mc = self.update_auto_upgrade_profile(mc)
-        # update custom ca trust certificates
-        mc = self.update_custom_ca_trust_certificates(mc)
         # update run command
         mc = self.update_run_command(mc)
         # update identity
