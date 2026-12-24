@@ -285,6 +285,27 @@ class UtilsTest(unittest.TestCase):
         blob, thumbprint = load_cert_file(pem_file)
         self.assertEqual("FEAD2E32FB423702763C1093ACD431E2A05CD55F1419F4BAA6CD5E64030EF499", thumbprint)
 
+    def test_parse_env_var_flags(self):
+        # A value that starts with "secretref:" references the secret named by the rest of the value
+        self.assertEqual([
+            {"name": "DB_PASSWORD", "secretRef": "db-password"},
+            {"name": "GREETING", "value": "Hello, world"},
+            {"name": "EMPTY", "value": ""},
+        ], parse_env_var_flags(["DB_PASSWORD=secretref:db-password", "GREETING=Hello, world", "EMPTY="]))
+
+    def test_parse_env_var_flags_secretref_not_at_start(self):
+        # "secretref:" anywhere else in the value is plain text, not a secret reference
+        self.assertEqual([
+            {"name": "URL", "value": "http://x?q=secretref:y"},
+        ], parse_env_var_flags(["URL=http://x?q=secretref:y"]))
+
+    def test_parse_env_var_flags_secretref_twice(self):
+        # A value that contains "secretref:" twice is kept whole, not cut at the first occurrence
+        self.assertEqual([
+            {"name": "NOTE", "value": "a secretref:b secretref:c"},
+            {"name": "REF", "secretRef": "a-secretref:b"},
+        ], parse_env_var_flags(["NOTE=a secretref:b secretref:c", "REF=secretref:a-secretref:b"]))
+
 
 class EnvVarAndSecretFlagsTest(unittest.TestCase):
     KV_URL = "https://kv.vault.azure.net/secrets/b"
