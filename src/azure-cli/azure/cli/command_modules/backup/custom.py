@@ -1705,7 +1705,8 @@ def restore_disks(cmd, client, resource_group_name, vault_name, container_name, 
     return cust_help.track_backup_job(cmd.cli_ctx, result, vault_name, resource_group_name)
 
 
-def restore_files_mount_rp(cmd, client, resource_group_name, vault_name, container_name, item_name, rp_name):
+def restore_files_mount_rp(cmd, client, resource_group_name, vault_name, container_name, item_name, rp_name,
+                           tenant_id=None):
     item = show_item(cmd, backup_protected_items_cf(cmd.cli_ctx), resource_group_name, vault_name, container_name,
                      item_name, "AzureIaasVM", "VM")
     cust_help.validate_item(item)
@@ -1725,7 +1726,15 @@ def restore_files_mount_rp(cmd, client, resource_group_name, vault_name, contain
                                                          container_uri, item_uri, rp_name)
 
     if recovery_point.properties.is_instant_ilr_session_active:
-        recovery_point.properties.renew_existing_registration = True
+        file_restore_request.properties.renew_existing_registration = True
+
+    if cust_help.has_resource_guard_mapping(cmd.cli_ctx, resource_group_name, vault_name, "RecoveryServicesProvisionILR"):
+        if tenant_id is not None:
+            client = get_mgmt_service_client(
+                cmd.cli_ctx, RecoveryServicesBackupClient, aux_tenants=[tenant_id]).item_level_recovery_connections
+        file_restore_request.properties.resource_guard_operation_requests = [
+            cust_help.get_resource_guard_operation_request(
+                cmd.cli_ctx, resource_group_name, vault_name, "RecoveryServicesProvisionILR")]
 
     result = client.provision(vault_name, resource_group_name, fabric_name, container_uri, item_uri, rp_name,
                               file_restore_request, cls=cust_help.get_pipeline_response)
