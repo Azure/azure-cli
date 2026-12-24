@@ -572,11 +572,130 @@ def get_file_yaml(file_path, throw_on_empty=True):
         raise CLIError("Failed to parse file '{}' with exception:\n{}".format(file_path, ex)) from ex
 
 
-def read_file_content(file_path, allow_binary=False):
+def validate_upload_path(path):
+    """Preflight an upload path. Use open_regular_file for the actual read."""
+    import stat
+    from pathlib import Path
+    from azure.cli.core.azclierror import InvalidArgumentValueError
+
+    path = Path(path)
+    try:
+        for component in reversed((path, *path.parents)):
+            info = component.lstat()
+            if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                raise InvalidArgumentValueError(f"Cannot upload '{path}'. Use a path without links or reparse points.")
+    except OSError as ex:
+        raise InvalidArgumentValueError(f"Cannot access '{path}'. Specify a readable path.") from ex
+    return info
+
+
+def _open_windows_regular_file(path, flags):
+    import stat
+    from contextlib import ExitStack
+    from pathlib import Path
+    from azure.cli.core.azclierror import FileOperationError, InvalidArgumentValueError
+
+    try:
+        import _winapi
+        import msvcrt
+    except ImportError as ex:
+        raise FileOperationError("This runtime cannot safely open Windows files for upload.") from ex
+
+    file_traverse = 0x00000020
+    file_read_attributes = 0x00000080
+    file_share_read = 0x00000001
+    file_flag_open_reparse_point = 0x00200000
+    file_flag_backup_semantics = 0x02000000
+
+    def open_component(component, access, expected_type, cleanup):
+        # Deny write and delete sharing so a checked parent cannot be redirected or renamed.
+        handle = _winapi.CreateFile(str(component), access, file_share_read, _winapi.NULL,
+                                    _winapi.OPEN_EXISTING, file_flag_open_reparse_point | file_flag_backup_semantics,
+                                    _winapi.NULL)
+        try:
+            fd = msvcrt.open_osfhandle(handle, flags)
+        except OSError:
+            _winapi.CloseHandle(handle)
+            raise
+        cleanup.callback(os.close, fd)
+        info = os.fstat(fd)
+        if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT or not expected_type(info.st_mode):
+            raise InvalidArgumentValueError(f"Specify a regular file without links or reparse points for '{path}'.")
+        return fd
+
+    absolute = Path(os.path.abspath(path))
+    with ExitStack() as target:
+        with ExitStack() as directories:
+            # Pin parents without requiring permission to list their contents.
+            for parent in reversed(absolute.parents):
+                open_component(parent, file_traverse | file_read_attributes, stat.S_ISDIR, directories)
+            fd = open_component(absolute, _winapi.GENERIC_READ, stat.S_ISREG, target)
+        target.pop_all()  # Transfer only the checked file descriptor to open().
+        return fd
+
+
+def open_regular_file(path, flags):
+    """An open() opener for local inputs whose contents will be sent to a service."""
+    import stat
+    from contextlib import ExitStack
+    from pathlib import Path
+    from azure.cli.core.azclierror import InvalidArgumentValueError
+
+    try:
+        if sys.platform == 'win32':
+            return _open_windows_regular_file(path, flags)
+        if (os.open not in os.supports_dir_fd or os.stat not in os.supports_dir_fd or
+                os.stat not in os.supports_follow_symlinks or
+                not all(hasattr(os, flag) for flag in ('O_NOFOLLOW', 'O_DIRECTORY', 'O_NONBLOCK'))):
+            raise InvalidArgumentValueError("This platform cannot safely open files for upload.")
+
+        with ExitStack() as directories:
+            parent = None
+            # Pin each directory while descending so a renamed parent cannot redirect the open.
+            parts = Path(path).parts
+            for part in parts[:-1]:
+                parent = os.open(part, os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, 'O_PATH', os.O_RDONLY),
+                                 dir_fd=parent)
+                directories.callback(os.close, parent)
+            name = parts[-1] if parts else path
+            info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode):
+                raise InvalidArgumentValueError(f"Specify a regular file without links for '{path}'.")
+            fd = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+            try:
+                if not os.path.samestat(info, os.fstat(fd)):
+                    raise OSError("File changed while opening it.")
+            except OSError:
+                os.close(fd)
+                raise
+            return fd
+    except OSError as ex:
+        raise InvalidArgumentValueError(f"Cannot read '{path}'. Specify a regular file without links.") from ex
+
+
+def add_file_to_zip(archive, path, arcname):
+    """Stream the checked file handle instead of reopening its path via ZipFile.write()."""
+    import shutil
+    import time
+    import zipfile
+
+    with open(path, 'rb', opener=open_regular_file) as source:
+        info = os.fstat(source.fileno())
+        entry = zipfile.ZipInfo(os.path.normpath(arcname), time.localtime(info.st_mtime)[:6])
+        entry.external_attr = (info.st_mode & 0xffff) << 16
+        entry.file_size = info.st_size
+        entry.compress_type = archive.compression
+        # The 3.11/3.12 field remains a read/write alias for compress_level on Python 3.13+.
+        entry._compresslevel = archive.compresslevel  # pylint: disable=protected-access
+        with archive.open(entry, 'w') as destination:
+            shutil.copyfileobj(source, destination)
+
+
+def read_file_content(file_path, allow_binary=False, *, opener=None):
     # Note, always put 'utf-8-sig' first, so that BOM in WinOS won't cause trouble.
     for encoding in ['utf-8-sig', 'utf-8', 'utf-16', 'utf-16le', 'utf-16be']:
         try:
-            with open(file_path, mode='r', encoding=encoding) as f:
+            with open(file_path, mode='r', encoding=encoding, opener=opener) as f:
                 logger.debug("attempting to read file %s as %s", file_path, encoding)
                 return f.read()
         except (UnicodeError, UnicodeDecodeError):
@@ -585,7 +704,7 @@ def read_file_content(file_path, allow_binary=False):
     if allow_binary:
         try:
             import base64
-            with open(file_path, 'rb') as input_file:
+            with open(file_path, 'rb', opener=opener) as input_file:
                 logger.debug("attempting to read file %s as binary", file_path)
                 return base64.b64encode(input_file.read()).decode("utf-8")
         except Exception:  # pylint: disable=broad-except

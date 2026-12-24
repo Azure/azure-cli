@@ -5,6 +5,7 @@
 
 # pylint: disable=line-too-long
 from collections import namedtuple
+import io
 import os
 import sys
 import unittest
@@ -12,13 +13,17 @@ from unittest import mock
 import tempfile
 import json
 import platform
+import stat
+import zipfile
 
+from azure.cli.core.azclierror import InvalidArgumentValueError
 from azure.cli.core.util import \
     (get_file_json, truncate_text, shell_safe_json_parse, b64_to_hex, hash_string, random_string,
      open_page_in_browser, can_launch_browser, handle_exception, ConfiguredDefaultSetter, send_raw_request,
      should_disable_connection_verify, parse_proxy_resource_id, get_az_user_agent, get_az_rest_user_agent,
-    _get_parent_proc_name, is_wsl, run_cmd, run_az_cmd, roughly_parse_command, is_same_origin,
-     get_safe_executable_path, get_python_module_cmd, get_latest_version_from_ame_storage)
+     _get_parent_proc_name, is_wsl, run_cmd, run_az_cmd, roughly_parse_command, is_same_origin,
+     get_safe_executable_path, get_python_module_cmd, get_latest_version_from_ame_storage,
+     add_file_to_zip, open_regular_file, read_file_content, validate_upload_path)
 from azure.cli.core.mock import DummyCli
 
 
@@ -782,6 +787,153 @@ class TestHandleException(unittest.TestCase):
         self.assertEqual(roughly_parse_command(['az']), 'az')
         self.assertEqual(roughly_parse_command(['--help']), '')  # Starts with flag
         self.assertEqual(roughly_parse_command(['-h']), '')  # Starts with short flag
+
+
+class TestUploadFile(unittest.TestCase):
+    def test_zip_honors_explicit_compression_level(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(os.path.realpath(directory), 'input.txt')
+            with open(path, 'wb') as output:
+                output.write(b'test ' * 1200)
+            with zipfile.ZipFile(io.BytesIO(), 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=0) as archive:
+                archive.write(path, 'reference.txt')
+                add_file_to_zip(archive, path, 'checked.txt')
+                self.assertEqual(archive.getinfo('checked.txt').compress_size,
+                                 archive.getinfo('reference.txt').compress_size)
+
+    def test_checked_text_and_archive_preserve_contents(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(os.path.realpath(directory), 'input.txt')
+            data = 'example\r\n'.encode('utf-16')
+            with open(path, 'wb') as output:
+                output.write(data)
+            self.assertEqual(read_file_content(path, opener=open_regular_file), 'example\n')
+
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+                add_file_to_zip(archive, path, os.path.join('inputs', 'input.txt'))
+            with zipfile.ZipFile(buffer) as archive:
+                self.assertEqual(archive.read('inputs/input.txt'), data)
+                self.assertEqual(archive.getinfo('inputs/input.txt').compress_type, zipfile.ZIP_DEFLATED)
+
+    def test_checked_reads_reject_links_but_default_reads_are_unchanged(self):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = os.path.realpath(directory)
+            target = os.path.join(directory, 'input.txt')
+            with open(target, 'w') as output:
+                output.write('example')
+            link = os.path.join(directory, 'link')
+            parent = os.path.join(directory, 'parent')
+            try:
+                os.symlink(target, link)
+                os.symlink(directory, parent, target_is_directory=True)
+            except OSError as ex:
+                if getattr(ex, 'winerror', None) == 1314:
+                    self.skipTest('Creating symbolic links requires Windows developer mode or privilege.')
+                raise
+            self.assertEqual(read_file_content(link), 'example')
+            for path in (link, os.path.join(parent, 'input.txt')):
+                with self.subTest(path=path), self.assertRaises(InvalidArgumentValueError):
+                    read_file_content(path, opener=open_regular_file)
+            with zipfile.ZipFile(io.BytesIO(), 'w') as archive:
+                with self.assertRaises(InvalidArgumentValueError):
+                    add_file_to_zip(archive, link, 'input.txt')
+                self.assertEqual(archive.namelist(), [])
+
+    def test_path_validation_blocks_reparse_points(self):
+        reparse = mock.Mock(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        with mock.patch('pathlib.Path.lstat', return_value=reparse):
+            with self.assertRaisesRegex(InvalidArgumentValueError, 'reparse'):
+                validate_upload_path('directory/file.txt')
+
+    def test_unsupported_platform_does_not_fall_back_to_path_based_open(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(os.path.realpath(directory), 'input')
+            with open(path, 'w') as f:
+                f.write('sample')
+            with mock.patch('sys.platform', 'other'), mock.patch('os.supports_dir_fd', set()):
+                with self.assertRaises(InvalidArgumentValueError):
+                    read_file_content(path, opener=open_regular_file)
+
+    def test_windows_keeps_parent_pinned_during_file_open(self):
+        path = os.path.abspath(os.path.join('directory', 'input.txt'))
+        parent = os.path.dirname(path)
+        handles = {}
+        winapi = mock.Mock(GENERIC_READ=0x80000000)
+        crt = mock.Mock()
+
+        def create_file(name, access, share, _security, _creation, options, _template):
+            if name == path:
+                self.assertEqual(access, winapi.GENERIC_READ)
+                # Windows permits a rename only if every open handle shares delete access.
+                can_replace = all(mode & 0x04 for item, mode in handles.values() if item == parent)
+                self.assertFalse(can_replace, 'The checked parent could be replaced before the final open')
+            elif access & (winapi.GENERIC_READ | 0x01):  # FILE_LIST_DIRECTORY
+                raise PermissionError('Traversal is allowed but directory listing is denied')
+            self.assertTrue(options & 0x00200000, 'Open reparse points themselves, not their targets')
+            handle = len(handles) + 100
+            handles[handle] = (name, share)
+            return handle
+
+        def fstat(fd):
+            mode = stat.S_IFREG if handles[fd][0] == path else stat.S_IFDIR
+            return mock.Mock(st_mode=mode, st_file_attributes=0)
+
+        winapi.CreateFile.side_effect = create_file
+        crt.open_osfhandle.side_effect = lambda handle, flags: handle
+        with mock.patch.dict(sys.modules, {'_winapi': winapi, 'msvcrt': crt}), \
+                mock.patch('sys.platform', 'win32'), mock.patch('os.supports_dir_fd', set()), \
+                mock.patch('os.fstat', side_effect=fstat), mock.patch('os.close', side_effect=handles.pop):
+            fd = open_regular_file(path, os.O_RDONLY)
+            self.assertEqual([item for item, _ in handles.values()], [path])
+            os.close(fd)
+            self.assertFalse(handles)
+
+    def test_windows_rejects_reparse_handle_before_opening_child(self):
+        winapi = mock.Mock()
+        crt = mock.Mock()
+        crt.open_osfhandle.return_value = 101
+        reparse = mock.Mock(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        with mock.patch.dict(sys.modules, {'_winapi': winapi, 'msvcrt': crt}), \
+                mock.patch('sys.platform', 'win32'), mock.patch('os.supports_dir_fd', set()), \
+                mock.patch('os.fstat', return_value=reparse), mock.patch('os.close') as close:
+            with self.assertRaises(InvalidArgumentValueError):
+                open_regular_file('directory/input.txt', os.O_RDONLY)
+            winapi.CreateFile.assert_called_once()
+            close.assert_called_once_with(101)
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Requires native Windows file sharing')
+    def test_windows_parent_rename_blocked_until_file_is_open(self):
+        import _winapi
+
+        with tempfile.TemporaryDirectory() as directory:
+            parent = os.path.join(os.path.realpath(directory), 'parent')
+            moved = parent + '-moved'
+            os.mkdir(parent)
+            path = os.path.join(parent, 'input.txt')
+            with open(path, 'w') as f:
+                f.write('sample')
+            create_file = _winapi.CreateFile
+
+            def try_rename(name, *args):
+                if name == path:
+                    with self.assertRaises(PermissionError):
+                        os.rename(parent, moved)
+                return create_file(name, *args)
+
+            with mock.patch.object(_winapi, 'CreateFile', side_effect=try_rename) as create:
+                self.assertEqual(read_file_content(path, opener=open_regular_file), 'sample')
+                self.assertEqual(create.call_args.args[0], path)
+            os.rename(parent, moved)
+
+    def test_rejects_file_replaced_during_open(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(os.path.realpath(directory), 'input')
+            with open(path, 'w') as f:
+                f.write('sample')
+            with mock.patch('os.fstat', return_value=os.stat(directory)), self.assertRaises(InvalidArgumentValueError):
+                read_file_content(path, opener=open_regular_file)
+
 
 class TestSafeExecutablePath(unittest.TestCase):
     EXE = 'planted.exe' if platform.system() == 'Windows' else 'planted'
