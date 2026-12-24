@@ -57,18 +57,6 @@ DOCKER_PULL_ERROR = ErrorClass(
 )
 
 
-# HELM ERRORS
-HELM_COMMAND_ERROR = ErrorClass(
-    "HELM_COMMAND_ERROR",
-    "Please verify if Helm is installed."
-)
-
-HELM_VERSION_ERROR = ErrorClass(
-    "HELM_VERSION_ERROR",
-    "An error occurred while retrieving Helm version. Please make sure that you have the latest Azure CLI version, and that you are using the recommended Helm version."
-)
-
-
 # CONNECTIVITY ERRORS
 CONNECTIVITY_DNS_ERROR = ErrorClass(
     "CONNECTIVITY_DNS_ERROR",

@@ -46,7 +46,6 @@ helps['acr check-health'] = """
 type: command
 short-summary: Gets health information on the environment and optionally a target registry.
 long-summary: |
-  The Helm version check supports clients with or without Helm's --client option.
   Use --ignore-errors to report diagnostic failures without stopping the command.
 examples:
   - name: Gets health state with target registry 'myregistry', skipping confirmation for pulling image.
@@ -238,89 +237,6 @@ examples:
   - name: Delete an Azure Container Registry.
     text: >
         az acr delete -n myregistry
-"""
-
-helps['acr helm'] = """
-type: group
-short-summary: Manage helm charts for Azure Container Registries.
-"""
-
-helps['acr helm delete'] = """
-type: command
-short-summary: Delete a helm chart version in an Azure Container Registry.
-examples:
-  - name: Delete all versions of a helm chart in an Azure Container Registry
-    text: >
-        az acr helm delete -n myregistry mychart
-  - name: Delete a helm chart version in an Azure Container Registry
-    text: >
-        az acr helm delete -n myregistry mychart --version 0.3.2
-"""
-
-helps['acr helm list'] = """
-type: command
-short-summary: List all helm charts in an Azure Container Registry.
-examples:
-  - name: List all helm charts in an Azure Container Registry
-    text: >
-        az acr helm list -n myregistry
-"""
-
-helps['acr helm push'] = """
-type: command
-short-summary: Push a helm chart package to an Azure Container Registry.
-examples:
-  - name: Push a chart package to an Azure Container Registry
-    text: >
-        az acr helm push -n myregistry mychart-0.3.2.tgz
-  - name: Push a chart package to an Azure Container Registry, overwriting the existing one.
-    text: >
-        az acr helm push -n myregistry mychart-0.3.2.tgz --force
-"""
-
-helps['acr helm repo'] = """
-type: group
-short-summary: Manage helm chart repositories for Azure Container Registries.
-"""
-
-helps['acr helm repo add'] = """
-type: command
-short-summary: Add a helm chart repository from an Azure Container Registry through the Helm CLI.
-long-summary: Helm must be installed on your machine.
-examples:
-  - name: Add a helm chart repository from an Azure Container Registry to manage helm charts.
-    text: >
-        az acr helm repo add -n myregistry
-"""
-
-helps['acr helm show'] = """
-type: command
-short-summary: Describe a helm chart in an Azure Container Registry.
-examples:
-  - name: Show all versions of a helm chart in an Azure Container Registry
-    text: >
-        az acr helm show -n myregistry mychart
-  - name: Show a helm chart version in an Azure Container Registry
-    text: >
-        az acr helm show -n myregistry mychart --version 0.3.2
-"""
-
-helps['acr helm install-cli'] = """
-type: command
-short-summary: Download and install Helm command-line tool.
-examples:
-  - name: Install the default version of Helm CLI to the default location
-    text: >
-        az acr helm install-cli
-  - name: Install a specified version of Helm CLI to the default location
-    text: >
-        az acr helm install-cli --client-version x.x.x
-  - name: Install the default version of Helm CLI to a specified location
-    text: >
-        az acr helm install-cli --install-location /folder/filename
-  - name: Install a specified version of Helm CLI to a specified location
-    text: >
-        az acr helm install-cli --client-version x.x.x --install-location /folder/filename
 """
 
 helps['acr import'] = """

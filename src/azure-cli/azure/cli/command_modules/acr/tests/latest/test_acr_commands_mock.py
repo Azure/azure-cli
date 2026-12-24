@@ -7,7 +7,6 @@ from urllib.parse import urlencode, urlparse
 import json
 import unittest
 from unittest import mock
-import sys
 
 from azure.cli.command_modules.acr.repository import (
     acr_repository_list,
@@ -33,12 +32,6 @@ from azure.cli.command_modules.acr.manifest import (
     acr_manifest_deleted_restore
 )
 
-from azure.cli.command_modules.acr.helm import (
-    acr_helm_list,
-    acr_helm_show,
-    acr_helm_delete,
-    acr_helm_push
-)
 from azure.cli.command_modules.acr._docker_utils import (
     get_login_credentials,
     get_access_credentials,
@@ -1465,176 +1458,6 @@ class AcrMockCommandsTests(unittest.TestCase):
         passed_checks = [c.args[0] for c in mock_print_pass.call_args_list]
         self.assertFalse(any('Fetch refresh token' in check for check in passed_checks))
         self.assertFalse(any('Fetch access token' in check for check in passed_checks))
-
-    @mock.patch('azure.cli.command_modules.acr.helm.get_access_credentials', autospec=True)
-    @mock.patch('requests.request', autospec=True)
-    def test_helm_list(self, mock_requests_get, mock_get_access_credentials):
-        cmd = self._setup_cmd()
-
-        response = mock.MagicMock()
-        response.headers = {}
-        response.status_code = 200
-        response.content = json.dumps({
-            'mychart1': [
-                {
-                    'name': 'mychart1',
-                    'version': '0.2.1'
-                },
-                {
-                    'name': 'mychart1',
-                    'version': '0.1.2'
-                }
-            ],
-            'mychart2': [
-                {
-                    'name': 'mychart2',
-                    'version': '2.1.0'
-                }
-            ]}).encode()
-        mock_requests_get.return_value = response
-
-        mock_get_access_credentials.return_value = 'testregistry.azurecr.io', EMPTY_GUID, 'password'
-        acr_helm_list(cmd, 'testregistry', repository='testrepository')
-        mock_requests_get.assert_called_with(
-            method='get',
-            url='https://testregistry.azurecr.io/helm/v1/testrepository/_charts',
-            headers=get_authorization_header(EMPTY_GUID, 'password'),
-            params=None,
-            json=None,
-            timeout=300,
-            verify=mock.ANY)
-
-    @mock.patch('azure.cli.command_modules.acr.helm.get_access_credentials', autospec=True)
-    @mock.patch('requests.request', autospec=True)
-    def test_helm_show(self, mock_requests_get, mock_get_access_credentials):
-        cmd = self._setup_cmd()
-
-        response = mock.MagicMock()
-        response.headers = {}
-        response.status_code = 200
-        response.content = json.dumps({
-            'mychart1': [
-                {
-                    'name': 'mychart1',
-                    'version': '0.2.1'
-                },
-                {
-                    'name': 'mychart1',
-                    'version': '0.1.2'
-                }
-            ]}).encode()
-        mock_requests_get.return_value = response
-
-        mock_get_access_credentials.return_value = 'testregistry.azurecr.io', EMPTY_GUID, 'password'
-
-        # Show all versions of a chart
-        acr_helm_show(cmd, 'testregistry', 'mychart1', repository='testrepository')
-        mock_requests_get.assert_called_with(
-            method='get',
-            url='https://testregistry.azurecr.io/helm/v1/testrepository/_charts/mychart1',
-            headers=get_authorization_header(EMPTY_GUID, 'password'),
-            params=None,
-            json=None,
-            timeout=300,
-            verify=mock.ANY)
-
-        # Show one version of a chart
-        acr_helm_show(cmd, 'testregistry', 'mychart1', version='0.2.1', repository='testrepository')
-        mock_requests_get.assert_called_with(
-            method='get',
-            url='https://testregistry.azurecr.io/helm/v1/testrepository/_charts/mychart1/0.2.1',
-            headers=get_authorization_header(EMPTY_GUID, 'password'),
-            params=None,
-            json=None,
-            timeout=300,
-            verify=mock.ANY)
-
-    @mock.patch('azure.cli.command_modules.acr.helm.get_access_credentials', autospec=True)
-    @mock.patch('requests.request', autospec=True)
-    def test_helm_delete(self, mock_requests_get, mock_get_access_credentials):
-        cmd = self._setup_cmd()
-
-        response = mock.MagicMock()
-        response.headers = {}
-        response.status_code = 200
-        mock_requests_get.return_value = response
-
-        mock_get_access_credentials.return_value = 'testregistry.azurecr.io', EMPTY_GUID, 'password'
-
-        # Delete all versions of a chart
-        acr_helm_delete(cmd, 'testregistry', 'mychart1', repository='testrepository', yes=True)
-        mock_requests_get.assert_called_with(
-            method='delete',
-            url='https://testregistry.azurecr.io/helm/v1/testrepository/_charts/mychart1',
-            headers=get_authorization_header(EMPTY_GUID, 'password'),
-            params=None,
-            json=None,
-            timeout=300,
-            verify=mock.ANY)
-
-        # Delete one version of a chart
-        acr_helm_delete(cmd, 'testregistry', 'mychart1', version='0.2.1', repository='testrepository', yes=True)
-        mock_requests_get.assert_called_with(
-            method='delete',
-            url='https://testregistry.azurecr.io/helm/v1/testrepository/_blobs/mychart1-0.2.1.tgz',
-            headers=get_authorization_header(EMPTY_GUID, 'password'),
-            params=None,
-            json=None,
-            timeout=300,
-            verify=mock.ANY)
-
-    @mock.patch('azure.cli.command_modules.acr.helm.get_access_credentials', autospec=True)
-    @mock.patch('requests.request', autospec=True)
-    def test_helm_push(self, mock_requests_get, mock_get_access_credentials):
-        cmd = self._setup_cmd()
-
-        response = mock.MagicMock()
-        response.headers = {}
-        response.status_code = 200
-        mock_requests_get.return_value = response
-
-        mock_get_access_credentials.return_value = 'testregistry.azurecr.io', EMPTY_GUID, 'password'
-
-        builtins_open = 'builtins.open'
-
-        # Push a chart
-        with mock.patch(builtins_open) as mock_open:
-            mock_open.return_value = mock.MagicMock()
-            acr_helm_push(cmd, 'testregistry', './charts/mychart1-0.2.1.tgz', repository='testrepository')
-            mock_requests_get.assert_called_with(
-                method='put',
-                url='https://testregistry.azurecr.io/helm/v1/testrepository/_blobs/mychart1-0.2.1.tgz',
-                headers=get_authorization_header(EMPTY_GUID, 'password'),
-                params=None,
-                data=mock_open.return_value.__enter__.return_value,
-                timeout=300,
-                verify=mock.ANY)
-
-        # Push a prov file
-        with mock.patch(builtins_open) as mock_open:
-            mock_open.return_value = mock.MagicMock()
-            acr_helm_push(cmd, 'testregistry', 'mychart1-0.2.1.tgz.prov', repository='testrepository')
-            mock_requests_get.assert_called_with(
-                method='put',
-                url='https://testregistry.azurecr.io/helm/v1/testrepository/_blobs/mychart1-0.2.1.tgz.prov',
-                headers=get_authorization_header(EMPTY_GUID, 'password'),
-                params=None,
-                data=mock_open.return_value.__enter__.return_value,
-                timeout=300,
-                verify=mock.ANY)
-
-        # Force push a chart
-        with mock.patch(builtins_open) as mock_open:
-            mock_open.return_value = mock.MagicMock()
-            acr_helm_push(cmd, 'testregistry', './charts/mychart1-0.2.1.tgz', repository='testrepository', force=True)
-            mock_requests_get.assert_called_with(
-                method='patch',
-                url='https://testregistry.azurecr.io/helm/v1/testrepository/_blobs/mychart1-0.2.1.tgz',
-                headers=get_authorization_header(EMPTY_GUID, 'password'),
-                params=None,
-                data=mock_open.return_value.__enter__.return_value,
-                timeout=300,
-                verify=mock.ANY)
 
     def _setup_cmd(self):
         cmd = mock.MagicMock()
