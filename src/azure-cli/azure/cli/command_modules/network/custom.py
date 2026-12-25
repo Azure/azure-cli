@@ -2756,6 +2756,9 @@ def export_zone(cmd, resource_group_name, zone_name, file_name=None):  # pylint:
         record_data = record_set.get(_type_to_property_name(record_type)[0])
 
         if not record_data:
+            # ignore empty record sets, except for the types that can be alias records
+            if record_type not in ('a', 'aaaa', 'cname'):
+                continue
             record_data = []
         if not isinstance(record_data, list):
             record_data = [record_data]
