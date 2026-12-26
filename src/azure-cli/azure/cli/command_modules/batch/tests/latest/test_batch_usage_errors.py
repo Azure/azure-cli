@@ -118,6 +118,17 @@ class TestBatchUsageErrors(unittest.TestCase):
                                       '--upgrade-policy-mode', 'automatic'], 2,
                                      '--json-file cannot be combined with:\n--upgrade-policy-mode')
 
+    def test_batch_job_schedule_create_without_id(self):
+        # The job manager task has an ID too, but the schedule's own ID is still required
+        message = 'The following additional arguments are required:\n--id'
+        for args in ['', '--pool-id pool1 --recurrence-interval PT1H',
+                     '--job-manager-task-id task1 --job-manager-task-command-line run.cmd']:
+            with self.subTest(args=args):
+                self._assert_usage_error(f'batch job-schedule create {args}', 2, message)
+
+        # Without a Batch account too: --id is asked for before the account is looked up
+        self._assert_usage_error('batch job-schedule create --pool-id pool1', 2, message, batch_account_args=False)
+
     def test_batch_network_profile_without_profile(self):
         commands = [
             'batch account network-profile set -g rg1 -n account1 --default-action Deny',
