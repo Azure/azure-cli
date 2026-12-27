@@ -272,6 +272,41 @@ class TestBatchNewApiNotices(unittest.TestCase):
                 self.assertEqual((run.exit_code, json.loads(run.stdout), run.stderr, run.sent),
                                  (0, {'id': 'pool1'}, '', [('GET /pools/pool1', None)]))
 
+    def test_batch_node_states(self):
+        """`node show` and `node list` warn once when a node is offline, `node list` also when --filter names that
+        state."""
+        message = (
+            "If you deallocate nodes, the output will change in 2.100.0 (June 2027): these nodes can show the new states "
+            "'deallocated' and 'deallocating' instead of the state they show today, also in the '--filter' of 'az batch "
+            "node list'. By then, make scripts that check these nodes' state handle both new states, for example with "
+            "'--query'. 'deallocating' means that it isn't finished yet.")
+        self.assertEqual(self._registered('.nodestates'),
+                         {'batch node list.nodestates': message, 'batch node show.nodestates': message})
+
+        idle, offline = {'id': 'node1', 'state': 'idle'}, {'id': 'node2', 'state': 'offline'}
+        for command, answer, extra_args, output, warnings in [
+                ('show', offline, [], offline, 1),
+                ('show', idle, [], idle, 0),
+                ('list', [idle, offline, offline], [], [idle, offline, offline], 1),
+                ('list', [offline], ['--query', '[].id'], ['node2'], 1),
+                ('list', [idle], [], [idle], 0),
+                ('list', [], ['--filter', "state eq 'offline'"], [], 1),
+                ('list', [idle], ['--filter', "lastBootTime gt 2026-12-01 and state ne 'Offline'"], [idle], 1),
+                ('list', [offline], ['--filter', "state eq 'offline'"], [offline], 1),
+                # Not for 'idle' alone: most people who filter for idle nodes never deallocate one
+                ('list', [idle], ['--filter', "state eq 'idle'"], [idle], 0),
+                ('list', [offline], ['--filter', "state ne 'idle'"], [offline], 1),
+                ('list', [], ['--filter', "state eq 'running'"], [], 0),
+                # Without the state, as with --select, and answers that aren't nodes
+                ('list', [{'id': 'node2'}], ['--select', 'id'], [{'id': 'node2'}], 0),
+                ('show', {}, [], {}, 0)]:
+            with self.subTest(command=command, answer=answer, args=extra_args):
+                run = self._run(['batch', 'node', command, '--pool-id', 'pool1', '-o', 'json'] + extra_args + (
+                    ['--node-id', 'node2'] if command == 'show' else []),
+                    answer if command == 'show' else {'value': answer})
+                self.assertEqual((run.exit_code, json.loads(run.stdout), run.stderr.count(message), len(run.sent)),
+                                 (0, output, warnings, 1), run.stderr)
+
     def test_batch_refused_request(self):
         """Conditions on the request are checked before it's sent, so they also count if Azure refuses it. Those on the
         answer don't."""

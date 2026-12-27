@@ -156,6 +156,23 @@ def _register_if_answer(condition, tag, change):
     register_conditional_breaking_change(tag, change)
 
 
+def _has_offline_node(command, request, answer):  # pylint: disable=unused-argument
+    """Whether a node is 'offline', or --filter names that state. Other runs don't warn, because most people never
+    deallocate nodes: az batch has no command for it."""
+    return "'offline'" in str(request.get('filter')).lower() or any(
+        node.get('state') == 'offline' for node in _resources(answer))
+
+
+for _command in ['batch node list', 'batch node show']:
+    _register_if_answer(_has_offline_node, 'nodestates', AzCLIOtherChange(
+        _command,
+        f"If you deallocate nodes, the output will change in {TARGET_TEXT}: these nodes can show the new states "
+        "'deallocated' and 'deallocating' instead of the state they show today, also in the '--filter' of 'az batch "
+        "node list'. By then, make scripts that check these nodes' state handle both new states, for example with "
+        "'--query'. 'deallocating' means that it isn't finished yet.",
+        target_version=TARGET_VERSION))
+
+
 def _resources(answer):
     """The resources in an answer, which has one of them or a list."""
     return [item for item in (answer if isinstance(answer, list) else [answer]) if isinstance(item, Mapping)]
