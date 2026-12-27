@@ -6,12 +6,21 @@
 from collections.abc import Mapping
 
 from azure.cli.core.breaking_change import (AzCLILogicChange, AzCLIOtherChange, register_command_deprecate,
-                                            register_conditional_breaking_change)
+                                            register_conditional_breaking_change, register_output_breaking_change)
 
 # The target version of every pre-announcement in this file: the CLI's breaking change release in June 2027.
 # The messages are custom, so they include it too, as TARGET_TEXT.
 TARGET_VERSION = '2.100.0'
 TARGET_TEXT = f'{TARGET_VERSION} (June 2027)'
+
+register_output_breaking_change(
+    'batch pool node-counts list',
+    description="Every pool's 'dedicated' and 'lowPriority' groups will each have two new counts: 'deallocated' and "
+                "'deallocating'. If you deallocate nodes, other counts can change too",
+    target_version=TARGET_VERSION,
+    guide=f"Before {TARGET_TEXT}, allow both new keys in strict JSON checks, and with '-o tsv', name each count in "
+          "'--query' instead of printing a whole group"
+)
 
 register_command_deprecate(
     'batch pool usage-metrics list',

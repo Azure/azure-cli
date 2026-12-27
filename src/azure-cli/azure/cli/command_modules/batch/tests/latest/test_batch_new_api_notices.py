@@ -89,6 +89,27 @@ class TestBatchNewApiNotices(unittest.TestCase):
             self.assertEqual([str(change.target_version) for change in changes], ['in 2.100.0'], key)
         return {key: changes[0].message for key, changes in found.items()}
 
+    def test_batch_node_counts(self):
+        """Every run of `pool node-counts list` warns once, also without pools."""
+        message = (
+            "The output will be changed in 2.100.0. Every pool's 'dedicated' and 'lowPriority' groups will each have two "
+            "new counts: 'deallocated' and 'deallocating'. If you deallocate nodes, other counts can change too. Before "
+            "2.100.0 (June 2027), allow both new keys in strict JSON checks, and with '-o tsv', name each count in "
+            "'--query' instead of printing a whole group.")
+        self.assertEqual(self._registered('batch pool node-counts list'), {'batch pool node-counts list': message})
+
+        pool = {'poolId': 'pool1', 'dedicated': {'creating': 0, 'idle': 2, 'total': 2},
+                'lowPriority': {'creating': 1, 'idle': 0, 'total': 1}}
+        for pools, extra_args, output, warnings in [
+                ([pool], [], [pool], 1),
+                ([], [], [], 1),
+                ([pool], ['--query', '[].[poolId,dedicated.idle]'], [['pool1', 2]], 1),
+                ([pool], ['--only-show-errors'], [pool], 0)]:
+            with self.subTest(pools=len(pools), args=extra_args):
+                run = self._run(['batch', 'pool', 'node-counts', 'list', '-o', 'json'] + extra_args, {'value': pools})
+                self.assertEqual((run.exit_code, json.loads(run.stdout), run.stderr.count(message), run.sent),
+                                 (0, output, warnings, [('GET /nodecounts', None)]))
+
     # Commands whose --json-file describes a pool, with the options they need and where the pool is in the file: it's
     # the whole file, or the auto pool of a job or job schedule
     AUTO_POOL = ('poolInfo', 'autoPoolSpecification', 'pool')
