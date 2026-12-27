@@ -227,6 +227,37 @@ class TestBatchIgnoredOptionsNotices(unittest.TestCase):
                 self.assertEqual((run.exit_code, run.sent), (0, [('PATCH /batchAccounts/account1', body)]), run.stderr)
                 self.assertEqual(run.stderr.count(message), warnings)
 
+    def test_batch_pool_reset_start_task_options(self):
+        """`pool reset` warns when it ignores start task options, because --start-task-command-line is missing."""
+        message = (
+            "Without '--start-task-command-line', this command ignores the other start task options today and removes "
+            "the pool's start task. From 2.100.0 (June 2027) on, this command will fail instead. To set a start task, "
+            "add '--start-task-command-line'. To remove it, leave out all start task options.")
+        self._assert_registered('batch pool reset.starttask', message)
+
+        for options, json_file, start_task, warnings in [
+                ('--start-task-wait-for-success', None, None, 1),
+                ('--start-task-environment-settings a=b', None, None, 1),
+                ('--start-task-resource-files a=https://example.com/a', None, None, 1),
+                ('--start-task-max-task-retry-count 0', None, None, 1),
+                ('--start-task-max-task-retry-count ""', None, None, 1),
+                ('--start-task-command-line "" --start-task-wait-for-success', None, None, 1),
+                ('--start-task-wait-for-success --only-show-errors', None, None, 0),
+                ('--start-task-command-line hostname --start-task-wait-for-success', None,
+                 {'commandLine': 'hostname', 'waitForSuccess': True}, 0),
+                # These remove the start task on purpose
+                ('--start-task-command-line ""', None, None, 0),
+                ('', None, None, 0),
+                # With a file, the help says that the other options are ignored
+                ('--start-task-wait-for-success', '{"startTask": {"commandLine": "hostname"}}',
+                 {'commandLine': 'hostname', 'resourceFiles': []}, 0)]:
+            with self.subTest(options=options, json_file=json_file):
+                run = self._run(f'batch pool reset --pool-id pool1 {options}', json_file)
+                self.assertEqual((run.exit_code, [name for name, _ in run.sent]),
+                                 (0, ['POST /pools/pool1/updateproperties', 'GET /pools/pool1']), run.stderr)
+                self.assertEqual(run.sent[0][1].get('startTask'), start_task)
+                self.assertEqual(run.stderr.count(message), warnings)
+
 
 if __name__ == '__main__':
     unittest.main()

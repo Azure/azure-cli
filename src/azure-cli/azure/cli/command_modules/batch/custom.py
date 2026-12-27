@@ -535,6 +535,10 @@ def replace_pool(client,
         if param.start_task and param.start_task.resource_files is None:
             param.start_task.resource_files = []
     else:
+        if not start_task_command_line and (
+                start_task_environment_settings or start_task_resource_files or start_task_wait_for_success or
+                start_task_max_task_retry_count is not None):
+            print_conditional_breaking_change(None, 'starttask', command_name='batch pool reset', custom_logger=logger)
         if metadata is None:
             metadata = []
         if application_package_references is None:
