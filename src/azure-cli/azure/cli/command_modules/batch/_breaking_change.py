@@ -97,6 +97,23 @@ for _command in [f'batch {group} {action}' for group in ('pool', 'job', 'job-sch
 _NEW_POOL_COMMANDS = ['batch pool create'] + [
     f'batch {group} {action}' for group in ('job', 'job-schedule') for action in ('create', 'set', 'reset')]
 
+
+def _sets_resource_tags(command, request):
+    return bool(_pool_values(command, request, 'resourceTags'))
+
+
+# Not for 'pool set' and 'pool reset', which can't set resourceTags with today's API version
+for _command in _NEW_POOL_COMMANDS:
+    _register_if(_sets_resource_tags, 'jsonfiletags', AzCLIOtherChange(
+        _command,
+        "When the request includes 'resourceTags' from '--json-file' (for a pool, or for an auto pool in a job or job "
+        f"schedule), the command will fail in {TARGET_TEXT}, because Azure Batch API version 2026-10-01 doesn't have "
+        "the property. Remove it from the file by then. To tag a pool, create it with a Bicep file or an ARM template "
+        "and set 'tags' on it. Jobs and job schedules can use that pool instead of an auto pool. For more information, "
+        "see https://learn.microsoft.com/azure/templates/microsoft.batch/batchaccounts/pools.",
+        arg='--json-file',
+        target_version=TARGET_VERSION))
+
 # Where the body of a request describes a pool, by command group
 _AUTO_POOL = ('poolInfo', 'autoPoolSpecification', 'pool')
 _POOL_PATHS = {'pool': (), 'job': _AUTO_POOL, 'job-schedule': ('jobSpecification',) + _AUTO_POOL}

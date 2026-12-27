@@ -190,6 +190,27 @@ class TestBatchNewApiNotices(unittest.TestCase):
                         if key.startswith(f'{command}.'):
                             self.assertNotIn(changes[0].message, run.stderr)
 
+    def test_batch_resource_tags(self):
+        """A file that sets resourceTags for a new pool warns once. `pool set` and `pool reset` can't set it today."""
+        message = (
+            "When the request includes 'resourceTags' from '--json-file' (for a pool, or for an auto pool in a job or job "
+            "schedule), the command will fail in 2.100.0 (June 2027), because Azure Batch API version 2026-10-01 doesn't "
+            "have the property. Remove it from the file by then. To tag a pool, create it with a Bicep file or an ARM "
+            "template and set 'tags' on it. Jobs and job schedules can use that pool instead of an auto pool. For more "
+            "information, see https://learn.microsoft.com/azure/templates/microsoft.batch/batchaccounts/pools.")
+        commands = [command for command in self.POOL_FILES if command not in ('batch pool set', 'batch pool reset')]
+        self.assertEqual(self._registered('.jsonfiletags'), {f'{command}.jsonfiletags': message for command in commands})
+
+        tags = {'department': 'finance'}
+        for command, pool, warnings in [(command, {'resourceTags': tags}, int(command in commands))
+                                        for command in self.POOL_FILES] + [
+                ('batch pool create', {'resourceTags': {}}, 1),
+                ('batch job create', {'RESOURCETAGS': tags}, 1),
+                ('batch pool create', {'resourceTags': None}, 0),
+                ('batch job create', {'metadata': [{'name': 'resourceTags', 'value': 'finance'}]}, 0)]:
+            with self.subTest(command=command, pool=pool):
+                self.assertEqual(self._run_pool_file(command, pool).count(message), warnings)
+
     def test_batch_no_warnings_in_help_or_when_hidden(self):
         """-h and --only-show-errors print no warning."""
         json_file = self._json_file({'targetNodeCommunicationMode': 'simplified', 'resourceTags': {'a': 'b'},
