@@ -25,6 +25,7 @@ from azure.batch.models import (AffinityInfo, BatchPoolResizeContent, BatchStart
 
 from azure.cli.core.azclierror import RequiredArgumentMissingError
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
+from azure.cli.core.breaking_change import print_conditional_breaking_change
 from azure.cli.core.profiles import get_sdk, ResourceType
 from azure.cli.core._profile import Profile
 from azure.cli.core.util import sdk_no_wait, get_file_json
@@ -102,6 +103,9 @@ def create_account(client,
             encryption_key_source.lower() == "microsoft.keyvault" and not encryption_key_identifier):
         raise RequiredArgumentMissingError("The --encryption-key-identifier property is required when "
                                            "--encryption-key-source is set to Microsoft.KeyVault")
+    if encryption_key_identifier and not encryption_key_source:
+        print_conditional_breaking_change(None, 'encryptionkey', command_name='batch account create',
+                                          custom_logger=logger)
     encryption_key_identifier = KeyVaultProperties(key_identifier=encryption_key_identifier) \
         if encryption_key_identifier else None
     encryption = EncryptionProperties(
@@ -134,6 +138,9 @@ def update_account(client, resource_group_name, account_name,
             encryption_key_identifier):
         raise RequiredArgumentMissingError("The --encryption-key-identifier property is required when "
                                            "--encryption-key-source is set to Microsoft.KeyVault")
+    if encryption_key_identifier and not encryption_key_source:
+        print_conditional_breaking_change(None, 'encryptionkey', command_name='batch account set',
+                                          custom_logger=logger)
     encryption_key_identifier = KeyVaultProperties(key_identifier=encryption_key_identifier) \
         if encryption_key_identifier else None
     encryption = EncryptionProperties(
