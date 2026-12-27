@@ -1006,7 +1006,8 @@ class AzureBatchDataPlaneCommand:
             help='Batch account name. Alternatively, set by environment variable: AZURE_BATCH_ACCOUNT')))
         args.append(('account_key', CLICommandArgument(
             'account_key', options_list=['--account-key'], required=False, default=None, arg_group=auth_group_name,
-            help='Batch account key. Alternatively, set by environment variable: AZURE_BATCH_ACCESS_KEY')))
+            help='Batch account key. Alternatively, set by environment variable: AZURE_BATCH_ACCESS_KEY. '
+                 "Ignored after 'az batch account login' without --shared-key-auth")))
         args.append(('account_endpoint', CLICommandArgument(
             'account_endpoint', options_list=['--account-endpoint'], required=False,
             default=None, arg_group=auth_group_name,
