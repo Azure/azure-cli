@@ -470,6 +470,9 @@ def replace_task(client, job_id=None, task_id=None, json_file=None, max_task_ret
                                           max_task_retry_count=max_task_retry_count)
         param = BatchTask(constraints=constrants)
 
+    # '--if-match *' is always met, so ignoring it makes no difference
+    if if_none_match or (if_match and if_match != '*'):
+        print_conditional_breaking_change(None, 'ifmatch', command_name='batch task reset', custom_logger=logger)
     match_conditions = None
     if if_match:
         match_conditions = MatchConditions.IfNotModified
@@ -485,8 +488,15 @@ def resize_pool(client, pool_id, target_dedicated_nodes=None, target_low_priorit
                 resize_timeout=None, node_deallocation_option=None,
                 if_match=None, if_none_match=None, if_modified_since=None,
                 if_unmodified_since=None, abort=False):
+    # '--if-match *' is always met, so ignoring it makes no difference
+    etag_ignored = if_none_match or (if_match and if_match != '*')
     if abort:
+        if etag_ignored or if_modified_since or if_unmodified_since:
+            print_conditional_breaking_change(None, 'ifmatchabort', command_name='batch pool resize',
+                                              custom_logger=logger)
         return client.stop_pool_resize(pool_id=pool_id)
+    if etag_ignored:
+        print_conditional_breaking_change(None, 'ifmatch', command_name='batch pool resize', custom_logger=logger)
 
     param = BatchPoolResizeContent(target_dedicated_nodes=target_dedicated_nodes,
                                    target_low_priority_nodes=target_low_priority_nodes,

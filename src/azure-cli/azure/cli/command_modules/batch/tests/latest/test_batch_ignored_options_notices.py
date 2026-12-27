@@ -112,6 +112,69 @@ class TestBatchIgnoredOptionsNotices(unittest.TestCase):
             changes = [(change.message, str(change.target_version)) for change in upcoming_breaking_changes[key]]
         self.assertEqual(changes, [(message, 'in 2.100.0')])
 
+    def test_batch_pool_resize_and_task_reset_conditions(self):
+        """`pool resize` and `task reset` warn when they ignore a condition: the request goes out without it."""
+        resize = 'batch pool resize --pool-id pool1 --target-dedicated-nodes 1'
+        abort = 'batch pool resize --pool-id pool1 --abort'
+        reset = 'batch task reset --job-id job1 --task-id task1'
+        messages = {
+            resize: (
+                "This command ignores '--if-match' and '--if-none-match' today, so the pool changes even if the "
+                "condition isn't met. From 2.100.0 (June 2027) on, the command will fail in that case. Until then, use "
+                "'--if-unmodified-since' or '--if-modified-since' with 'lastModified' from 'az batch pool show' "
+                "instead."),
+            abort: (
+                "With '--abort', this command ignores '--if-match', '--if-none-match', '--if-modified-since' and "
+                "'--if-unmodified-since' today, so the resize stops even if the condition isn't met. From 2.100.0 "
+                "(June 2027) on, the command will fail in that case. Until then, check the pool's 'eTag' or "
+                "'lastModified' with 'az batch pool show' first."),
+            reset: (
+                "This command ignores '--if-match' and '--if-none-match' today, so the task changes even if the "
+                "condition isn't met. From 2.100.0 (June 2027) on, the command will fail in that case. Until then, use "
+                "'--if-unmodified-since' or '--if-modified-since' with 'lastModified' from 'az batch task show' "
+                "instead.")}
+        self._assert_registered('batch pool resize.ifmatch', messages[resize])
+        self._assert_registered('batch pool resize.ifmatchabort', messages[abort])
+        self._assert_registered('batch task reset.ifmatch', messages[reset])
+
+        date, date_sent = '2026-01-01T00:00:00Z', 'Thu, 01 Jan 2026 00:00:00 GMT'
+        for command, options, conditions_sent, warnings in [
+                (resize, '--if-match 0x1', {}, 1),
+                (resize, '--if-none-match 0x1', {}, 1),
+                (resize, f'--if-match 0x1 --if-unmodified-since {date}', {'If-Unmodified-Since': date_sent}, 1),
+                (resize, '--if-match 0x1 --only-show-errors', {}, 0),
+                (resize, '--if-match *', {}, 0),
+                (resize, '--if-match ""', {}, 0),
+                (resize, f'--if-modified-since {date}', {'If-Modified-Since': date_sent}, 0),
+                (resize, '', {}, 0),
+                (abort, '--if-match 0x1', {}, 1),
+                (abort, '--if-none-match 0x1', {}, 1),
+                (abort, f'--if-modified-since {date}', {}, 1),
+                (abort, f'--if-unmodified-since {date}', {}, 1),
+                (abort, f'--if-match * --if-unmodified-since {date}', {}, 1),
+                (abort, '--if-match *', {}, 0),
+                (abort, '', {}, 0),
+                (reset, '--if-match 0x1', {}, 1),
+                (reset, '--if-none-match 0x1', {}, 1),
+                (reset, '--if-match *', {}, 0),
+                (reset, f'--if-unmodified-since {date}', {'If-Unmodified-Since': date_sent}, 0),
+                (reset, '', {}, 0)]:
+            with self.subTest(command=command, options=options):
+                run = self._run(f'{command} {options}')
+                self.assertEqual((run.exit_code, len(run.sent)), (0, 1), run.stderr)
+                self.assertEqual({name: value for name, value in run.headers[0].items() if name.startswith('If-')},
+                                 conditions_sent)
+                # The command's own message, and never one of the other two
+                self.assertEqual({name: run.stderr.count(message) for name, message in messages.items()},
+                                 {name: warnings if name == command else 0 for name in messages})
+
+        # A file that can't be read stops the command before the request, without the warning
+        for json_file, result in [('{"constraints": {"maxTaskRetryCount": 3}}', (0, 1, 1)),
+                                  ('{"constraints": ', (1, 0, 0))]:
+            with self.subTest(json_file=json_file):
+                run = self._run(f'{reset} --if-match 0x1', json_file)
+                self.assertEqual((run.exit_code, len(run.sent), run.stderr.count(messages[reset])), result)
+
     def test_batch_account_create_encryption_key(self):
         """`account create` warns when it ignores --encryption-key-identifier, because --encryption-key-source is
         missing."""

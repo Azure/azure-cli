@@ -36,6 +36,28 @@ def _register_retained_data_removal(command, option):
 _register_retained_data_removal('batch pool resize', '--node-deallocation-option')
 _register_retained_data_removal('batch node delete', '--node-deallocation-option')
 _register_retained_data_removal('batch node reboot', '--node-reboot-option')
+# Printed by resize_pool (custom.py) only when it ignores a condition. The second one is for --abort
+register_conditional_breaking_change('ifmatch', AzCLIOtherChange(
+    'batch pool resize',
+    "This command ignores '--if-match' and '--if-none-match' today, so the pool changes even if the condition isn't "
+    f"met. From {TARGET_TEXT} on, the command will fail in that case. Until then, use '--if-unmodified-since' or "
+    "'--if-modified-since' with 'lastModified' from 'az batch pool show' instead.",
+    target_version=TARGET_VERSION))
+register_conditional_breaking_change('ifmatchabort', AzCLIOtherChange(
+    'batch pool resize',
+    "With '--abort', this command ignores '--if-match', '--if-none-match', '--if-modified-since' and "
+    f"'--if-unmodified-since' today, so the resize stops even if the condition isn't met. From {TARGET_TEXT} on, the "
+    "command will fail in that case. Until then, check the pool's 'eTag' or 'lastModified' with 'az batch pool show' "
+    "first.",
+    target_version=TARGET_VERSION))
+# Printed by replace_task (custom.py) only when it ignores a condition
+register_conditional_breaking_change('ifmatch', AzCLIOtherChange(
+    'batch task reset',
+    "This command ignores '--if-match' and '--if-none-match' today, so the task changes even if the condition isn't "
+    f"met. From {TARGET_TEXT} on, the command will fail in that case. Until then, use '--if-unmodified-since' or "
+    "'--if-modified-since' with 'lastModified' from 'az batch task show' instead.",
+    target_version=TARGET_VERSION))
+
 # Printed by create_account (custom.py) only when it ignores the key
 register_conditional_breaking_change('encryptionkey', AzCLIOtherChange(
     'batch account create',
