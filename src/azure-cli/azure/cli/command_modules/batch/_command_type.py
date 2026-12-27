@@ -309,6 +309,7 @@ class BatchArgumentTree:
         """
         from azure.core.exceptions import DeserializationError
         message = "Failed to deserialized JSON file into object {}"
+        validators.require_json_object(json_obj)
         try:
             def remove_none_values(d):
                 """Recursively remove None values from dictionaries."""

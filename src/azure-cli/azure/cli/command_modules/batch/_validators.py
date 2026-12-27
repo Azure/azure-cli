@@ -7,6 +7,7 @@ import os
 from knack.log import get_logger
 from knack.util import CLIError
 from azure.cli.core.util import get_file_json
+from azure.cli.core.azclierror import InvalidArgumentValueError
 from urllib.parse import urlsplit
 from azure.batch.models import (DiskEncryptionTarget)
 
@@ -215,6 +216,13 @@ def validate_json_file(namespace):
             raise ValueError("Cannot access JSON request file: " + namespace.json_file)
         except ValueError as err:
             raise ValueError(f"Invalid JSON file: {err}")
+
+
+def require_json_object(content):
+    """Check the content of --json-file before an azure-batch model reads it: the models fail with an AttributeError
+    on anything but an object."""
+    if not isinstance(content, dict):
+        raise InvalidArgumentValueError('The content of --json-file must be a JSON object.')
 
 
 def validate_options(namespace):

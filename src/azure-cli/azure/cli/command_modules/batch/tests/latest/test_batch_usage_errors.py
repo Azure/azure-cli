@@ -105,6 +105,49 @@ class TestBatchUsageErrors(unittest.TestCase):
         self.assertEqual(self._invoke('batch node reboot --pool-id pool1 --node-id node1'),
                          (0, ['POST /pools/pool1/nodes/node1/reboot']))
 
+    def test_batch_json_file_without_an_object(self):
+        # --json-file takes a JSON object; `task create` also takes a list of them
+        content_error = 'The content of --json-file must be a JSON object.'
+        task = {'id': 'task1', 'commandLine': 'cmd /c echo 1'}
+        with tempfile.TemporaryDirectory() as folder:
+            json_file = os.path.join(folder, 'body.json')
+
+            def json_args(command, body):
+                with open(json_file, 'w') as file:
+                    json.dump(body, file)
+                return shlex.split(command) + ['--json-file', json_file]
+
+            cases = [
+                # The code that most data-plane commands share
+                ('batch node scheduling disable --pool-id pool1 --node-id node1', content_error,
+                 [['requeue'], [{'nodeDisableSchedulingOption': 'requeue'}], 'requeue', 5]),
+                ('batch pool create', content_error, [[{'id': 'pool1'}]]),
+                # The commands that read the file themselves
+                ('batch pool reset --pool-id pool1', content_error, [[{}], [], 'text', 5, None]),
+                ('batch task reset --job-id job1 --task-id task1', content_error, [[{}], [], 'text', 5, None]),
+                ('batch task create --job-id job1', 'Each task in --json-file must be a JSON object.',
+                 [['task1'], [task, 'task2']]),
+                ('batch task create --job-id job1', f"JSON file '{json_file}' is not formatted correctly.",
+                 ['text', 5, None]),
+            ]
+            for command, message, bodies in cases:
+                for body in bodies:
+                    with self.subTest(command=command, body=body):
+                        self._assert_usage_error(json_args(command, body), 1, message)
+
+            # An empty list or null counts as no body, like an empty object: when the body is optional, the request
+            # is still sent
+            for body in ([], None, {}):
+                with self.subTest(command='batch node reboot', body=body):
+                    self.assertEqual(self._invoke(json_args('batch node reboot --pool-id pool1 --node-id node1', body)),
+                                     (0, ['POST /pools/pool1/nodes/node1/reboot']))
+
+            # `task create` takes an empty list, and `pool reset` an empty object. For `pool reset`, only the request
+            # is checked: the mocked answer isn't the one it expects.
+            self.assertEqual(self._invoke(json_args('batch task create --job-id job1', [])), (0, []))
+            self.assertEqual(self._invoke(json_args('batch pool reset --pool-id pool1', {}))[1],
+                             ['POST /pools/pool1/updateproperties'])
+
     def test_batch_missing_argument_named_as_typed(self):
         # The upgrade policy's mode is typed as --upgrade-policy-mode
         self._assert_usage_error(self.POOL_CREATE + '--disable-auto-rollback true', 2,
