@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 
+import re
 from collections.abc import Mapping
 
 from azure.cli.core.breaking_change import (AzCLILogicChange, AzCLIOtherChange, register_command_deprecate,
@@ -128,6 +129,22 @@ def _pool_values(command, request, name):
                   for item_key, value in item.items() if item_key.lower() == key.lower()]
     return values
 
+
+def _formula_sets_retained_data(command, request):
+    """Whether an autoscale formula sets the node deallocation option, also by its old name, to 'retaineddata'."""
+    formulas = _pool_values(command, request, 'autoScaleFormula') + [request.get('auto_scale_formula')]
+    return any(re.search(r'\$(Node|TVM)DeallocationOption\s*=\s*retaineddata\b', str(formula), re.IGNORECASE)
+               for formula in formulas)
+
+
+for _command in _NEW_POOL_COMMANDS + ['batch pool autoscale enable', 'batch pool autoscale evaluate']:
+    _register_if(_formula_sets_retained_data, 'retaineddataformula', AzCLIOtherChange(
+        _command,
+        "When an autoscale formula sets '$NodeDeallocationOption' (or '$TVMDeallocationOption', its old name) to "
+        f"'retaineddata', this command may fail from {TARGET_TEXT} on, because Azure Batch API version 2026-10-01 "
+        "removes the value. Upload task data to Azure Storage in your task and use 'taskcompletion' in the formula "
+        "instead.",
+        target_version=TARGET_VERSION))
 
 # The pre-announcements below depend on the answer: warn_breaking_changes prints them before the output, only when their
 # condition is true. By tag, a function of the command's name, the request's arguments and the answer.

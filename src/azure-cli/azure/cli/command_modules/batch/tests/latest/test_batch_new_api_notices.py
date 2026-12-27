@@ -226,6 +226,40 @@ class TestBatchNewApiNotices(unittest.TestCase):
                     self.assertEqual((run.exit_code, bool(run.sent)), (0, option != '-h'))
                     self.assertNotIn('WARNING', run.stderr)
 
+    def test_batch_retained_data_in_formula(self):
+        """An autoscale formula that sets the node deallocation option to 'retaineddata' warns once, in a file and as an
+        option."""
+        message = (
+            "When an autoscale formula sets '$NodeDeallocationOption' (or '$TVMDeallocationOption', its old name) to "
+            "'retaineddata', this command may fail from 2.100.0 (June 2027) on, because Azure Batch API version "
+            "2026-10-01 removes the value. Upload task data to Azure Storage in your task and use 'taskcompletion' in the "
+            "formula instead.")
+        files = [command for command in self.POOL_FILES if command not in ('batch pool set', 'batch pool reset')]
+        self.assertEqual(self._registered('.retaineddataformula'), {
+            f'{command}.retaineddataformula': message
+            for command in files + ['batch pool autoscale enable', 'batch pool autoscale evaluate']})
+
+        formula = '$TargetDedicatedNodes = 1; $NodeDeallocationOption = retaineddata;'
+        for command, value, warnings in [(command, formula, 1) for command in files] + [
+                ('batch pool create', '$nodedeallocationoption=RetainedData', 1),
+                ('batch pool create', '$TVMDeallocationOption\n  = retaineddata;', 1),
+                ('batch pool create', '$NodeDeallocationOption = taskcompletion; // retaineddata', 0)]:
+            with self.subTest(command=command, formula=value):
+                stderr = self._run_pool_file(command, {'enableAutoScale': True, 'autoScaleFormula': value})
+                self.assertEqual(stderr.count(message), warnings)
+
+        for action, option, value, warnings in [
+                ('enable', '--auto-scale-formula', formula, 1),
+                ('evaluate', '--auto-scale-formula', formula, 1),
+                ('evaluate', '--json-file', formula, 1),
+                ('enable', '--auto-scale-formula', '$TargetDedicatedNodes = 1;', 0)]:
+            with self.subTest(action=action, option=option, formula=value):
+                body = {'autoScaleFormula': value}
+                run = self._run(['batch', 'pool', 'autoscale', action, '--pool-id', 'pool1', option,
+                                 self._json_file(body) if option == '--json-file' else value], {'results': ''})
+                self.assertEqual((run.exit_code, run.sent, run.stderr.count(message)),
+                                 (0, [(f'POST /pools/pool1/{action}autoscale', body)], warnings), run.stderr)
+
     def test_batch_failing_check(self):
         """If the check for a pre-announcement fails, the command does and prints the same as without it."""
         for conditions, details in [(_breaking_change.CONDITIONS, [{'pool_id': 'pool1'}]),
