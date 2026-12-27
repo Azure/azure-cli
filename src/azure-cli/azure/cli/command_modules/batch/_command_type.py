@@ -427,6 +427,8 @@ class BatchArgumentTree:
                     raise ValueError("Cannot access JSON request file: " + namespace.json_file)
                 except ValueError as err:
                     raise ValueError(f"Invalid JSON file: {err}")
+                if isinstance(namespace.json_file, dict):
+                    validators.validate_retained_data_option(namespace)
                 other_values = [typed_arg_name(n, cmd) for n in self._arg_tree if getattr(namespace, n)]
                 if other_values:
                     message = "--json-file cannot be combined with:\n"
