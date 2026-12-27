@@ -17,7 +17,7 @@ from azure.cli.command_modules.batch._format import (
     account_list_table_format,
     application_list_table_format,
     account_keys_renew_table_format)
-from azure.cli.command_modules.batch._transformers import batch_transformer
+from azure.cli.command_modules.batch._transformers import batch_transformer, transform_remote_login_settings
 
 
 def _operation(name):
@@ -190,5 +190,5 @@ def load_command_table(self, _):
         g.batch_command('delete', 'remove_nodes', validator=validate_retained_data_option)
         g.batch_command('scheduling disable', 'disable_node_scheduling')
         g.batch_command('scheduling enable', 'enable_node_scheduling')
-        g.batch_command('remote-login-settings show', 'get_node_remote_login_settings')
+        g.batch_command('remote-login-settings show', 'get_node_remote_login_settings', transform=transform_remote_login_settings)
         g.batch_command('service-logs upload', 'upload_node_logs')

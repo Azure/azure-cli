@@ -37,6 +37,20 @@ _register_retained_data_removal('batch pool resize', '--node-deallocation-option
 _register_retained_data_removal('batch node delete', '--node-deallocation-option')
 _register_retained_data_removal('batch node reboot', '--node-reboot-option')
 
+# Printed by transform_remote_login_settings only when Batch opened the port by default. The command's help has it too.
+DEFAULT_PORT_TAG = 'defaultport'
+DEFAULT_PORT_MESSAGE = (
+    # "At the latest", because Batch can also close the port earlier, for older API versions too
+    f"By {TARGET_TEXT} at the latest, 'az batch pool create' will stop opening a public SSH or RDP port by default, "
+    "and 'az batch node remote-login-settings show' will fail for new pools that rely on it. To keep access to new "
+    "pools, create them from a JSON file with an inbound NAT pool for port 22 or 3389, limited to your own addresses. "
+    # The docs of API version 2024-02-01.19.0 say that it refuses both ports
+    f"If Azure refuses the port, do it after updating to {TARGET_VERSION}. "
+    "For an example, run 'az batch pool create -h'.")
+
+register_conditional_breaking_change(DEFAULT_PORT_TAG, AzCLIOtherChange(
+    'batch node remote-login-settings show', DEFAULT_PORT_MESSAGE, target_version=TARGET_VERSION))
+
 # Printed by validate_true_false_option only when the option gets a value other than 'true' (any letter case)
 TRUE_FALSE_TAG = 'truefalse'
 
