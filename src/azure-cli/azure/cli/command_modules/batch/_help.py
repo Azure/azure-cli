@@ -211,6 +211,12 @@ examples:
   - name: Create a Batch application with the specified parameters.
     text: >
         az batch application create -g MyResourceGroup -n batch --application-name app
+  - name: Create a Batch application with a display name and packages that can't be overwritten. (Bash)
+    text: >
+        az batch application create -g MyResourceGroup -n batch --application-name app --parameters '{"properties": {"displayName": "My app", "allowUpdates": false}}'
+  - name: Create a Batch application with the properties from a JSON file.
+    text: >
+        az batch application create -g MyResourceGroup -n batch --application-name app --parameters app.json
 """
 
 helps['batch application package'] = """

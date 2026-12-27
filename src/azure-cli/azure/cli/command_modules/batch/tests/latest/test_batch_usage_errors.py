@@ -148,6 +148,15 @@ class TestBatchUsageErrors(unittest.TestCase):
                                 '--encryption-key-source is set to Microsoft.KeyVault', batch_account_args=False)
                 self.assertEqual(self.account_client.method_calls, [])
 
+    def test_batch_application_create_invalid_parameters(self):
+        command = 'batch application create -g rg1 -n account1 --application-name app1 --parameters'
+        not_an_object = 'The content of --parameters must be a JSON object.'
+        not_json = 'Failed to parse string as JSON:\napp1\nError detail: Expecting value: line 1 column 1 (char 0)'
+        for value, message in [('[{"properties": {}}]', not_an_object), ('5', not_an_object), ('null', not_an_object),
+                               ('app1', not_json)]:
+            with self.subTest(parameters=value):
+                self._assert_usage_error(command.split() + [value], 1, message, batch_account_args=False)
+
     def test_batch_account_without_name(self):
         # Without -g and -n, these commands use the account saved by 'az batch account login'
         message = ("Missing required arguments. Either specify --resource-group and --name, or log in to a Batch "

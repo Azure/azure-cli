@@ -7,6 +7,7 @@ import os
 from knack.log import get_logger
 from knack.util import CLIError
 from azure.cli.core.util import get_file_json
+from azure.cli.core.azclierror import InvalidArgumentValueError
 from urllib.parse import urlsplit
 from azure.batch.models import (DiskEncryptionTarget)
 
@@ -114,6 +115,17 @@ def batch_application_package_reference_format(value):
     except IndexError:  # No specified version - ignore
         pass
     return package
+
+
+def application_parameters_format(value):
+    """The request body that creates a Batch application, as a JSON string or the path of a JSON file."""
+    from azure.cli.core.commands.validators import validate_file_or_dict
+    parameters = validate_file_or_dict(value)
+    if not isinstance(parameters, dict):
+        raise InvalidArgumentValueError('The content of --parameters must be a JSON object.',
+                                        recommendation='For example: {"properties": {"displayName": "My app"}}')
+    # The SDK would send an empty object as plain text. It sets nothing, so leave it out, as without --parameters
+    return parameters or None
 
 
 def batch_task_id_ranges_format(value):
