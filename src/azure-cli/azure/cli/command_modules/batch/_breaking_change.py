@@ -176,3 +176,17 @@ for _command in ['batch node list', 'batch node show']:
 def _resources(answer):
     """The resources in an answer, which has one of them or a list."""
     return [item for item in (answer if isinstance(answer, list) else [answer]) if isinstance(item, Mapping)]
+
+
+def _has_usage_stats(command, request, answer):  # pylint: disable=unused-argument
+    """Whether a pool has stats.usageStats. Pools only have stats with --expand stats."""
+    return any('usageStats' in (pool.get('stats') or {}) for pool in _resources(answer))
+
+
+for _command in ['batch pool list', 'batch pool show']:
+    _register_if_answer(_has_usage_stats, 'usagestats', AzCLIOtherChange(
+        _command,
+        f"The output will be changed in {TARGET_VERSION}. 'stats.usageStats' will be removed, because Azure Batch API "
+        "version 2026-10-01 doesn't return it. 'stats.resourceStats' stays. Stop reading 'stats.usageStats' before "
+        f"{TARGET_TEXT}.",
+        target_version=TARGET_VERSION))

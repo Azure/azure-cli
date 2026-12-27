@@ -322,3 +322,29 @@ class TestBatchNewApiNotices(unittest.TestCase):
                 run = self._run(['batch', 'pool', 'show', '--pool-id', 'pool1'], answer)
                 self.assertEqual((run.exit_code, [line for line in run.stderr.splitlines() if 'WARNING' in line]),
                                  (exit_code, warnings), run.stderr)
+
+    def test_batch_usage_stats(self):
+        """`pool show` and `pool list` warn once when the answer has stats.usageStats."""
+        message = (
+            "The output will be changed in 2.100.0. 'stats.usageStats' will be removed, because Azure Batch API version "
+            "2026-10-01 doesn't return it. 'stats.resourceStats' stays. Stop reading 'stats.usageStats' before 2.100.0 "
+            "(June 2027).")
+        self.assertEqual(self._registered('.usagestats'),
+                         {'batch pool list.usagestats': message, 'batch pool show.usagestats': message})
+
+        both = {'id': 'pool1', 'stats': {'usageStats': {'dedicatedCoreTime': 'PT1H'}, 'resourceStats': {}}}
+        one = {'id': 'pool2', 'stats': {'resourceStats': {}}}
+        for command, answer, extra_args, output, warnings in [
+                ('show', both, ['--expand', 'stats'], both, 1),
+                ('show', one, ['--expand', 'stats'], one, 0),
+                ('show', {'id': 'pool1'}, [], {'id': 'pool1'}, 0),
+                ('list', [one, both, both], ['--expand', 'stats'], [one, both, both], 1),
+                ('list', [{'id': 'pool3', 'stats': None}, both], ['--expand', 'stats', '--query', '[].id'],
+                 ['pool3', 'pool1'], 1),
+                ('list', [one, {'id': 'pool3'}], ['--expand', 'stats'], [one, {'id': 'pool3'}], 0),
+                ('list', [], ['--expand', 'stats'], [], 0)]:
+            with self.subTest(command=command, answer=answer, args=extra_args):
+                run = self._run(['batch', 'pool', command, '-o', 'json'] + extra_args + (
+                    ['--pool-id', 'pool1'] if command == 'show' else []), answer if command == 'show' else {'value': answer})
+                self.assertEqual((run.exit_code, json.loads(run.stdout), run.stderr.count(message), len(run.sent)),
+                                 (0, output, warnings, 1), run.stderr)
