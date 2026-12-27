@@ -77,6 +77,22 @@ def _register_if(condition, tag, change):
     register_conditional_breaking_change(tag, change)
 
 
+def _sets_node_communication_mode(command, request):
+    return bool(_pool_values(command, request, 'targetNodeCommunicationMode'))
+
+
+for _command in [f'batch {group} {action}' for group in ('pool', 'job', 'job-schedule')
+                 for action in ('create', 'set', 'reset')]:
+    _register_if(_sets_node_communication_mode, 'jsonfilemode', AzCLIOtherChange(
+        _command,
+        "When the request includes 'targetNodeCommunicationMode' from '--json-file' (for a pool, or for an auto pool "
+        f"in a job or job schedule), Azure CLI {TARGET_TEXT} will leave it out of the request, because Azure Batch API "
+        "version 2026-10-01 doesn't have the property. Remove it from the file." + (
+            " If the file sets nothing else, remove the command: nothing will be left to update."
+            if _command == 'batch pool set' else ""),
+        arg='--json-file',
+        target_version=TARGET_VERSION))
+
 # The commands whose request can describe a new pool: 'pool create', and the others for an auto pool
 _NEW_POOL_COMMANDS = ['batch pool create'] + [
     f'batch {group} {action}' for group in ('job', 'job-schedule') for action in ('create', 'set', 'reset')]

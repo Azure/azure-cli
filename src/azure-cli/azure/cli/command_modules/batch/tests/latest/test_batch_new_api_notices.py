@@ -146,6 +146,36 @@ class TestBatchNewApiNotices(unittest.TestCase):
         self.assertEqual((run.exit_code, run.sent[0][1]), (0, sent), run.stderr)
         return run.stderr
 
+    def test_batch_node_communication_mode(self):
+        """A file that sets targetNodeCommunicationMode warns once."""
+        mode = 'targetNodeCommunicationMode'
+        messages = dict.fromkeys([f'{command}.jsonfilemode' for command in self.POOL_FILES], (
+            "When the request includes 'targetNodeCommunicationMode' from '--json-file' (for a pool, or for an auto pool "
+            "in a job or job schedule), Azure CLI 2.100.0 (June 2027) will leave it out of the request, because Azure "
+            "Batch API version 2026-10-01 doesn't have the property. Remove it from the file."))
+        # Without the property, a `pool set` file can have nothing left to update
+        messages['batch pool set.jsonfilemode'] += (
+            " If the file sets nothing else, remove the command: nothing will be left to update.")
+        self.assertEqual(self._registered('.jsonfilemode'), messages)
+
+        for command, pool, warnings in [(command, {mode: 'simplified'}, 1) for command in self.POOL_FILES] + [
+                # Only `pool reset` sends a null value
+                ('batch pool set', {mode: None}, 0),
+                ('batch pool reset', {mode: None}, 1),
+                ('batch pool create', {'metadata': [{'name': mode, 'value': 'simplified'}]}, 0),
+                ('batch pool reset', {'metadata': [{'name': mode, 'value': 'simplified'}]}, 0)]:
+            with self.subTest(command=command, pool=pool):
+                message = messages[f'{command}.jsonfilemode']
+                self.assertEqual(self._run_pool_file(command, pool).count(message), warnings)
+
+        # Names match in any letter case. Outside the auto pool, the name isn't the pool's property.
+        for body, warnings in [({'PoolInfo': {'autopoolspecification': {'POOL': {mode.upper(): 'simplified'}}}}, 1),
+                               ({mode: 'simplified', 'poolInfo': {'poolId': 'pool1'}}, 0)]:
+            with self.subTest(body=body):
+                run = self._run(['batch', 'job', 'create', '--json-file', self._json_file(body)])
+                self.assertEqual((run.exit_code, run.sent, run.stderr.count(messages['batch job create.jsonfilemode'])),
+                                 (0, [('POST /jobs', body)], warnings))
+
     def test_batch_unusable_json_file(self):
         """A --json-file that can't be read, or that isn't a JSON object, fails as before: no request, and none of the
         pre-announcements that have a condition."""
