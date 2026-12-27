@@ -508,6 +508,7 @@ class AzureBatchDataPlaneCommand:
                         continue
                 self.parser.check_request_body(kwargs, _get_operation())
             self.filter_args(kwargs)
+            validators.warn_breaking_changes(cmd.name, kwargs)
             # Make request
             result = _get_operation()(client, **kwargs)
 
@@ -524,8 +525,9 @@ class AzureBatchDataPlaneCommand:
 
             # Otherwise handle based on return type of results
             if isinstance(result, ItemPaged):
-                return list(result)
+                result = list(result)
 
+            validators.warn_breaking_changes(cmd.name, kwargs, result)
             return result
 
         self.table_transformer = None

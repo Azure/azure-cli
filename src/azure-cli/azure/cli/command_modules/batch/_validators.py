@@ -376,3 +376,16 @@ def validate_true_false_option(namespace):
             print_conditional_breaking_change(None, TRUE_FALSE_TAG, command_name=namespace.command,
                                               custom_logger=logger)
             return
+
+
+def warn_breaking_changes(command_name, request, *answer):
+    """Print the pre-announcements that apply to a request or, if it's given, to the answer (see CONDITIONS and
+    ANSWER_CONDITIONS in _breaking_change.py). They only inform, so a failing check doesn't stop the command."""
+    from azure.cli.core.breaking_change import print_conditional_breaking_change, upcoming_breaking_changes
+    from azure.cli.command_modules.batch._breaking_change import ANSWER_CONDITIONS, CONDITIONS
+    for tag, applies in (ANSWER_CONDITIONS if answer else CONDITIONS).items():
+        try:
+            if f'{command_name}.{tag}' in upcoming_breaking_changes and applies(command_name, request, *answer):
+                print_conditional_breaking_change(None, tag, command_name=command_name, custom_logger=logger)
+        except Exception as ex:  # pylint: disable=broad-except
+            logger.debug("The check for the pre-announcement '%s' failed: %s", tag, ex)

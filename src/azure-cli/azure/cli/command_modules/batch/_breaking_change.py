@@ -3,6 +3,8 @@
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 
+from collections.abc import Mapping
+
 from azure.cli.core.breaking_change import (AzCLILogicChange, AzCLIOtherChange, register_command_deprecate,
                                             register_conditional_breaking_change)
 
@@ -55,3 +57,46 @@ register_conditional_breaking_change(TRUE_FALSE_TAG, AzCLILogicChange(
            "will mean 'true'. Today any value except an empty one gives the account a system-assigned identity, even "
            "'false', unless a user-assigned identity is also given. To keep getting a system-assigned identity, use "
            f"'true' before {TARGET_TEXT}."))
+
+# The pre-announcements below depend on the request: warn_breaking_changes (_validators.py) prints them just before it's
+# sent, only when their condition is true. By tag, a function of the command's name and the request's arguments.
+CONDITIONS = {}
+
+
+def _register_if(condition, tag, change):
+    CONDITIONS[tag] = condition
+    register_conditional_breaking_change(tag, change)
+
+
+# The commands whose request can describe a new pool: 'pool create', and the others for an auto pool
+_NEW_POOL_COMMANDS = ['batch pool create'] + [
+    f'batch {group} {action}' for group in ('job', 'job-schedule') for action in ('create', 'set', 'reset')]
+
+# Where the body of a request describes a pool, by command group
+_AUTO_POOL = ('poolInfo', 'autoPoolSpecification', 'pool')
+_POOL_PATHS = {'pool': (), 'job': _AUTO_POOL, 'job-schedule': ('jobSpecification',) + _AUTO_POOL}
+
+
+def _pool_values(command, request, name):
+    """The values that a request gives to a pool property, for a pool or for the auto pool of a job or job schedule.
+    Property names match in any letter case."""
+    values = request.values()
+    for key in _POOL_PATHS[command.split()[1]] + (name,):
+        values = [value for item in values if isinstance(item, Mapping)
+                  for item_key, value in item.items() if item_key.lower() == key.lower()]
+    return values
+
+
+# The pre-announcements below depend on the answer: warn_breaking_changes prints them before the output, only when their
+# condition is true. By tag, a function of the command's name, the request's arguments and the answer.
+ANSWER_CONDITIONS = {}
+
+
+def _register_if_answer(condition, tag, change):
+    ANSWER_CONDITIONS[tag] = condition
+    register_conditional_breaking_change(tag, change)
+
+
+def _resources(answer):
+    """The resources in an answer, which has one of them or a list."""
+    return [item for item in (answer if isinstance(answer, list) else [answer]) if isinstance(item, Mapping)]
