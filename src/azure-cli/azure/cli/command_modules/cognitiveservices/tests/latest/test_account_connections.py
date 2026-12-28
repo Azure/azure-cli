@@ -22,6 +22,45 @@ class CognitiveServicesConnectionLoadingTests(unittest.TestCase):
                 self.assertIsNotNone(conn)
                 self.assertIsNotNone(conn.category)
 
+
+class CognitiveServicesCostControlConnectionValidationTests(unittest.TestCase):
+    BASE = '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers'
+
+    def _update(self, connection_id, client, sku_name='S0'):
+        from azure.cli.command_modules.cognitiveservices.custom import update
+        update(client, 'rg', 'acct', sku_name=sku_name, cost_control_app_insights_connection=connection_id)
+
+    def test_rejects_ids_that_are_not_connections_on_the_account(self):
+        from unittest import mock
+        from azure.cli.core.azclierror import InvalidArgumentValueError
+        invalid_ids = {
+            'malformed': 'not-a-resource-id',
+            'app insights component': f'{self.BASE}/Microsoft.Insights/components/acct',
+            'account itself': f'{self.BASE}/Microsoft.CognitiveServices/accounts/acct',
+            'project connection': f'{self.BASE}/Microsoft.CognitiveServices/accounts/acct/projects/p/connections/c',
+            'other account': f'{self.BASE}/Microsoft.CognitiveServices/accounts/other/connections/c',
+            'other resource group': ('/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/other'
+                                     '/providers/Microsoft.CognitiveServices/accounts/acct/connections/c'),
+        }
+        for case, connection_id in invalid_ids.items():
+            client = mock.Mock()
+            with self.subTest(case=case):
+                # Without --sku, update() would otherwise GET the account first.
+                with self.assertRaises(InvalidArgumentValueError):
+                    self._update(connection_id, client, sku_name=None)
+                self.assertEqual(client.mock_calls, [])
+
+    def test_accepts_connection_on_the_account_ignoring_case(self):
+        from unittest import mock
+        connection_id = f'{self.BASE}/microsoft.cognitiveservices/ACCOUNTS/ACCT/Connections/c'.replace(
+            'resourceGroups/rg', 'resourceGroups/RG')
+        client = mock.Mock()
+        self._update(connection_id, client)
+        client.begin_update.assert_called_once()
+        account = client.begin_update.call_args.args[2]
+        self.assertEqual(account.properties.cost_control_connections.app_insights_connection_id, connection_id)
+
+
 class CognitiveServicesAccountConnectionsTests(ScenarioTest):
 
     INPUT_DATA_PATH: str = os.path.join(TEST_DIR, 'data')
