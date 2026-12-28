@@ -502,6 +502,10 @@ def load_command_table(self, _):
         g.custom_command('list-publishing-profiles', 'list_publish_profiles')
         g.custom_command('list-publishing-credentials', 'list_publishing_credentials')
 
+    with self.command_group('webapp deployment rollback', is_preview=True) as g:
+        g.custom_command('list-targets', 'list_deployment_rollback_targets')
+        g.custom_command('start', 'start_deployment_rollback', supports_no_wait=True)
+
     with self.command_group('webapp deployment user', webclient_sdk) as g:
         g.custom_show_command('show', 'get_publishing_user')
         g.custom_command('set', 'set_deployment_user', exception_handler=ex_handler_factory())

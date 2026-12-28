@@ -870,6 +870,20 @@ subscription than the app service environment, please use the resource ID for --
         c.argument('resource_group', arg_type=resource_group_name_type)
         c.argument('slot', options_list=['--slot', '-s'], help="the name of the slot. Default to the productions slot if not specified")
 
+    with self.argument_context('webapp deployment rollback') as c:
+        c.argument('name', arg_type=webapp_name_arg_type, id_part=None)
+        c.argument('resource_group_name', arg_type=resource_group_name_type)
+        c.argument('slot', options_list=['--slot', '-s'],
+                   help='Name of the web app slot. Defaults to the production slot.')
+
+    with self.argument_context('webapp deployment rollback start') as c:
+        c.argument('target_deployment_id', options_list=['--target-deployment-id'],
+                   help='ID of the deployment to roll back to. Use `az webapp deployment rollback list-targets` '
+                        'to find available targets. If omitted, you are prompted to choose a target; '
+                        'required when running non-interactively.')
+        c.argument('timeout', type=int,
+                   help='Maximum time in seconds to wait for the rollback to complete. Defaults to 600.')
+
     with self.argument_context('webapp log startup') as c:
         c.argument('name', arg_type=webapp_name_arg_type, id_part=None)
         c.argument('resource_group', arg_type=resource_group_name_type)
