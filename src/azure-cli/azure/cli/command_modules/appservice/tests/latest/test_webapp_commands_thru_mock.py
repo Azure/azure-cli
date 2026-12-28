@@ -1578,14 +1578,15 @@ class TestWebappMocked(unittest.TestCase):
                 self.assertIn(f'\nMigration guide: {url}', message)
 
     def test_deploy_python_codeless_attach_warning_for_python_webapps(self):
-        for runtime, warns in (('python|3.13', True), ('NODE|22-lts', False),
-                               ('DOCKER|python:3.13', False), (None, False)):
-            with self.subTest(runtime=runtime), mock.patch.multiple(
+        for kind, runtime, warns in (('app,linux', 'python|3.13', True), ('app,linux', 'NODE|22-lts', False),
+                                     ('app,linux,container', 'DOCKER|python:3.13', False),
+                                     ('app,linux', None, False), ('functionapp,linux', 'Python|3.12', False)):
+            with self.subTest(kind=kind, runtime=runtime), mock.patch.multiple(
                     'azure.cli.command_modules.appservice.custom', _generic_site_operation=mock.DEFAULT,
                     _perform_onedeploy_internal=mock.DEFAULT, logger=mock.DEFAULT) as operations:
                 cmd = _get_test_cmd()
                 operations['_generic_site_operation'].return_value = Site(
-                    location='westus', kind='app,linux', site_config=SiteConfig(linux_fx_version=runtime))
+                    location='westus', kind=kind, site_config=SiteConfig(linux_fx_version=runtime))
 
                 result = perform_onedeploy_webapp(cmd, 'rg', 'app', slot='staging')
 
@@ -1596,21 +1597,31 @@ class TestWebappMocked(unittest.TestCase):
                 self.assertEqual(warning_count, int(warns))
 
     def test_appsettings_python_codeless_attach_warning_for_python_webapps(self):
-        for command, runtime, site_read_fails, warns in (
-                ('webapp config appsettings set', 'PYTHON|3.13', False, True),
-                ('webapp config appsettings set', 'NODE|22-lts', False, False),
-                ('webapp config appsettings set', 'PYTHON|3.13', True, False),
-                ('functionapp config appsettings set', 'PYTHON|3.13', False, False)):
-            with self.subTest(command=command, runtime=runtime, site_read_fails=site_read_fails), mock.patch.multiple(
+        for command, kind, slot_runtime, site_read_fails, warns in (
+                ('webapp config appsettings set', 'app,linux', 'PYTHON|3.13', False, True),
+                ('webapp config appsettings set', 'app,linux', 'NODE|22-lts', False, False),
+                ('webapp config appsettings set', 'functionapp,linux', 'Python|3.12', False, False),
+                ('webapp config appsettings set', 'app,linux', 'PYTHON|3.13', True, False),
+                ('functionapp config appsettings set', 'app,linux', 'PYTHON|3.13', False, False)):
+            with self.subTest(command=command, kind=kind, slot_runtime=slot_runtime,
+                              site_read_fails=site_read_fails), mock.patch.multiple(
                     'azure.cli.command_modules.appservice.custom', _generic_site_operation=mock.DEFAULT,
                     _generic_settings_operation=mock.DEFAULT, is_centauri_functionapp=mock.DEFAULT,
                     web_client_factory=mock.DEFAULT, logger=mock.DEFAULT) as operations:
                 cmd = _get_test_cmd()
                 cmd.name = command
                 settings = types.SimpleNamespace(properties={})
-                site = (HttpResponseError('Site read not authorized') if site_read_fails
-                        else Site(location='westus', site_config=SiteConfig(linux_fx_version=runtime)))
-                operations['_generic_site_operation'].side_effect = [settings, site]
+                sites = {slot: Site(location='westus', kind=kind, site_config=SiteConfig(linux_fx_version=runtime))
+                         for slot, runtime in ((None, 'NODE|22-lts'), ('staging', slot_runtime))}
+
+                def site_operation(cli_ctx, resource_group_name, name, operation_name, slot=None):
+                    if operation_name == 'list_application_settings':
+                        return settings
+                    if site_read_fails:
+                        raise HttpResponseError('Site read not authorized')
+                    return sites[slot]
+
+                operations['_generic_site_operation'].side_effect = site_operation
                 operations['_generic_settings_operation'].return_value = settings
                 operations['is_centauri_functionapp'].return_value = False
 

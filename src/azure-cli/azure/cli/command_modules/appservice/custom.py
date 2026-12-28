@@ -464,7 +464,8 @@ def _log_python_codeless_attach_deprecation(cmd):
 
 
 def _warn_if_python_webapp(cmd, app):
-    if _is_python_linux_runtime(getattr(getattr(app, 'site_config', None), 'linux_fx_version', None)):
+    if is_linux_webapp(app) and _is_python_linux_runtime(
+            getattr(getattr(app, 'site_config', None), 'linux_fx_version', None)):
         _log_python_codeless_attach_deprecation(cmd)
 
 
