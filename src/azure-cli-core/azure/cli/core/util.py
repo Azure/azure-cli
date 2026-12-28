@@ -790,6 +790,10 @@ def sdk_no_wait(no_wait, func, *args, **kwargs):
     return func(*args, **kwargs)
 
 
+def _has_ascii_control_chars(text):
+    return any(ord(char) < 0x20 or ord(char) == 0x7f for char in text)
+
+
 def open_page_in_browser(url):
     """Open an absolute HTTP(S) URL. Raise ValueError for invalid URLs or ASCII control characters."""
     import subprocess
@@ -798,7 +802,7 @@ def open_page_in_browser(url):
 
     if not isinstance(url, str) or not url:
         raise ValueError('Browser URL must be a non-empty string.')
-    if any(ord(char) < 0x20 or ord(char) == 0x7f for char in url):
+    if _has_ascii_control_chars(url):
         raise ValueError('Browser URL must not contain ASCII control characters.')
     try:
         parts = urlsplit(url)
