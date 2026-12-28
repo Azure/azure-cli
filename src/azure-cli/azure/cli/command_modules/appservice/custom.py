@@ -14045,8 +14045,8 @@ def add_github_actions(cmd, resource_group, name, repo, runtime=None, token=None
 
     if runtime and app_runtime_string:
         if app_runtime_string.lower() != runtime.lower():
-            logger.warning('The app runtime: {app_runtime_string} does not match the runtime specified: '
-                           '{runtime}. Using the specified runtime {runtime}.')
+            logger.warning('The app runtime: %s does not match the runtime specified: '
+                           '%s. Using the specified runtime %s.', app_runtime_string, runtime, runtime)
             app_runtime_string = runtime
     elif runtime:
         app_runtime_string = runtime
