@@ -134,8 +134,8 @@ def list_metrics(cmd, resource,
         "top": top,
         "orderby": orderby,
         "filter": filters,
-        "result_typ": "Metadata" if metadata else None,
-        "metricnamespac": metric_namespace
+        "result_type": "Metadata" if metadata else None,
+        "metricnamespace": metric_namespace
     })
 
 
