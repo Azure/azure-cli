@@ -1637,6 +1637,50 @@ class TestWebappMocked(unittest.TestCase):
                                     for call in operations['logger'].warning.call_args_list)
                 self.assertEqual(warning_count, int(warns))
 
+    def test_python_codeless_attach_warning_failure_does_not_block_commands(self):
+        python_webapp = Site(location='westus', kind='app,linux', site_config=SiteConfig(linux_fx_version='PYTHON|3.13'))
+        for command in ('create', 'deploy', 'appsettings set'):
+            with self.subTest(command=command), mock.patch.multiple(
+                    'azure.cli.command_modules.appservice.custom', get_site_availability=mock.DEFAULT,
+                    _StackRuntimeHelper=mock.DEFAULT, web_client_factory=mock.DEFAULT,
+                    LongRunningOperation=mock.DEFAULT, _set_remote_or_local_git=mock.DEFAULT,
+                    _fill_ftp_publishing_url=mock.DEFAULT, _update_webapp_current_stack_property_if_needed=mock.DEFAULT,
+                    _generic_site_operation=mock.DEFAULT, _generic_settings_operation=mock.DEFAULT,
+                    is_centauri_functionapp=mock.DEFAULT, _perform_onedeploy_internal=mock.DEFAULT,
+                    _log_python_codeless_attach_deprecation=mock.DEFAULT, logger=mock.DEFAULT) as operations:
+                operations['_log_python_codeless_attach_deprecation'].side_effect = RuntimeError('Terminal failure')
+                if command == 'create':
+                    cmd = self._configure_webapp_create_failure(
+                        operations['get_site_availability'], operations['_StackRuntimeHelper'],
+                        operations['web_client_factory'], True, None)
+
+                    def set_runtime(cmd, stack, site_config):
+                        site_config.linux_fx_version = 'PYTHON|3.13'
+
+                    operations['_StackRuntimeHelper'].return_value.get_site_config_setter.return_value = set_runtime
+                    result = create_webapp(cmd, 'rg', 'app', 'plan', runtime='PYTHON|3.13')
+                    operations['web_client_factory'].return_value.web_apps.begin_create_or_update.assert_called_once()
+                    self.assertIs(result, operations['LongRunningOperation'].return_value.return_value)
+                elif command == 'deploy':
+                    cmd = _get_test_cmd()
+                    operations['_generic_site_operation'].return_value = python_webapp
+                    result = perform_onedeploy_webapp(cmd, 'rg', 'app')
+                    self.assertIs(result, operations['_perform_onedeploy_internal'].return_value)
+                else:
+                    cmd = _get_test_cmd()
+                    cmd.name = 'webapp config appsettings set'
+                    settings = types.SimpleNamespace(properties={})
+                    operations['_generic_site_operation'].side_effect = [settings, RuntimeError('Unexpected')]
+                    operations['_generic_settings_operation'].return_value = settings
+                    operations['is_centauri_functionapp'].return_value = False
+                    result = update_app_settings(cmd, 'rg', 'app', settings=['KEY=value'])
+                    self.assertEqual(result, [{'name': 'KEY', 'value': None, 'slotSetting': False}])
+
+                if command != 'appsettings set':
+                    operations['_log_python_codeless_attach_deprecation'].assert_called_once_with(cmd)
+                operations['logger'].debug.assert_any_call(
+                    'Could not show the Python codeless attach deprecation warning: %s', 'RuntimeError')
+
     @mock.patch('azure.cli.command_modules.appservice.custom.web_client_factory', autospec=True)
     @mock.patch('azure.cli.command_modules.appservice.custom._StackRuntimeHelper', autospec=True)
     @mock.patch('azure.cli.command_modules.appservice.custom.get_site_availability', autospec=True)

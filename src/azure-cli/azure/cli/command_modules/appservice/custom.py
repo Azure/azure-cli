@@ -34,7 +34,7 @@ from knack.prompting import prompt_pass, NoTTYException, prompt_y_n
 from knack.util import CLIError, color_map
 from knack.log import get_logger
 
-from azure.core.exceptions import AzureError, HttpResponseError
+from azure.core.exceptions import HttpResponseError
 from azure.mgmt.core.tools import is_valid_resource_id, parse_resource_id, resource_id
 
 from azure.mgmt.storage import StorageManagementClient
@@ -381,8 +381,8 @@ def create_webapp(cmd, resource_group_name, name, plan, runtime=None, startup_fi
                                                           value='https://{}.scm.azurewebsites.net/detectors'
                                                           .format(name)))
 
-    if not using_webapp_up and _is_python_linux_runtime(site_config.linux_fx_version):
-        _log_python_codeless_attach_deprecation(cmd)
+    if not using_webapp_up:
+        _warn_if_python_runtime(cmd, site_config.linux_fx_version)
 
     try:
         poller = client.web_apps.begin_create_or_update(resource_group_name, name, webapp_def)
@@ -463,10 +463,27 @@ def _log_python_codeless_attach_deprecation(cmd):
     )
 
 
-def _warn_if_python_webapp(cmd, app):
-    if is_linux_webapp(app) and _is_python_linux_runtime(
-            getattr(getattr(app, 'site_config', None), 'linux_fx_version', None)):
-        _log_python_codeless_attach_deprecation(cmd)
+def _log_python_codeless_attach_warning_failure(ex):
+    logger.debug('Could not show the Python codeless attach deprecation warning: %s', type(ex).__name__)
+
+
+# The deprecation warning is informational and must never block the command that shows it.
+def _warn_if_python_runtime(cmd, linux_fx_version):
+    try:
+        if _is_python_linux_runtime(linux_fx_version):
+            _log_python_codeless_attach_deprecation(cmd)
+    except Exception as ex:  # pylint: disable=broad-except
+        _log_python_codeless_attach_warning_failure(ex)
+
+
+def _warn_if_python_webapp(cmd, resource_group_name, name, slot, app=None):
+    try:
+        if app is None:
+            app = _generic_site_operation(cmd.cli_ctx, resource_group_name, name, 'get', slot)
+        if is_linux_webapp(app):
+            _warn_if_python_runtime(cmd, getattr(getattr(app, 'site_config', None), 'linux_fx_version', None))
+    except Exception as ex:  # pylint: disable=broad-except
+        _log_python_codeless_attach_warning_failure(ex)
 
 
 def _log_webapp_troubleshoot_config_tip(name, resource_group_name, is_linux):
@@ -752,13 +769,7 @@ def update_app_settings(cmd, resource_group_name, name, settings=None, slot=None
                                              app_settings, slot, client)
 
     if getattr(cmd, 'name', None) == 'webapp config appsettings set':
-        try:
-            app = _generic_site_operation(cmd.cli_ctx, resource_group_name, name, 'get', slot)
-        except AzureError as ex:
-            logger.debug('Could not check the runtime of %s for the Python codeless attach warning: %s',
-                         name, type(ex).__name__)
-        else:
-            _warn_if_python_webapp(cmd, app)
+        _warn_if_python_webapp(cmd, resource_group_name, name, slot)
 
     return _build_app_settings_output(result.properties, app_settings_slot_cfg_names, redact=True)
 
@@ -13213,7 +13224,7 @@ def perform_onedeploy_webapp(cmd,
         logger.warning("--deploymentTag is only supported for Linux web apps and will be ignored.")
         params.tag = None
 
-    _warn_if_python_webapp(cmd, app)
+    _warn_if_python_webapp(cmd, resource_group_name, name, slot, app=app)
 
     # Warn that zip deploy won't auto-build on Linux
     if params.is_linux_webapp and artifact_type in (None, 'zip'):
