@@ -34,7 +34,7 @@ from knack.prompting import prompt_pass, NoTTYException, prompt_y_n
 from knack.util import CLIError, color_map
 from knack.log import get_logger
 
-from azure.core.exceptions import HttpResponseError
+from azure.core.exceptions import AzureError, HttpResponseError
 from azure.mgmt.core.tools import is_valid_resource_id, parse_resource_id, resource_id
 
 from azure.mgmt.storage import StorageManagementClient
@@ -751,7 +751,13 @@ def update_app_settings(cmd, resource_group_name, name, settings=None, slot=None
                                              app_settings, slot, client)
 
     if getattr(cmd, 'name', None) == 'webapp config appsettings set':
-        _warn_if_python_webapp(cmd, _generic_site_operation(cmd.cli_ctx, resource_group_name, name, 'get', slot))
+        try:
+            app = _generic_site_operation(cmd.cli_ctx, resource_group_name, name, 'get', slot)
+        except AzureError as ex:
+            logger.debug('Could not check the runtime of %s for the Python codeless attach warning: %s',
+                         name, type(ex).__name__)
+        else:
+            _warn_if_python_webapp(cmd, app)
 
     return _build_app_settings_output(result.properties, app_settings_slot_cfg_names, redact=True)
 

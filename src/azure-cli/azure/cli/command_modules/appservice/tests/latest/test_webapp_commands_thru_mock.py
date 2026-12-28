@@ -1596,24 +1596,28 @@ class TestWebappMocked(unittest.TestCase):
                 self.assertEqual(warning_count, int(warns))
 
     def test_appsettings_python_codeless_attach_warning_for_python_webapps(self):
-        for command, runtime, warns in (
-                ('webapp config appsettings set', 'PYTHON|3.13', True),
-                ('webapp config appsettings set', 'NODE|22-lts', False),
-                ('functionapp config appsettings set', 'PYTHON|3.13', False)):
-            with self.subTest(command=command, runtime=runtime), mock.patch.multiple(
+        for command, runtime, site_read_fails, warns in (
+                ('webapp config appsettings set', 'PYTHON|3.13', False, True),
+                ('webapp config appsettings set', 'NODE|22-lts', False, False),
+                ('webapp config appsettings set', 'PYTHON|3.13', True, False),
+                ('functionapp config appsettings set', 'PYTHON|3.13', False, False)):
+            with self.subTest(command=command, runtime=runtime, site_read_fails=site_read_fails), mock.patch.multiple(
                     'azure.cli.command_modules.appservice.custom', _generic_site_operation=mock.DEFAULT,
                     _generic_settings_operation=mock.DEFAULT, is_centauri_functionapp=mock.DEFAULT,
                     web_client_factory=mock.DEFAULT, logger=mock.DEFAULT) as operations:
                 cmd = _get_test_cmd()
                 cmd.name = command
                 settings = types.SimpleNamespace(properties={})
-                operations['_generic_site_operation'].side_effect = [
-                    settings, Site(location='westus', site_config=SiteConfig(linux_fx_version=runtime))]
+                site = (HttpResponseError('Site read not authorized') if site_read_fails
+                        else Site(location='westus', site_config=SiteConfig(linux_fx_version=runtime)))
+                operations['_generic_site_operation'].side_effect = [settings, site]
                 operations['_generic_settings_operation'].return_value = settings
                 operations['is_centauri_functionapp'].return_value = False
 
-                update_app_settings(cmd, 'rg', 'app', settings=['KEY=value'], slot='staging')
+                result = update_app_settings(cmd, 'rg', 'app', settings=['KEY=value'], slot='staging')
 
+                self.assertEqual(result, [{'name': 'KEY', 'value': None, 'slotSetting': False}])
+                operations['_generic_settings_operation'].assert_called_once()
                 expected_calls = [mock.call(cmd.cli_ctx, 'rg', 'app', 'list_application_settings', 'staging')]
                 if command.startswith('webapp '):
                     expected_calls.append(mock.call(cmd.cli_ctx, 'rg', 'app', 'get', 'staging'))
