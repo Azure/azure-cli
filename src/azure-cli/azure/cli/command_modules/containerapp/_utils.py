@@ -34,6 +34,7 @@ from azure.cli.command_modules.acr.custom import acr_show
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
 from azure.cli.core._profile import Profile
 from azure.cli.core.profiles import ResourceType
+from azure.cli.core.util import get_safe_executable_path
 from azure.mgmt.containerregistry import ContainerRegistryManagementClient
 from azure.mgmt.resource import ResourceManagementClient
 from azure.mgmt.servicelinker import ServiceLinkerManagementClient
@@ -359,10 +360,118 @@ def _ensure_location_allowed(cmd, location, resource_provider, resource_type):
             raise ValidationError(f"Location '{location}' is not currently supported. To get list of supported locations, run `az provider show -n {resource_provider} --query \"resourceTypes[?resourceType=='{resource_type}'].locations\"`")
 
 
+def _dict_without_duplicate_keys(pairs):
+    """`object_pairs_hook` for json.loads, which by default silently keeps only the last value of a repeated key."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValidationError(f"Duplicate key \"{key}\" found in JSON object, keys must be unique.")
+        result[key] = value
+    return result
+
+
+def _load_json_flag_value(value):
+    """Return `value` parsed as a JSON object or array, or None if it is not one.
+
+    Values of list arguments such as --env-vars or --secrets can be JSON, typed inline or read from a
+    file with the generic `@<file>` syntax, so that many or long values don't have to fit on the command line.
+    """
+    stripped = value.strip()
+    if not stripped.startswith(('{', '[')):
+        return None
+    try:
+        parsed = json.loads(stripped, object_pairs_hook=_dict_without_duplicate_keys)
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, (dict, list)) else None
+
+
+def _expand_json_flag_values(values, entries_from_json):
+    """Replace each JSON value in `values` with the entries `entries_from_json` returns for it; keep the other values as they are.
+
+    A JSON object becomes `<key>=<value>` strings, parsed like inline values (with the 'secretref:' and 'keyvaultref:'
+    shorthands). A JSON list item becomes a dict in the parser's output format, used as is: its fields are explicit,
+    so a literal value such as 'secretref:x' stays a value.
+    """
+    expanded = []
+    for value in values:
+        parsed = _load_json_flag_value(value)
+        expanded.extend(entries_from_json(parsed) if parsed is not None else [value])
+    return expanded
+
+
+def _flags_from_json_object(parsed, error_message):
+    flags = []
+    for key, value in parsed.items():
+        if not isinstance(value, str):
+            raise ValidationError(error_message)
+        if '=' in key:  # would be split at the first '=', moving part of the key into the value
+            raise ValidationError(f"Invalid key \"{key}\" found in JSON object, keys must not contain '='.")
+        flags.append(f"{key}={value}")
+    return flags
+
+
+def _get_json_list_item_name(item, error_message):
+    if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+        raise ValidationError(error_message)
+    return item["name"]
+
+
+ENV_VAR_JSON_FORMAT_ERROR = ("Environment variables in JSON must be an object {\"<key>\": \"<value>\", \"<key>\": \"secretref:<secret-name>\"} "
+                             "or a list of {\"name\": \"<key>\", \"value\": \"<value>\"} and {\"name\": \"<key>\", \"secretRef\": \"<secret-name>\"} items.")
+
+
+def _env_var_entries_from_json(parsed):
+    if isinstance(parsed, dict):
+        return _flags_from_json_object(parsed, ENV_VAR_JSON_FORMAT_ERROR)
+    entries = []
+    for item in parsed:
+        name = _get_json_list_item_name(item, ENV_VAR_JSON_FORMAT_ERROR)
+        value, secret_ref = item.get("value"), item.get("secretRef")
+        if secret_ref:
+            if not isinstance(secret_ref, str) or value:
+                raise ValidationError(ENV_VAR_JSON_FORMAT_ERROR)
+            entries.append({"name": name, "secretRef": secret_ref})
+        elif isinstance(value, str):
+            entries.append({"name": name, "value": value})
+        else:
+            raise ValidationError(ENV_VAR_JSON_FORMAT_ERROR)
+    return entries
+
+
+SECRET_JSON_FORMAT_ERROR = ("Secrets in JSON must be an object {\"<key>\": \"<value>\", \"<key>\": \"keyvaultref:<keyvaulturl>,identityref:<identityId>\"} "
+                            "or a list of {\"name\": \"<key>\", \"value\": \"<value>\"} and "
+                            "{\"name\": \"<key>\", \"keyVaultUrl\": \"<keyvaulturl>\", \"identity\": \"<identityId>\"} items.")
+
+
+def _secret_entries_from_json(parsed):
+    if isinstance(parsed, dict):
+        return _flags_from_json_object(parsed, SECRET_JSON_FORMAT_ERROR)
+    entries = []
+    for item in parsed:
+        name = _get_json_list_item_name(item, SECRET_JSON_FORMAT_ERROR)
+        value, kv_url, identity = item.get("value"), item.get("keyVaultUrl"), item.get("identity")
+        if kv_url:
+            if not isinstance(kv_url, str) or not isinstance(identity, str) or not identity or value:
+                raise ValidationError(SECRET_JSON_FORMAT_ERROR)
+            entries.append({"name": name, "value": "", "keyVaultUrl": kv_url, "identity": identity})
+        elif isinstance(value, str):
+            entries.append({"name": name, "value": value, "keyVaultUrl": "", "identity": ""})
+        else:
+            raise ValidationError(SECRET_JSON_FORMAT_ERROR)
+    return entries
+
+
 def parse_env_var_flags(env_list, is_update_containerapp=False):
     env_pairs = {}
 
-    for pair in env_list:
+    for pair in _expand_json_flag_values(env_list, _env_var_entries_from_json):
+        if isinstance(pair, dict):  # JSON list item, already in the output format
+            if pair["name"] in env_pairs:
+                raise ValidationError("Duplicate environment variable {env} found, environment variable names must be unique.".format(env=pair["name"]))
+            env_pairs[pair["name"]] = pair
+            continue
+
         key_val = pair.split('=', 1)
         if len(key_val) != 2:
             if is_update_containerapp:
@@ -375,7 +484,9 @@ def parse_env_var_flags(env_list, is_update_containerapp=False):
 
     env_var_def = []
     for key, value in env_pairs.items():
-        if len(value) == 2:
+        if isinstance(value, dict):
+            env_var_def.append(value)
+        elif len(value) == 2:
             env_var_def.append({
                 "name": key,
                 "secretRef": value[1]
@@ -393,7 +504,14 @@ def parse_secret_flags(secret_list):
     secret_entries = []
     secret_var_def = []
 
-    for secret in secret_list:
+    for secret in _expand_json_flag_values(secret_list, _secret_entries_from_json):
+        if isinstance(secret, dict):  # JSON list item, already in the output format
+            if secret["name"] in secret_entries:
+                raise ValidationError("Duplicate secret \"{secret}\" found, secret names must be unique.".format(secret=secret["name"]))
+            secret_entries.append(secret["name"])
+            secret_var_def.append(secret)
+            continue
+
         key_val = secret.split('=', 1)
         if len(key_val) != 2:
             raise ValidationError("Secrets must be in format \"<key>=<value> <key>=<value> ...\" or \"<key>=<keyvaultref:keyvaulturl,identityref:indentityId> ...\".")
@@ -965,16 +1083,23 @@ def _remove_readonly_attributes(containerapp_def):
 
 
 # Remove null/None/empty properties in a model since the PATCH API will delete those. Not needed once we move to the SDK
+# userAssignedIdentities entries are kept even when empty: the resource ID key is the payload and its value is {}.
 def clean_null_values(d):
     if isinstance(d, dict):
         return {
             k: v
-            for k, v in ((k, clean_null_values(v)) for k, v in d.items())
+            for k, v in ((k, _clean_child_value(k, v)) for k, v in d.items())
             if (isinstance(v, dict) and len(v.items()) > 0) or (not isinstance(v, dict) and v is not None)
         }
     if isinstance(d, list):
         return [v for v in map(clean_null_values, d) if v]
     return d
+
+
+def _clean_child_value(key, value):
+    if key == "userAssignedIdentities" and isinstance(value, dict):
+        return {identity_id: clean_null_values(properties) or {} for identity_id, properties in value.items()}
+    return clean_null_values(value)
 
 
 def _populate_secret_values(containerapp_def, secret_values):
@@ -1825,10 +1950,18 @@ def format_location(location=None):
     return location
 
 
+def _resolve_docker_executable():
+    return get_safe_executable_path("docker")
+
+
 def is_docker_running():
+    docker_exec_path = _resolve_docker_executable()
+    if not docker_exec_path:
+        return False
+
     try:
         # Run a simple 'docker stats --no-stream' command to check if the Docker daemon is running
-        command = ["docker", "stats", "--no-stream"]
+        command = [docker_exec_path, "stats", "--no-stream"]
         with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
             _, _ = process.communicate()
             return process.returncode == 0
@@ -1837,13 +1970,14 @@ def is_docker_running():
 
 
 def get_pack_exec_path():
+    """Return the version-specific cached pack executable, downloading it if needed."""
     try:
+        pack_cli_version = "v0.40.10"
         dir_path = os.path.dirname(os.path.realpath(__file__))
-        bin_folder = os.path.join(dir_path, "bin")
+        bin_folder = os.path.join(dir_path, "bin", pack_cli_version)
         if not os.path.exists(bin_folder):
             os.makedirs(bin_folder)
 
-        pack_cli_version = "v0.29.0"
         exec_name = "pack"
         compressed_download_file_name = f"pack-{pack_cli_version}"
         host_os = platform.system()

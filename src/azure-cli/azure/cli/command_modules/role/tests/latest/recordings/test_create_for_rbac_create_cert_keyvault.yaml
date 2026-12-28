@@ -13,7 +13,7 @@ interactions:
       ParameterSetName:
       - --create-cert --keyvault --cert -n
       User-Agent:
-      - python/3.10.11 (Windows-10-10.0.22621-SP0) AZURECLI/2.55.0 (MSI)
+      - python/3.12.10 (Windows-11-10.0.26300-SP0) AZURECLI/2.94.1
     method: GET
     uri: https://graph.microsoft.com/v1.0/servicePrincipals?$filter=displayName%20eq%20%27cli_test_sp_with_kv_new_cert000001%27
   response:
@@ -22,24 +22,28 @@ interactions:
     headers:
       cache-control:
       - no-cache
+      connection:
+      - keep-alive
       content-length:
       - '92'
       content-type:
       - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:11 GMT
+      - Mon, 14 Dec 2026 03:24:52 GMT
       odata-version:
       - '4.0'
       request-id:
-      - 4c14daad-07c5-4bec-abcf-63b9e3797b4c
+      - d2ce864c-91c7-4f4c-87ec-6844aebebc67
       strict-transport-security:
       - max-age=31536000
       transfer-encoding:
       - chunked
       vary:
       - Accept-Encoding
+      x-cache:
+      - CONFIG_NOCACHE
       x-ms-ags-diagnostic:
-      - '{"ServerInfo":{"DataCenter":"Korea Central","Slice":"E","Ring":"3","ScaleUnit":"003","RoleInstance":"SE1PEPF000080E6"}}'
+      - '{"ServerInfo":{"DataCenter":"Australia Southeast","Slice":"E","Ring":"3","ScaleUnit":"000","RoleInstance":"ML1PEPF00007C6C"}}'
       x-ms-resource-unit:
       - '1'
     status:
@@ -52,29 +56,33 @@ interactions:
       - application/json
       Accept-Encoding:
       - gzip, deflate
+      CommandName:
+      - ad sp create-for-rbac
       Connection:
       - keep-alive
       Content-Length:
       - '0'
       Content-Type:
       - application/json
+      ParameterSetName:
+      - --create-cert --keyvault --cert -n
       User-Agent:
-      - azsdk-python-keyvault-certificates/4.7.0 Python/3.10.11 (Windows-10-10.0.22621-SP0)
+      - AZURECLI/2.94.1 azsdk-python-core/1.39.0 Python/3.12.10 (Windows-11-10.0.26300-SP0)
     method: POST
     uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/create?api-version=7.4
   response:
     body:
       string: '{"error":{"code":"Unauthorized","message":"AKV10000: Request is missing
-        a Bearer or PoP token."}}'
+        a Bearer, PoP, or MTLS_POP token."}}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '97'
+      - '108'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:12 GMT
+      - Mon, 14 Dec 2026 03:24:54 GMT
       expires:
       - '-1'
       pragma:
@@ -82,22 +90,22 @@ interactions:
       strict-transport-security:
       - max-age=31536000;includeSubDomains
       www-authenticate:
-      - Bearer authorization="https://login.microsoftonline.com/54826b22-38d6-4fb2-bad9-b7b93a3e9c5a",
+      - Bearer authorization="https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000",
         resource="https://vault.azure.net"
       x-content-type-options:
       - nosniff
       x-ms-keyvault-network-info:
-      - conn_type=Ipv4;addr=223.167.122.78;act_addr_fam=InterNetwork;
+      - conn_type=Ipv4;addr=0.0.0.0;act_addr_fam=InterNetwork;
       x-ms-keyvault-region:
       - westus
       x-ms-keyvault-service-version:
-      - 1.9.1145.1
+      - 1.9.4024.1
     status:
       code: 401
       message: Unauthorized
 - request:
     body: '{"policy": {"key_props": {"exportable": true, "kty": "RSA", "key_size":
-      2048, "reuse_key": true}, "secret_props": {"contentType": "application/x-pkcs12"},
+      2048, "reuse_key": false}, "secret_props": {"contentType": "application/x-pkcs12"},
       "x509_props": {"subject": "CN=KeyVault Generated", "sans": {}, "key_usage":
       ["cRLSign", "dataEncipherment", "digitalSignature", "keyEncipherment", "keyAgreement",
       "keyCertSign"], "validity_months": 12}, "lifetime_actions": [{"trigger": {"days_before_expiry":
@@ -107,21 +115,25 @@ interactions:
       - application/json
       Accept-Encoding:
       - gzip, deflate
+      CommandName:
+      - ad sp create-for-rbac
       Connection:
       - keep-alive
       Content-Length:
-      - '489'
+      - '490'
       Content-Type:
       - application/json
+      ParameterSetName:
+      - --create-cert --keyvault --cert -n
       User-Agent:
-      - azsdk-python-keyvault-certificates/4.7.0 Python/3.10.11 (Windows-10-10.0.22621-SP0)
+      - AZURECLI/2.94.1 azsdk-python-core/1.39.0 Python/3.12.10 (Windows-11-10.0.26300-SP0)
     method: POST
     uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/create?api-version=7.4
   response:
     body:
-      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending","issuer":{"name":"Self"},"csr":"MIICrTCCAZUCAQAwHTEbMBkGA1UEAxMSS2V5VmF1bHQgR2VuZXJhdGVkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAveRpM45nlIBktuny1GlEugNxit8y9SS5a0/oAXkWLjBD4eUo6Jnc3X24MIJF9pmGjDR5razq2174fGFjTB5Wb4jYGqu8dr4tsF5LiRntqUJOufVn3h/3MaaCvPbjDflEzlTrQy9m39s+l6qdjtq8jpU7l3QZHYsuKA3hog8p2F97cf5qlAB1K408IBcVUytlUzNptiexyIrq1gVe0PrdiH6celAj41piFIZqi3Bul7DzjzOvc5ysI/HDBOVRMed2DeMM+R9baNO0ANhmKiQd12/KHKvk0bXsOax1PtdlG5d+XL3DwQq06YdsqawWOs1JZibXX9rd9idS8o0NIFauoQIDAQABoEswSQYJKoZIhvcNAQkOMTwwOjAOBgNVHQ8BAf8EBAMCAb4wHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMAkGA1UdEwQCMAAwDQYJKoZIhvcNAQELBQADggEBAJM1WzTCUx5OB0sMQM5dyS/NuUZZ3LTbbwj8HYOwaqp77cCVcnDBs1AVHaVD1WMW1uaotC1l5i8Bm7TyQKlW4wrMY+yrpe4EwnKtmzfGDu5WjVif3n6+JgYDEl8t/1ILWx9lKSQD1w1oWSZ/dEYA8UVeP85TfOyj2VIGJPmakSgbM+qeqo5BG5Q8u7QpJ1x13GkgNpZpDthQPB/q9Wvd64e+wIpxOsKiqaSXXKR309kG3ISAjd2VjyYH3y3rzz76khPkjgSjW2jYpw0BKkiplwOdvZhgElXK36eYsT6HOUdnM3MUR41r7z3vGAVb1jj3VxXKmjeBP6hWaOzS/ALqlao=","cancellation_requested":false,"status":"inProgress","status_details":"Pending
+      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending","issuer":{"name":"Self"},"csr":"MIICrTCCAZUCAQAwHTEbMBkGA1UEAxMSS2V5VmF1bHQgR2VuZXJhdGVkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAr+SI3G9kMONmPWNP62WTlu5b2j6ytIkNxHotUKnamA9xl8of9ZTnPYbZPIhcBGPT1SdIg9FlrwNJhtX08McLgifi490sD2/KYx7iBhBaDo0DbkPkOSpO2Wy/nXodwXQMXdJeegiZgTik/MF5cgV2y1znxAIlgRq/dnYFAdD72HAWr7q9lpa+5nYw1pURUy/NJlaD3YIfWL79FNlHS/nIGqVdnoTx5R+CZrScjQaFVuPTeYIye7gNGN414DGIU1Ko1cU/kNg7vfyGmCTKGROJmAC7cDxo6WT0rr59Z9HdWmrJa6NOMiVQHe0bzHrX+E8DJD37qZOrh3HSVtsHyjci2QIDAQABoEswSQYJKoZIhvcNAQkOMTwwOjAOBgNVHQ8BAf8EBAMCAb4wHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMAkGA1UdEwQCMAAwDQYJKoZIhvcNAQELBQADggEBAG056ZVOVE4VoNGtSKb93tzYuvknyCzolyA0yVtrn7tjknJCOjPEcOEYpfedY/q1hNJOisCqtwyv+LzPeSaF2ZaqTePvqTj6CENZSXgEgGaraY138OzQ0kDCzePU61GJOLWLRwMlMyFuXPnyEa9xOm0w6VS+ZAKTW7TteU6N3tcZl6EJbVOcxCrIQUnaehiB+IzrLZ0JhuLKJLByE0gjqlwSHPWqMCvZ9jCRboa3c+tT2bka5PGcVgP3MvX2yysG+aBPMDNcx/7kjP97l2T0qx2YpAya9HjoSqtLjtEwlORHgspCJqjlNeza/GdeW/P6q+QLf+KXUfVB9wmiiOKlVm8=","cancellation_requested":false,"status":"inProgress","status_details":"Pending
         certificate created. Certificate request is in progress. This may take some
-        time based on the issuer provider. Please check again later.","request_id":"b5eaf0ad8d9b4722a461dc2a0124be5b"}'
+        time based on the issuer provider. Please check again later.","request_id":"106b134939a24b5b96c5290d14d0b6f6"}'
     headers:
       cache-control:
       - no-cache
@@ -130,11 +142,11 @@ interactions:
       content-type:
       - application/json; charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:13 GMT
+      - Mon, 14 Dec 2026 03:24:56 GMT
       expires:
       - '-1'
       location:
-      - https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending?api-version=7.4&request_id=b5eaf0ad8d9b4722a461dc2a0124be5b
+      - https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending?api-version=7.4&request_id=106b134939a24b5b96c5290d14d0b6f6
       pragma:
       - no-cache
       strict-transport-security:
@@ -142,11 +154,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-keyvault-network-info:
-      - conn_type=Ipv4;addr=223.167.122.78;act_addr_fam=InterNetwork;
+      - conn_type=Ipv4;addr=0.0.0.0;act_addr_fam=InterNetwork;
       x-ms-keyvault-region:
       - westus
       x-ms-keyvault-service-version:
-      - 1.9.1145.1
+      - 1.9.4024.1
     status:
       code: 202
       message: Accepted
@@ -157,17 +169,21 @@ interactions:
       - application/json
       Accept-Encoding:
       - gzip, deflate
+      CommandName:
+      - ad sp create-for-rbac
       Connection:
       - keep-alive
+      ParameterSetName:
+      - --create-cert --keyvault --cert -n
       User-Agent:
-      - azsdk-python-keyvault-certificates/4.7.0 Python/3.10.11 (Windows-10-10.0.22621-SP0)
+      - AZURECLI/2.94.1 azsdk-python-core/1.39.0 Python/3.12.10 (Windows-11-10.0.26300-SP0)
     method: GET
     uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending?api-version=7.4
   response:
     body:
-      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending","issuer":{"name":"Self"},"csr":"MIICrTCCAZUCAQAwHTEbMBkGA1UEAxMSS2V5VmF1bHQgR2VuZXJhdGVkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAveRpM45nlIBktuny1GlEugNxit8y9SS5a0/oAXkWLjBD4eUo6Jnc3X24MIJF9pmGjDR5razq2174fGFjTB5Wb4jYGqu8dr4tsF5LiRntqUJOufVn3h/3MaaCvPbjDflEzlTrQy9m39s+l6qdjtq8jpU7l3QZHYsuKA3hog8p2F97cf5qlAB1K408IBcVUytlUzNptiexyIrq1gVe0PrdiH6celAj41piFIZqi3Bul7DzjzOvc5ysI/HDBOVRMed2DeMM+R9baNO0ANhmKiQd12/KHKvk0bXsOax1PtdlG5d+XL3DwQq06YdsqawWOs1JZibXX9rd9idS8o0NIFauoQIDAQABoEswSQYJKoZIhvcNAQkOMTwwOjAOBgNVHQ8BAf8EBAMCAb4wHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMAkGA1UdEwQCMAAwDQYJKoZIhvcNAQELBQADggEBAJM1WzTCUx5OB0sMQM5dyS/NuUZZ3LTbbwj8HYOwaqp77cCVcnDBs1AVHaVD1WMW1uaotC1l5i8Bm7TyQKlW4wrMY+yrpe4EwnKtmzfGDu5WjVif3n6+JgYDEl8t/1ILWx9lKSQD1w1oWSZ/dEYA8UVeP85TfOyj2VIGJPmakSgbM+qeqo5BG5Q8u7QpJ1x13GkgNpZpDthQPB/q9Wvd64e+wIpxOsKiqaSXXKR309kG3ISAjd2VjyYH3y3rzz76khPkjgSjW2jYpw0BKkiplwOdvZhgElXK36eYsT6HOUdnM3MUR41r7z3vGAVb1jj3VxXKmjeBP6hWaOzS/ALqlao=","cancellation_requested":false,"status":"inProgress","status_details":"Pending
+      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending","issuer":{"name":"Self"},"csr":"MIICrTCCAZUCAQAwHTEbMBkGA1UEAxMSS2V5VmF1bHQgR2VuZXJhdGVkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAr+SI3G9kMONmPWNP62WTlu5b2j6ytIkNxHotUKnamA9xl8of9ZTnPYbZPIhcBGPT1SdIg9FlrwNJhtX08McLgifi490sD2/KYx7iBhBaDo0DbkPkOSpO2Wy/nXodwXQMXdJeegiZgTik/MF5cgV2y1znxAIlgRq/dnYFAdD72HAWr7q9lpa+5nYw1pURUy/NJlaD3YIfWL79FNlHS/nIGqVdnoTx5R+CZrScjQaFVuPTeYIye7gNGN414DGIU1Ko1cU/kNg7vfyGmCTKGROJmAC7cDxo6WT0rr59Z9HdWmrJa6NOMiVQHe0bzHrX+E8DJD37qZOrh3HSVtsHyjci2QIDAQABoEswSQYJKoZIhvcNAQkOMTwwOjAOBgNVHQ8BAf8EBAMCAb4wHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMAkGA1UdEwQCMAAwDQYJKoZIhvcNAQELBQADggEBAG056ZVOVE4VoNGtSKb93tzYuvknyCzolyA0yVtrn7tjknJCOjPEcOEYpfedY/q1hNJOisCqtwyv+LzPeSaF2ZaqTePvqTj6CENZSXgEgGaraY138OzQ0kDCzePU61GJOLWLRwMlMyFuXPnyEa9xOm0w6VS+ZAKTW7TteU6N3tcZl6EJbVOcxCrIQUnaehiB+IzrLZ0JhuLKJLByE0gjqlwSHPWqMCvZ9jCRboa3c+tT2bka5PGcVgP3MvX2yysG+aBPMDNcx/7kjP97l2T0qx2YpAya9HjoSqtLjtEwlORHgspCJqjlNeza/GdeW/P6q+QLf+KXUfVB9wmiiOKlVm8=","cancellation_requested":false,"status":"inProgress","status_details":"Pending
         certificate created. Certificate request is in progress. This may take some
-        time based on the issuer provider. Please check again later.","request_id":"b5eaf0ad8d9b4722a461dc2a0124be5b"}'
+        time based on the issuer provider. Please check again later.","request_id":"106b134939a24b5b96c5290d14d0b6f6"}'
     headers:
       cache-control:
       - no-cache
@@ -176,7 +192,7 @@ interactions:
       content-type:
       - application/json; charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:14 GMT
+      - Mon, 14 Dec 2026 03:24:58 GMT
       expires:
       - '-1'
       pragma:
@@ -186,11 +202,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-keyvault-network-info:
-      - conn_type=Ipv4;addr=223.167.122.78;act_addr_fam=InterNetwork;
+      - conn_type=Ipv4;addr=0.0.0.0;act_addr_fam=InterNetwork;
       x-ms-keyvault-region:
       - westus
       x-ms-keyvault-service-version:
-      - 1.9.1145.1
+      - 1.9.4024.1
     status:
       code: 200
       message: OK
@@ -201,15 +217,19 @@ interactions:
       - application/json
       Accept-Encoding:
       - gzip, deflate
+      CommandName:
+      - ad sp create-for-rbac
       Connection:
       - keep-alive
+      ParameterSetName:
+      - --create-cert --keyvault --cert -n
       User-Agent:
-      - azsdk-python-keyvault-certificates/4.7.0 Python/3.10.11 (Windows-10-10.0.22621-SP0)
+      - AZURECLI/2.94.1 azsdk-python-core/1.39.0 Python/3.12.10 (Windows-11-10.0.26300-SP0)
     method: GET
     uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending?api-version=7.4
   response:
     body:
-      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending","issuer":{"name":"Self"},"csr":"MIICrTCCAZUCAQAwHTEbMBkGA1UEAxMSS2V5VmF1bHQgR2VuZXJhdGVkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAveRpM45nlIBktuny1GlEugNxit8y9SS5a0/oAXkWLjBD4eUo6Jnc3X24MIJF9pmGjDR5razq2174fGFjTB5Wb4jYGqu8dr4tsF5LiRntqUJOufVn3h/3MaaCvPbjDflEzlTrQy9m39s+l6qdjtq8jpU7l3QZHYsuKA3hog8p2F97cf5qlAB1K408IBcVUytlUzNptiexyIrq1gVe0PrdiH6celAj41piFIZqi3Bul7DzjzOvc5ysI/HDBOVRMed2DeMM+R9baNO0ANhmKiQd12/KHKvk0bXsOax1PtdlG5d+XL3DwQq06YdsqawWOs1JZibXX9rd9idS8o0NIFauoQIDAQABoEswSQYJKoZIhvcNAQkOMTwwOjAOBgNVHQ8BAf8EBAMCAb4wHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMAkGA1UdEwQCMAAwDQYJKoZIhvcNAQELBQADggEBAJM1WzTCUx5OB0sMQM5dyS/NuUZZ3LTbbwj8HYOwaqp77cCVcnDBs1AVHaVD1WMW1uaotC1l5i8Bm7TyQKlW4wrMY+yrpe4EwnKtmzfGDu5WjVif3n6+JgYDEl8t/1ILWx9lKSQD1w1oWSZ/dEYA8UVeP85TfOyj2VIGJPmakSgbM+qeqo5BG5Q8u7QpJ1x13GkgNpZpDthQPB/q9Wvd64e+wIpxOsKiqaSXXKR309kG3ISAjd2VjyYH3y3rzz76khPkjgSjW2jYpw0BKkiplwOdvZhgElXK36eYsT6HOUdnM3MUR41r7z3vGAVb1jj3VxXKmjeBP6hWaOzS/ALqlao=","cancellation_requested":false,"status":"completed","target":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1","request_id":"b5eaf0ad8d9b4722a461dc2a0124be5b"}'
+      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending","issuer":{"name":"Self"},"csr":"MIICrTCCAZUCAQAwHTEbMBkGA1UEAxMSS2V5VmF1bHQgR2VuZXJhdGVkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAr+SI3G9kMONmPWNP62WTlu5b2j6ytIkNxHotUKnamA9xl8of9ZTnPYbZPIhcBGPT1SdIg9FlrwNJhtX08McLgifi490sD2/KYx7iBhBaDo0DbkPkOSpO2Wy/nXodwXQMXdJeegiZgTik/MF5cgV2y1znxAIlgRq/dnYFAdD72HAWr7q9lpa+5nYw1pURUy/NJlaD3YIfWL79FNlHS/nIGqVdnoTx5R+CZrScjQaFVuPTeYIye7gNGN414DGIU1Ko1cU/kNg7vfyGmCTKGROJmAC7cDxo6WT0rr59Z9HdWmrJa6NOMiVQHe0bzHrX+E8DJD37qZOrh3HSVtsHyjci2QIDAQABoEswSQYJKoZIhvcNAQkOMTwwOjAOBgNVHQ8BAf8EBAMCAb4wHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMAkGA1UdEwQCMAAwDQYJKoZIhvcNAQELBQADggEBAG056ZVOVE4VoNGtSKb93tzYuvknyCzolyA0yVtrn7tjknJCOjPEcOEYpfedY/q1hNJOisCqtwyv+LzPeSaF2ZaqTePvqTj6CENZSXgEgGaraY138OzQ0kDCzePU61GJOLWLRwMlMyFuXPnyEa9xOm0w6VS+ZAKTW7TteU6N3tcZl6EJbVOcxCrIQUnaehiB+IzrLZ0JhuLKJLByE0gjqlwSHPWqMCvZ9jCRboa3c+tT2bka5PGcVgP3MvX2yysG+aBPMDNcx/7kjP97l2T0qx2YpAya9HjoSqtLjtEwlORHgspCJqjlNeza/GdeW/P6q+QLf+KXUfVB9wmiiOKlVm8=","cancellation_requested":false,"status":"completed","target":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1","request_id":"106b134939a24b5b96c5290d14d0b6f6"}'
     headers:
       cache-control:
       - no-cache
@@ -218,7 +238,7 @@ interactions:
       content-type:
       - application/json; charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:19 GMT
+      - Mon, 14 Dec 2026 03:25:05 GMT
       expires:
       - '-1'
       pragma:
@@ -228,11 +248,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-keyvault-network-info:
-      - conn_type=Ipv4;addr=223.167.122.78;act_addr_fam=InterNetwork;
+      - conn_type=Ipv4;addr=0.0.0.0;act_addr_fam=InterNetwork;
       x-ms-keyvault-region:
       - westus
       x-ms-keyvault-service-version:
-      - 1.9.1145.1
+      - 1.9.4024.1
     status:
       code: 200
       message: OK
@@ -243,25 +263,29 @@ interactions:
       - application/json
       Accept-Encoding:
       - gzip, deflate
+      CommandName:
+      - ad sp create-for-rbac
       Connection:
       - keep-alive
+      ParameterSetName:
+      - --create-cert --keyvault --cert -n
       User-Agent:
-      - azsdk-python-keyvault-certificates/4.7.0 Python/3.10.11 (Windows-10-10.0.22621-SP0)
+      - AZURECLI/2.94.1 azsdk-python-core/1.39.0 Python/3.12.10 (Windows-11-10.0.26300-SP0)
     method: GET
     uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/?api-version=7.4
   response:
     body:
-      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/7ea44b2979cf42669d59697e20f810dd","kid":"https://test-rbac-new-kv000002.vault.azure.net/keys/cert1/7ea44b2979cf42669d59697e20f810dd","sid":"https://test-rbac-new-kv000002.vault.azure.net/secrets/cert1/7ea44b2979cf42669d59697e20f810dd","x5t":"_5RARnzs5Af4hn-ZaYBZFoXukHs","cer":"MIIDQDCCAiigAwIBAgIQCqHHsO/YQWWd1/gBdxLCPjANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjMxMjIwMDUyNTE1WhcNMjQxMjIwMDUzNTE1WjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC95GkzjmeUgGS26fLUaUS6A3GK3zL1JLlrT+gBeRYuMEPh5SjomdzdfbgwgkX2mYaMNHmtrOrbXvh8YWNMHlZviNgaq7x2vi2wXkuJGe2pQk659WfeH/cxpoK89uMN+UTOVOtDL2bf2z6Xqp2O2ryOlTuXdBkdiy4oDeGiDynYX3tx/mqUAHUrjTwgFxVTK2VTM2m2J7HIiurWBV7Q+t2Ifpx6UCPjWmIUhmqLcG6XsPOPM69znKwj8cME5VEx53YN4wz5H1to07QA2GYqJB3Xb8ocq+TRtew5rHU+12Ubl35cvcPBCrTph2yprBY6zUlmJtdf2t32J1LyjQ0gVq6hAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBT0qU3p+SQUpPxpmqZHIO9GCa72FzAdBgNVHQ4EFgQU9KlN6fkkFKT8aZqmRyDvRgmu9hcwDQYJKoZIhvcNAQELBQADggEBAEeVWXdV9dFf5wSVS76lBckq6oyHvuzYYwa5+BoauGub/tekCK+9XqLK46wyZS1eIo2Wj674dHvgksS8Yh4Ik9OF0w1U8Pxt67YRWdb8Ej0iGG0GpAfGu/3wSMr6EPy0CWrhL3lRGyV+wm7A3i9RUS+iZs9X0co9HjONtBI7rLgwXUo53O/pUehQIckFgvpNvbK6EkucexcLFlCKgOewBuNa7/wtJLAEDhwn9FnAHY/c+oQLYjU4SHJwtozt7UWSHdGfdYzKu5z+W0E6Oktzd5kFKo+66T0fp9nva4A/cHZvb3Bi8lNT1/1Xw8voBm1pHPMXbFeeqeaBkoIjCTjRADw=","attributes":{"enabled":true,"nbf":1703049915,"exp":1734672915,"created":1703050515,"updated":1703050515,"recoveryLevel":"CustomizedRecoverable+Purgeable","recoverableDays":7},"policy":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/policy","key_props":{"exportable":true,"kty":"RSA","key_size":2048,"reuse_key":true},"secret_props":{"contentType":"application/x-pkcs12"},"x509_props":{"subject":"CN=KeyVault
-        Generated","sans":{},"ekus":["1.3.6.1.5.5.7.3.1","1.3.6.1.5.5.7.3.2"],"key_usage":["cRLSign","dataEncipherment","digitalSignature","keyAgreement","keyCertSign","keyEncipherment"],"validity_months":12,"basic_constraints":{"ca":false}},"lifetime_actions":[{"trigger":{"days_before_expiry":90},"action":{"action_type":"AutoRenew"}}],"issuer":{"name":"Self"},"attributes":{"enabled":true,"created":1703050514,"updated":1703050514}},"pending":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending"}}'
+      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/ffd59c8985274809a6f42ee00cc80150","kid":"https://test-rbac-new-kv000002.vault.azure.net/keys/cert1/ffd59c8985274809a6f42ee00cc80150","sid":"https://test-rbac-new-kv000002.vault.azure.net/secrets/cert1/ffd59c8985274809a6f42ee00cc80150","x5t":"9biTLZwwudfcO_l8HBJ93SITYb8","cer":"MIIDQDCCAiigAwIBAgIQMGPpnt9RTEqBLRzIRYmWVjANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjYxMjE0MDMxNDU4WhcNMjcxMjE0MDMyNDU4WjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCv5Ijcb2Qw42Y9Y0/rZZOW7lvaPrK0iQ3Eei1QqdqYD3GXyh/1lOc9htk8iFwEY9PVJ0iD0WWvA0mG1fTwxwuCJ+Lj3SwPb8pjHuIGEFoOjQNuQ+Q5Kk7ZbL+deh3BdAxd0l56CJmBOKT8wXlyBXbLXOfEAiWBGr92dgUB0PvYcBavur2Wlr7mdjDWlRFTL80mVoPdgh9Yvv0U2UdL+cgapV2ehPHlH4JmtJyNBoVW49N5gjJ7uA0Y3jXgMYhTUqjVxT+Q2Du9/IaYJMoZE4mYALtwPGjpZPSuvn1n0d1aaslro04yJVAd7RvMetf4TwMkPfupk6uHcdJW2wfKNyLZAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBSUnkmTwhB5U/AE1USbGDGbSRIfkTAdBgNVHQ4EFgQUlJ5Jk8IQeVPwBNVEmxgxm0kSH5EwDQYJKoZIhvcNAQELBQADggEBAGs1myJiASC9T+vtKy5yEiv5Fvet859bsHstznzFahZXfWvAhSktYAlPgKel3JGZV9VVKlwa78A+80f84yt4BBWh/rCmfPkyFQlVwEF04QzD5JVprWyoWIiAqjE49meeaJ1PIQUa4izS0VE5MCAtp9i1e5nfH8AnwpaPuxnKjYJOqqti6Pnp7PMEZ4irZALknXEqkGOlPZOChXgaLJEUC6kZyLe3wyM/A2X4XJWXJ3NvqIXbHE6IErWrlzyDwiE6Hb/a+8lbUhoWkylbkadNphBwkg/mpo26fR0t79zAyy5tRhtGnDD8hJzSRKI6QzGwddvTOm9Z/daTZuhLrBpGM3o=","attributes":{"enabled":true,"nbf":1797218098,"exp":1828754698,"created":1797218698,"updated":1797218698,"recoveryLevel":"CustomizedRecoverable+Purgeable","recoverableDays":7},"policy":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/policy","key_props":{"exportable":true,"kty":"RSA","key_size":2048,"reuse_key":false},"secret_props":{"contentType":"application/x-pkcs12"},"x509_props":{"subject":"CN=KeyVault
+        Generated","sans":{},"ekus":["1.3.6.1.5.5.7.3.1","1.3.6.1.5.5.7.3.2"],"key_usage":["cRLSign","dataEncipherment","digitalSignature","keyAgreement","keyCertSign","keyEncipherment"],"validity_months":12,"basic_constraints":{"ca":false}},"lifetime_actions":[{"trigger":{"days_before_expiry":90},"action":{"action_type":"AutoRenew"}}],"issuer":{"name":"Self"},"attributes":{"enabled":true,"created":1797218696,"updated":1797218696}},"pending":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending"}}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '2424'
+      - '2425'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:19 GMT
+      - Mon, 14 Dec 2026 03:25:06 GMT
       expires:
       - '-1'
       pragma:
@@ -271,11 +295,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-keyvault-network-info:
-      - conn_type=Ipv4;addr=223.167.122.78;act_addr_fam=InterNetwork;
+      - conn_type=Ipv4;addr=0.0.0.0;act_addr_fam=InterNetwork;
       x-ms-keyvault-region:
       - westus
       x-ms-keyvault-service-version:
-      - 1.9.1145.1
+      - 1.9.4024.1
     status:
       code: 200
       message: OK
@@ -286,25 +310,28 @@ interactions:
       - application/json
       Accept-Encoding:
       - gzip, deflate
+      CommandName:
+      - ad sp create-for-rbac
       Connection:
       - keep-alive
+      ParameterSetName:
+      - --create-cert --keyvault --cert -n
       User-Agent:
-      - azsdk-python-keyvault-certificates/4.7.0 Python/3.10.11 (Windows-10-10.0.22621-SP0)
+      - AZURECLI/2.94.1 azsdk-python-core/1.39.0 Python/3.12.10 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/?api-version=7.4
+    uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending?api-version=7.4
   response:
     body:
-      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/7ea44b2979cf42669d59697e20f810dd","kid":"https://test-rbac-new-kv000002.vault.azure.net/keys/cert1/7ea44b2979cf42669d59697e20f810dd","sid":"https://test-rbac-new-kv000002.vault.azure.net/secrets/cert1/7ea44b2979cf42669d59697e20f810dd","x5t":"_5RARnzs5Af4hn-ZaYBZFoXukHs","cer":"MIIDQDCCAiigAwIBAgIQCqHHsO/YQWWd1/gBdxLCPjANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjMxMjIwMDUyNTE1WhcNMjQxMjIwMDUzNTE1WjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC95GkzjmeUgGS26fLUaUS6A3GK3zL1JLlrT+gBeRYuMEPh5SjomdzdfbgwgkX2mYaMNHmtrOrbXvh8YWNMHlZviNgaq7x2vi2wXkuJGe2pQk659WfeH/cxpoK89uMN+UTOVOtDL2bf2z6Xqp2O2ryOlTuXdBkdiy4oDeGiDynYX3tx/mqUAHUrjTwgFxVTK2VTM2m2J7HIiurWBV7Q+t2Ifpx6UCPjWmIUhmqLcG6XsPOPM69znKwj8cME5VEx53YN4wz5H1to07QA2GYqJB3Xb8ocq+TRtew5rHU+12Ubl35cvcPBCrTph2yprBY6zUlmJtdf2t32J1LyjQ0gVq6hAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBT0qU3p+SQUpPxpmqZHIO9GCa72FzAdBgNVHQ4EFgQU9KlN6fkkFKT8aZqmRyDvRgmu9hcwDQYJKoZIhvcNAQELBQADggEBAEeVWXdV9dFf5wSVS76lBckq6oyHvuzYYwa5+BoauGub/tekCK+9XqLK46wyZS1eIo2Wj674dHvgksS8Yh4Ik9OF0w1U8Pxt67YRWdb8Ej0iGG0GpAfGu/3wSMr6EPy0CWrhL3lRGyV+wm7A3i9RUS+iZs9X0co9HjONtBI7rLgwXUo53O/pUehQIckFgvpNvbK6EkucexcLFlCKgOewBuNa7/wtJLAEDhwn9FnAHY/c+oQLYjU4SHJwtozt7UWSHdGfdYzKu5z+W0E6Oktzd5kFKo+66T0fp9nva4A/cHZvb3Bi8lNT1/1Xw8voBm1pHPMXbFeeqeaBkoIjCTjRADw=","attributes":{"enabled":true,"nbf":1703049915,"exp":1734672915,"created":1703050515,"updated":1703050515,"recoveryLevel":"CustomizedRecoverable+Purgeable","recoverableDays":7},"policy":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/policy","key_props":{"exportable":true,"kty":"RSA","key_size":2048,"reuse_key":true},"secret_props":{"contentType":"application/x-pkcs12"},"x509_props":{"subject":"CN=KeyVault
-        Generated","sans":{},"ekus":["1.3.6.1.5.5.7.3.1","1.3.6.1.5.5.7.3.2"],"key_usage":["cRLSign","dataEncipherment","digitalSignature","keyAgreement","keyCertSign","keyEncipherment"],"validity_months":12,"basic_constraints":{"ca":false}},"lifetime_actions":[{"trigger":{"days_before_expiry":90},"action":{"action_type":"AutoRenew"}}],"issuer":{"name":"Self"},"attributes":{"enabled":true,"created":1703050514,"updated":1703050514}},"pending":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending"}}'
+      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending","issuer":{"name":"Self"},"csr":"MIICrTCCAZUCAQAwHTEbMBkGA1UEAxMSS2V5VmF1bHQgR2VuZXJhdGVkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAr+SI3G9kMONmPWNP62WTlu5b2j6ytIkNxHotUKnamA9xl8of9ZTnPYbZPIhcBGPT1SdIg9FlrwNJhtX08McLgifi490sD2/KYx7iBhBaDo0DbkPkOSpO2Wy/nXodwXQMXdJeegiZgTik/MF5cgV2y1znxAIlgRq/dnYFAdD72HAWr7q9lpa+5nYw1pURUy/NJlaD3YIfWL79FNlHS/nIGqVdnoTx5R+CZrScjQaFVuPTeYIye7gNGN414DGIU1Ko1cU/kNg7vfyGmCTKGROJmAC7cDxo6WT0rr59Z9HdWmrJa6NOMiVQHe0bzHrX+E8DJD37qZOrh3HSVtsHyjci2QIDAQABoEswSQYJKoZIhvcNAQkOMTwwOjAOBgNVHQ8BAf8EBAMCAb4wHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMAkGA1UdEwQCMAAwDQYJKoZIhvcNAQELBQADggEBAG056ZVOVE4VoNGtSKb93tzYuvknyCzolyA0yVtrn7tjknJCOjPEcOEYpfedY/q1hNJOisCqtwyv+LzPeSaF2ZaqTePvqTj6CENZSXgEgGaraY138OzQ0kDCzePU61GJOLWLRwMlMyFuXPnyEa9xOm0w6VS+ZAKTW7TteU6N3tcZl6EJbVOcxCrIQUnaehiB+IzrLZ0JhuLKJLByE0gjqlwSHPWqMCvZ9jCRboa3c+tT2bka5PGcVgP3MvX2yysG+aBPMDNcx/7kjP97l2T0qx2YpAya9HjoSqtLjtEwlORHgspCJqjlNeza/GdeW/P6q+QLf+KXUfVB9wmiiOKlVm8=","cancellation_requested":false,"status":"completed","target":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1","request_id":"106b134939a24b5b96c5290d14d0b6f6"}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '2424'
+      - '1213'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:19 GMT
+      - Mon, 14 Dec 2026 03:25:08 GMT
       expires:
       - '-1'
       pragma:
@@ -314,11 +341,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-keyvault-network-info:
-      - conn_type=Ipv4;addr=223.167.122.78;act_addr_fam=InterNetwork;
+      - conn_type=Ipv4;addr=0.0.0.0;act_addr_fam=InterNetwork;
       x-ms-keyvault-region:
       - westus
       x-ms-keyvault-service-version:
-      - 1.9.1145.1
+      - 1.9.4024.1
     status:
       code: 200
       message: OK
@@ -336,7 +363,7 @@ interactions:
       ParameterSetName:
       - --create-cert --keyvault --cert -n
       User-Agent:
-      - python/3.10.11 (Windows-10-10.0.22621-SP0) AZURECLI/2.55.0 (MSI)
+      - python/3.12.10 (Windows-11-10.0.26300-SP0) AZURECLI/2.94.1
     method: GET
     uri: https://graph.microsoft.com/v1.0/applications?$filter=startswith%28displayName%2C%27cli_test_sp_with_kv_new_cert000001%27%29
   response:
@@ -345,24 +372,28 @@ interactions:
     headers:
       cache-control:
       - no-cache
+      connection:
+      - keep-alive
       content-length:
       - '87'
       content-type:
       - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:21 GMT
+      - Mon, 14 Dec 2026 03:25:09 GMT
       odata-version:
       - '4.0'
       request-id:
-      - 8084c48d-3cd4-43e2-8d0b-9cbd7c5136e3
+      - 8da87849-8bda-47f1-942d-a8f08ced60de
       strict-transport-security:
       - max-age=31536000
       transfer-encoding:
       - chunked
       vary:
       - Accept-Encoding
+      x-cache:
+      - CONFIG_NOCACHE
       x-ms-ags-diagnostic:
-      - '{"ServerInfo":{"DataCenter":"Korea Central","Slice":"E","Ring":"3","ScaleUnit":"003","RoleInstance":"SE1PEPF000094A5"}}'
+      - '{"ServerInfo":{"DataCenter":"Australia Southeast","Slice":"E","Ring":"3","ScaleUnit":"001","RoleInstance":"ML1PEPF000331A4"}}'
       x-ms-resource-unit:
       - '2'
     status:
@@ -371,8 +402,8 @@ interactions:
 - request:
     body: '{"displayName": "cli_test_sp_with_kv_new_cert000001", "keyCredentials":
       [{"@odata.type": "#microsoft.graph.keyCredential", "displayName": null, "endDateTime":
-      "2024-12-20T05:35:12Z", "key": "MIIDQDCCAiigAwIBAgIQCqHHsO/YQWWd1/gBdxLCPjANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjMxMjIwMDUyNTE1WhcNMjQxMjIwMDUzNTE1WjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC95GkzjmeUgGS26fLUaUS6A3GK3zL1JLlrT+gBeRYuMEPh5SjomdzdfbgwgkX2mYaMNHmtrOrbXvh8YWNMHlZviNgaq7x2vi2wXkuJGe2pQk659WfeH/cxpoK89uMN+UTOVOtDL2bf2z6Xqp2O2ryOlTuXdBkdiy4oDeGiDynYX3tx/mqUAHUrjTwgFxVTK2VTM2m2J7HIiurWBV7Q+t2Ifpx6UCPjWmIUhmqLcG6XsPOPM69znKwj8cME5VEx53YN4wz5H1to07QA2GYqJB3Xb8ocq+TRtew5rHU+12Ubl35cvcPBCrTph2yprBY6zUlmJtdf2t32J1LyjQ0gVq6hAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBT0qU3p+SQUpPxpmqZHIO9GCa72FzAdBgNVHQ4EFgQU9KlN6fkkFKT8aZqmRyDvRgmu9hcwDQYJKoZIhvcNAQELBQADggEBAEeVWXdV9dFf5wSVS76lBckq6oyHvuzYYwa5+BoauGub/tekCK+9XqLK46wyZS1eIo2Wj674dHvgksS8Yh4Ik9OF0w1U8Pxt67YRWdb8Ej0iGG0GpAfGu/3wSMr6EPy0CWrhL3lRGyV+wm7A3i9RUS+iZs9X0co9HjONtBI7rLgwXUo53O/pUehQIckFgvpNvbK6EkucexcLFlCKgOewBuNa7/wtJLAEDhwn9FnAHY/c+oQLYjU4SHJwtozt7UWSHdGfdYzKu5z+W0E6Oktzd5kFKo+66T0fp9nva4A/cHZvb3Bi8lNT1/1Xw8voBm1pHPMXbFeeqeaBkoIjCTjRADw=",
-      "keyId": "88888888-0000-0000-0000-000000000001", "startDateTime": "2023-12-20T05:35:12Z",
+      "2027-12-14T03:24:53Z", "key": "MIIDQDCCAiigAwIBAgIQMGPpnt9RTEqBLRzIRYmWVjANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjYxMjE0MDMxNDU4WhcNMjcxMjE0MDMyNDU4WjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCv5Ijcb2Qw42Y9Y0/rZZOW7lvaPrK0iQ3Eei1QqdqYD3GXyh/1lOc9htk8iFwEY9PVJ0iD0WWvA0mG1fTwxwuCJ+Lj3SwPb8pjHuIGEFoOjQNuQ+Q5Kk7ZbL+deh3BdAxd0l56CJmBOKT8wXlyBXbLXOfEAiWBGr92dgUB0PvYcBavur2Wlr7mdjDWlRFTL80mVoPdgh9Yvv0U2UdL+cgapV2ehPHlH4JmtJyNBoVW49N5gjJ7uA0Y3jXgMYhTUqjVxT+Q2Du9/IaYJMoZE4mYALtwPGjpZPSuvn1n0d1aaslro04yJVAd7RvMetf4TwMkPfupk6uHcdJW2wfKNyLZAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBSUnkmTwhB5U/AE1USbGDGbSRIfkTAdBgNVHQ4EFgQUlJ5Jk8IQeVPwBNVEmxgxm0kSH5EwDQYJKoZIhvcNAQELBQADggEBAGs1myJiASC9T+vtKy5yEiv5Fvet859bsHstznzFahZXfWvAhSktYAlPgKel3JGZV9VVKlwa78A+80f84yt4BBWh/rCmfPkyFQlVwEF04QzD5JVprWyoWIiAqjE49meeaJ1PIQUa4izS0VE5MCAtp9i1e5nfH8AnwpaPuxnKjYJOqqti6Pnp7PMEZ4irZALknXEqkGOlPZOChXgaLJEUC6kZyLe3wyM/A2X4XJWXJ3NvqIXbHE6IErWrlzyDwiE6Hb/a+8lbUhoWkylbkadNphBwkg/mpo26fR0t79zAyy5tRhtGnDD8hJzSRKI6QzGwddvTOm9Z/daTZuhLrBpGM3o=",
+      "keyId": "88888888-0000-0000-0000-000000000001", "startDateTime": "2026-12-14T03:24:53Z",
       "type": "AsymmetricX509Cert", "usage": "Verify"}]}'
     headers:
       Accept:
@@ -390,66 +421,73 @@ interactions:
       ParameterSetName:
       - --create-cert --keyvault --cert -n
       User-Agent:
-      - python/3.10.11 (Windows-10-10.0.22621-SP0) AZURECLI/2.55.0 (MSI)
+      - python/3.12.10 (Windows-11-10.0.26300-SP0) AZURECLI/2.94.1
     method: POST
     uri: https://graph.microsoft.com/v1.0/applications
   response:
     body:
       string: '{"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#applications/$entity",
-        "id": "e66d563d-26dc-4968-b73a-669388025140", "deletedDateTime": null, "appId":
-        "03974722-47c5-4b52-8d86-1056014bdf25", "applicationTemplateId": null, "disabledByMicrosoftStatus":
-        null, "createdDateTime": "2023-12-20T05:35:23.334992Z", "displayName": "cli_test_sp_with_kv_new_cert000001",
+        "id": "59c615b0-5c03-42b8-bb53-8ab2fecd4b93", "deletedDateTime": null, "appId":
+        "e8583416-003e-4ce5-afbb-704a44a63f97", "applicationTemplateId": null, "disabledByMicrosoftStatus":
+        null, "createdByAppId": "04b07795-8ddb-461a-bbee-02f9e1bf7b46", "createdDateTime":
+        "2026-12-14T03:25:11.8243919Z", "displayName": "cli_test_sp_with_kv_new_cert000001",
         "description": null, "groupMembershipClaims": null, "identifierUris": [],
-        "isDeviceOnlyAuthSupported": null, "isFallbackPublicClient": null, "notes":
-        null, "publisherDomain": "AzureSDKTeam.onmicrosoft.com", "serviceManagementReference":
-        null, "signInAudience": "AzureADandPersonalMicrosoftAccount", "tags": [],
-        "tokenEncryptionKeyId": null, "samlMetadataUrl": null, "defaultRedirectUri":
-        null, "certification": null, "optionalClaims": null, "servicePrincipalLockConfiguration":
-        null, "requestSignatureVerification": null, "addIns": [], "api": {"acceptMappedClaims":
-        null, "knownClientApplications": [], "requestedAccessTokenVersion": 2, "oauth2PermissionScopes":
-        [], "preAuthorizedApplications": []}, "appRoles": [], "info": {"logoUrl":
-        null, "marketingUrl": null, "privacyStatementUrl": null, "supportUrl": null,
-        "termsOfServiceUrl": null}, "keyCredentials": [{"customKeyIdentifier": "FF9440467CECE407F8867F996980591685EE907B",
-        "displayName": "CN=KeyVault Generated", "endDateTime": "2024-12-20T05:35:12Z",
-        "key": null, "keyId": "88888888-0000-0000-0000-000000000001", "startDateTime":
-        "2023-12-20T05:35:12Z", "type": "AsymmetricX509Cert", "usage": "Verify"}],
-        "parentalControlSettings": {"countriesBlockedForMinors": [], "legalAgeGroupRule":
+        "isDeviceOnlyAuthSupported": null, "isDisabled": null, "isFallbackPublicClient":
+        null, "nativeAuthenticationApisEnabled": null, "notes": null, "publisherDomain":
+        "azclitools20261020.onmicrosoft.com", "serviceManagementReference": null,
+        "signInAudience": "AzureADMyOrg", "tags": [], "tokenEncryptionKeyId": null,
+        "uniqueName": null, "samlMetadataUrl": null, "defaultRedirectUri": null, "certification":
+        null, "optionalClaims": null, "requestSignatureVerification": null, "addIns":
+        [], "api": {"acceptMappedClaims": null, "knownClientApplications": [], "requestedAccessTokenVersion":
+        null, "oauth2PermissionScopes": [], "preAuthorizedApplications": []}, "appRoles":
+        [], "info": {"logoUrl": null, "marketingUrl": null, "privacyStatementUrl":
+        null, "supportUrl": null, "termsOfServiceUrl": null}, "keyCredentials": [{"customKeyIdentifier":
+        "F5B8932D9C30B9D7DC3BF97C1C127DDD221361BF", "displayName": "CN=KeyVault Generated",
+        "endDateTime": "2027-12-14T03:24:53Z", "key": null, "keyId": "88888888-0000-0000-0000-000000000001",
+        "startDateTime": "2026-12-14T03:24:53Z", "type": "AsymmetricX509Cert", "usage":
+        "Verify"}], "parentalControlSettings": {"countriesBlockedForMinors": [], "legalAgeGroupRule":
         "Allow"}, "passwordCredentials": [], "publicClient": {"redirectUris": []},
         "requiredResourceAccess": [], "verifiedPublisher": {"displayName": null, "verifiedPublisherId":
         null, "addedDateTime": null}, "web": {"homePageUrl": null, "logoutUrl": null,
         "redirectUris": [], "implicitGrantSettings": {"enableAccessTokenIssuance":
-        false, "enableIdTokenIssuance": false}, "redirectUriSettings": []}, "spa":
-        {"redirectUris": []}}'
+        false, "enableIdTokenIssuance": false}, "redirectUriSettings": []}, "servicePrincipalLockConfiguration":
+        {"isEnabled": true, "allProperties": true, "credentialsWithUsageVerify": null,
+        "credentialsWithUsageSign": null, "identifierUris": null, "tokenEncryptionKeyId":
+        null}, "spa": {"redirectUris": []}}'
     headers:
       cache-control:
       - no-cache
+      connection:
+      - keep-alive
       content-length:
-      - '2039'
+      - '2328'
       content-type:
       - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:23 GMT
+      - Mon, 14 Dec 2026 03:25:12 GMT
       location:
-      - https://graph.microsoft.com/v2/54826b22-38d6-4fb2-bad9-b7b93a3e9c5a/directoryObjects/e66d563d-26dc-4968-b73a-669388025140/Microsoft.DirectoryServices.Application
+      - https://graph.microsoft.com/v1.0/00000000-0000-0000-0000-000000000000/directoryObjects/59c615b0-5c03-42b8-bb53-8ab2fecd4b93/Microsoft.DirectoryServices.Application
       odata-version:
       - '4.0'
       request-id:
-      - 82b0325c-2f64-444c-8a10-479c9b5d5fbf
+      - bd3c6ca5-cbbc-4c05-8a53-e169ccd18b41
       strict-transport-security:
       - max-age=31536000
       transfer-encoding:
       - chunked
       vary:
       - Accept-Encoding
+      x-cache:
+      - CONFIG_NOCACHE
       x-ms-ags-diagnostic:
-      - '{"ServerInfo":{"DataCenter":"Korea Central","Slice":"E","Ring":"3","ScaleUnit":"003","RoleInstance":"SE1PEPF00008BC9"}}'
+      - '{"ServerInfo":{"DataCenter":"Australia Southeast","Slice":"E","Ring":"3","ScaleUnit":"000","RoleInstance":"ML1PEPF00004AF3"}}'
       x-ms-resource-unit:
       - '1'
     status:
       code: 201
       message: Created
 - request:
-    body: '{"appId": "03974722-47c5-4b52-8d86-1056014bdf25", "accountEnabled": true}'
+    body: '{"appId": "e8583416-003e-4ce5-afbb-704a44a63f97", "accountEnabled": true}'
     headers:
       Accept:
       - '*/*'
@@ -466,35 +504,39 @@ interactions:
       ParameterSetName:
       - --create-cert --keyvault --cert -n
       User-Agent:
-      - python/3.10.11 (Windows-10-10.0.22621-SP0) AZURECLI/2.55.0 (MSI)
+      - python/3.12.10 (Windows-11-10.0.26300-SP0) AZURECLI/2.94.1
     method: POST
     uri: https://graph.microsoft.com/v1.0/servicePrincipals
   response:
     body:
-      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#servicePrincipals/$entity","id":"9f612ed3-991a-4318-8a88-3deb69bfc5e8","deletedDateTime":null,"accountEnabled":true,"alternativeNames":[],"appDisplayName":"cli_test_sp_with_kv_new_cert000001","appDescription":null,"appId":"03974722-47c5-4b52-8d86-1056014bdf25","applicationTemplateId":null,"appOwnerOrganizationId":"54826b22-38d6-4fb2-bad9-b7b93a3e9c5a","appRoleAssignmentRequired":false,"createdDateTime":"2023-12-20T05:35:26Z","description":null,"disabledByMicrosoftStatus":null,"displayName":"cli_test_sp_with_kv_new_cert000001","homepage":null,"loginUrl":null,"logoutUrl":null,"notes":null,"notificationEmailAddresses":[],"preferredSingleSignOnMode":null,"preferredTokenSigningKeyThumbprint":null,"replyUrls":[],"servicePrincipalNames":["03974722-47c5-4b52-8d86-1056014bdf25"],"servicePrincipalType":"Application","signInAudience":"AzureADandPersonalMicrosoftAccount","tags":[],"tokenEncryptionKeyId":null,"samlSingleSignOnSettings":null,"addIns":[],"appRoles":[],"info":{"logoUrl":null,"marketingUrl":null,"privacyStatementUrl":null,"supportUrl":null,"termsOfServiceUrl":null},"keyCredentials":[],"oauth2PermissionScopes":[],"passwordCredentials":[],"resourceSpecificApplicationPermissions":[],"verifiedPublisher":{"displayName":null,"verifiedPublisherId":null,"addedDateTime":null}}'
+      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#servicePrincipals/$entity","id":"fdcc4c4f-427c-418c-b285-a369902e75f2","deletedDateTime":null,"accountEnabled":true,"alternativeNames":[],"appDisplayName":"cli_test_sp_with_kv_new_cert000001","appDescription":null,"appId":"e8583416-003e-4ce5-afbb-704a44a63f97","applicationTemplateId":null,"appOwnerOrganizationId":"00000000-0000-0000-0000-000000000000","appRoleAssignmentRequired":false,"createdByAppId":"04b07795-8ddb-461a-bbee-02f9e1bf7b46","createdDateTime":null,"description":null,"disabledByMicrosoftStatus":null,"displayName":"cli_test_sp_with_kv_new_cert000001","homepage":null,"isDisabled":null,"loginUrl":null,"logoutUrl":null,"notes":null,"notificationEmailAddresses":[],"preferredSingleSignOnMode":null,"preferredTokenSigningKeyThumbprint":null,"replyUrls":[],"servicePrincipalNames":["e8583416-003e-4ce5-afbb-704a44a63f97"],"servicePrincipalType":"Application","signInAudience":"AzureADMyOrg","tags":[],"tokenEncryptionKeyId":null,"samlSingleSignOnSettings":null,"addIns":[],"appRoles":[],"info":{"logoUrl":null,"marketingUrl":null,"privacyStatementUrl":null,"supportUrl":null,"termsOfServiceUrl":null},"keyCredentials":[],"oauth2PermissionScopes":[],"passwordCredentials":[],"resourceSpecificApplicationPermissions":[],"verifiedPublisher":{"displayName":null,"verifiedPublisherId":null,"addedDateTime":null}}'
     headers:
       cache-control:
       - no-cache
+      connection:
+      - keep-alive
       content-length:
-      - '1350'
+      - '1384'
       content-type:
       - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:26 GMT
+      - Mon, 14 Dec 2026 03:25:14 GMT
       location:
-      - https://graph.microsoft.com/v2/54826b22-38d6-4fb2-bad9-b7b93a3e9c5a/directoryObjects/9f612ed3-991a-4318-8a88-3deb69bfc5e8/Microsoft.DirectoryServices.ServicePrincipal
+      - https://graph.microsoft.com/v1.0/00000000-0000-0000-0000-000000000000/directoryObjects/fdcc4c4f-427c-418c-b285-a369902e75f2/Microsoft.DirectoryServices.ServicePrincipal
       odata-version:
       - '4.0'
       request-id:
-      - 9c432367-00f9-48ee-9703-6b3da55f9f79
+      - f5993356-48f1-42fb-b153-2bb20d5c204a
       strict-transport-security:
       - max-age=31536000
       transfer-encoding:
       - chunked
       vary:
       - Accept-Encoding
+      x-cache:
+      - CONFIG_NOCACHE
       x-ms-ags-diagnostic:
-      - '{"ServerInfo":{"DataCenter":"Korea Central","Slice":"E","Ring":"3","ScaleUnit":"003","RoleInstance":"SE1PEPF00001883"}}'
+      - '{"ServerInfo":{"DataCenter":"Australia Southeast","Slice":"E","Ring":"3","ScaleUnit":"000","RoleInstance":"ML1PEPF00004AF3"}}'
       x-ms-resource-unit:
       - '1'
     status:
@@ -507,25 +549,29 @@ interactions:
       - application/json
       Accept-Encoding:
       - gzip, deflate
+      CommandName:
+      - keyvault certificate show
       Connection:
       - keep-alive
+      ParameterSetName:
+      - --vault-name -n
       User-Agent:
-      - azsdk-python-keyvault-certificates/4.7.0 Python/3.10.11 (Windows-10-10.0.22621-SP0)
+      - AZURECLI/2.94.1 azsdk-python-core/1.39.0 Python/3.12.10 (Windows-11-10.0.26300-SP0)
     method: GET
     uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/?api-version=7.4
   response:
     body:
-      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/7ea44b2979cf42669d59697e20f810dd","kid":"https://test-rbac-new-kv000002.vault.azure.net/keys/cert1/7ea44b2979cf42669d59697e20f810dd","sid":"https://test-rbac-new-kv000002.vault.azure.net/secrets/cert1/7ea44b2979cf42669d59697e20f810dd","x5t":"_5RARnzs5Af4hn-ZaYBZFoXukHs","cer":"MIIDQDCCAiigAwIBAgIQCqHHsO/YQWWd1/gBdxLCPjANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjMxMjIwMDUyNTE1WhcNMjQxMjIwMDUzNTE1WjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC95GkzjmeUgGS26fLUaUS6A3GK3zL1JLlrT+gBeRYuMEPh5SjomdzdfbgwgkX2mYaMNHmtrOrbXvh8YWNMHlZviNgaq7x2vi2wXkuJGe2pQk659WfeH/cxpoK89uMN+UTOVOtDL2bf2z6Xqp2O2ryOlTuXdBkdiy4oDeGiDynYX3tx/mqUAHUrjTwgFxVTK2VTM2m2J7HIiurWBV7Q+t2Ifpx6UCPjWmIUhmqLcG6XsPOPM69znKwj8cME5VEx53YN4wz5H1to07QA2GYqJB3Xb8ocq+TRtew5rHU+12Ubl35cvcPBCrTph2yprBY6zUlmJtdf2t32J1LyjQ0gVq6hAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBT0qU3p+SQUpPxpmqZHIO9GCa72FzAdBgNVHQ4EFgQU9KlN6fkkFKT8aZqmRyDvRgmu9hcwDQYJKoZIhvcNAQELBQADggEBAEeVWXdV9dFf5wSVS76lBckq6oyHvuzYYwa5+BoauGub/tekCK+9XqLK46wyZS1eIo2Wj674dHvgksS8Yh4Ik9OF0w1U8Pxt67YRWdb8Ej0iGG0GpAfGu/3wSMr6EPy0CWrhL3lRGyV+wm7A3i9RUS+iZs9X0co9HjONtBI7rLgwXUo53O/pUehQIckFgvpNvbK6EkucexcLFlCKgOewBuNa7/wtJLAEDhwn9FnAHY/c+oQLYjU4SHJwtozt7UWSHdGfdYzKu5z+W0E6Oktzd5kFKo+66T0fp9nva4A/cHZvb3Bi8lNT1/1Xw8voBm1pHPMXbFeeqeaBkoIjCTjRADw=","attributes":{"enabled":true,"nbf":1703049915,"exp":1734672915,"created":1703050515,"updated":1703050515,"recoveryLevel":"CustomizedRecoverable+Purgeable","recoverableDays":7},"policy":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/policy","key_props":{"exportable":true,"kty":"RSA","key_size":2048,"reuse_key":true},"secret_props":{"contentType":"application/x-pkcs12"},"x509_props":{"subject":"CN=KeyVault
-        Generated","sans":{},"ekus":["1.3.6.1.5.5.7.3.1","1.3.6.1.5.5.7.3.2"],"key_usage":["cRLSign","dataEncipherment","digitalSignature","keyAgreement","keyCertSign","keyEncipherment"],"validity_months":12,"basic_constraints":{"ca":false}},"lifetime_actions":[{"trigger":{"days_before_expiry":90},"action":{"action_type":"AutoRenew"}}],"issuer":{"name":"Self"},"attributes":{"enabled":true,"created":1703050514,"updated":1703050514}},"pending":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending"}}'
+      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/ffd59c8985274809a6f42ee00cc80150","kid":"https://test-rbac-new-kv000002.vault.azure.net/keys/cert1/ffd59c8985274809a6f42ee00cc80150","sid":"https://test-rbac-new-kv000002.vault.azure.net/secrets/cert1/ffd59c8985274809a6f42ee00cc80150","x5t":"9biTLZwwudfcO_l8HBJ93SITYb8","cer":"MIIDQDCCAiigAwIBAgIQMGPpnt9RTEqBLRzIRYmWVjANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjYxMjE0MDMxNDU4WhcNMjcxMjE0MDMyNDU4WjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCv5Ijcb2Qw42Y9Y0/rZZOW7lvaPrK0iQ3Eei1QqdqYD3GXyh/1lOc9htk8iFwEY9PVJ0iD0WWvA0mG1fTwxwuCJ+Lj3SwPb8pjHuIGEFoOjQNuQ+Q5Kk7ZbL+deh3BdAxd0l56CJmBOKT8wXlyBXbLXOfEAiWBGr92dgUB0PvYcBavur2Wlr7mdjDWlRFTL80mVoPdgh9Yvv0U2UdL+cgapV2ehPHlH4JmtJyNBoVW49N5gjJ7uA0Y3jXgMYhTUqjVxT+Q2Du9/IaYJMoZE4mYALtwPGjpZPSuvn1n0d1aaslro04yJVAd7RvMetf4TwMkPfupk6uHcdJW2wfKNyLZAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBSUnkmTwhB5U/AE1USbGDGbSRIfkTAdBgNVHQ4EFgQUlJ5Jk8IQeVPwBNVEmxgxm0kSH5EwDQYJKoZIhvcNAQELBQADggEBAGs1myJiASC9T+vtKy5yEiv5Fvet859bsHstznzFahZXfWvAhSktYAlPgKel3JGZV9VVKlwa78A+80f84yt4BBWh/rCmfPkyFQlVwEF04QzD5JVprWyoWIiAqjE49meeaJ1PIQUa4izS0VE5MCAtp9i1e5nfH8AnwpaPuxnKjYJOqqti6Pnp7PMEZ4irZALknXEqkGOlPZOChXgaLJEUC6kZyLe3wyM/A2X4XJWXJ3NvqIXbHE6IErWrlzyDwiE6Hb/a+8lbUhoWkylbkadNphBwkg/mpo26fR0t79zAyy5tRhtGnDD8hJzSRKI6QzGwddvTOm9Z/daTZuhLrBpGM3o=","attributes":{"enabled":true,"nbf":1797218098,"exp":1828754698,"created":1797218698,"updated":1797218698,"recoveryLevel":"CustomizedRecoverable+Purgeable","recoverableDays":7},"policy":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/policy","key_props":{"exportable":true,"kty":"RSA","key_size":2048,"reuse_key":false},"secret_props":{"contentType":"application/x-pkcs12"},"x509_props":{"subject":"CN=KeyVault
+        Generated","sans":{},"ekus":["1.3.6.1.5.5.7.3.1","1.3.6.1.5.5.7.3.2"],"key_usage":["cRLSign","dataEncipherment","digitalSignature","keyAgreement","keyCertSign","keyEncipherment"],"validity_months":12,"basic_constraints":{"ca":false}},"lifetime_actions":[{"trigger":{"days_before_expiry":90},"action":{"action_type":"AutoRenew"}}],"issuer":{"name":"Self"},"attributes":{"enabled":true,"created":1797218696,"updated":1797218696}},"pending":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending"}}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '2424'
+      - '2425'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:28 GMT
+      - Mon, 14 Dec 2026 03:25:15 GMT
       expires:
       - '-1'
       pragma:
@@ -535,11 +581,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-keyvault-network-info:
-      - conn_type=Ipv4;addr=223.167.122.78;act_addr_fam=InterNetwork;
+      - conn_type=Ipv4;addr=0.0.0.0;act_addr_fam=InterNetwork;
       x-ms-keyvault-region:
       - westus
       x-ms-keyvault-service-version:
-      - 1.9.1145.1
+      - 1.9.4024.1
     status:
       code: 200
       message: OK
@@ -557,34 +603,38 @@ interactions:
       ParameterSetName:
       - --id --create-cert --keyvault --cert
       User-Agent:
-      - python/3.10.11 (Windows-10-10.0.22621-SP0) AZURECLI/2.55.0 (MSI)
+      - python/3.12.10 (Windows-11-10.0.26300-SP0) AZURECLI/2.94.1
     method: GET
-    uri: https://graph.microsoft.com/v1.0/applications?$filter=appId%20eq%20%2703974722-47c5-4b52-8d86-1056014bdf25%27
+    uri: https://graph.microsoft.com/v1.0/applications?$filter=appId%20eq%20%27e8583416-003e-4ce5-afbb-704a44a63f97%27
   response:
     body:
-      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#applications","value":[{"id":"e66d563d-26dc-4968-b73a-669388025140","deletedDateTime":null,"appId":"03974722-47c5-4b52-8d86-1056014bdf25","applicationTemplateId":null,"disabledByMicrosoftStatus":null,"createdDateTime":"2023-12-20T05:35:23Z","displayName":"cli_test_sp_with_kv_new_cert000001","description":null,"groupMembershipClaims":null,"identifierUris":[],"isDeviceOnlyAuthSupported":null,"isFallbackPublicClient":null,"notes":null,"publisherDomain":"AzureSDKTeam.onmicrosoft.com","serviceManagementReference":null,"signInAudience":"AzureADandPersonalMicrosoftAccount","tags":[],"tokenEncryptionKeyId":null,"samlMetadataUrl":null,"defaultRedirectUri":null,"certification":null,"optionalClaims":null,"servicePrincipalLockConfiguration":null,"requestSignatureVerification":null,"addIns":[],"api":{"acceptMappedClaims":null,"knownClientApplications":[],"requestedAccessTokenVersion":2,"oauth2PermissionScopes":[],"preAuthorizedApplications":[]},"appRoles":[],"info":{"logoUrl":null,"marketingUrl":null,"privacyStatementUrl":null,"supportUrl":null,"termsOfServiceUrl":null},"keyCredentials":[{"customKeyIdentifier":"FF9440467CECE407F8867F996980591685EE907B","displayName":"CN=KeyVault
-        Generated","endDateTime":"2024-12-20T05:35:12Z","key":null,"keyId":"88888888-0000-0000-0000-000000000001","startDateTime":"2023-12-20T05:35:12Z","type":"AsymmetricX509Cert","usage":"Verify"}],"parentalControlSettings":{"countriesBlockedForMinors":[],"legalAgeGroupRule":"Allow"},"passwordCredentials":[],"publicClient":{"redirectUris":[]},"requiredResourceAccess":[],"verifiedPublisher":{"displayName":null,"verifiedPublisherId":null,"addedDateTime":null},"web":{"homePageUrl":null,"logoutUrl":null,"redirectUris":[],"implicitGrantSettings":{"enableAccessTokenIssuance":false,"enableIdTokenIssuance":false},"redirectUriSettings":[]},"spa":{"redirectUris":[]}}]}'
+      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#applications","value":[{"id":"59c615b0-5c03-42b8-bb53-8ab2fecd4b93","deletedDateTime":null,"appId":"e8583416-003e-4ce5-afbb-704a44a63f97","applicationTemplateId":null,"disabledByMicrosoftStatus":null,"createdByAppId":"04b07795-8ddb-461a-bbee-02f9e1bf7b46","createdDateTime":"2026-12-14T03:25:11Z","displayName":"cli_test_sp_with_kv_new_cert000001","description":null,"groupMembershipClaims":null,"identifierUris":[],"isDeviceOnlyAuthSupported":null,"isDisabled":null,"isFallbackPublicClient":null,"nativeAuthenticationApisEnabled":null,"notes":null,"publisherDomain":"azclitools20261020.onmicrosoft.com","serviceManagementReference":null,"signInAudience":"AzureADMyOrg","tags":[],"tokenEncryptionKeyId":null,"uniqueName":null,"samlMetadataUrl":null,"defaultRedirectUri":null,"certification":null,"optionalClaims":null,"requestSignatureVerification":null,"addIns":[],"api":{"acceptMappedClaims":null,"knownClientApplications":[],"requestedAccessTokenVersion":null,"oauth2PermissionScopes":[],"preAuthorizedApplications":[]},"appRoles":[],"info":{"logoUrl":null,"marketingUrl":null,"privacyStatementUrl":null,"supportUrl":null,"termsOfServiceUrl":null},"keyCredentials":[{"customKeyIdentifier":"F5B8932D9C30B9D7DC3BF97C1C127DDD221361BF","displayName":"CN=KeyVault
+        Generated","endDateTime":"2027-12-14T03:24:53Z","key":null,"keyId":"88888888-0000-0000-0000-000000000001","startDateTime":"2026-12-14T03:24:53Z","type":"AsymmetricX509Cert","usage":"Verify"}],"parentalControlSettings":{"countriesBlockedForMinors":[],"legalAgeGroupRule":"Allow"},"passwordCredentials":[],"publicClient":{"redirectUris":[]},"requiredResourceAccess":[],"verifiedPublisher":{"displayName":null,"verifiedPublisherId":null,"addedDateTime":null},"web":{"homePageUrl":null,"logoutUrl":null,"redirectUris":[],"implicitGrantSettings":{"enableAccessTokenIssuance":false,"enableIdTokenIssuance":false},"redirectUriSettings":[]},"servicePrincipalLockConfiguration":{"isEnabled":true,"allProperties":true,"credentialsWithUsageVerify":null,"credentialsWithUsageSign":null,"identifierUris":null,"tokenEncryptionKeyId":null},"spa":{"redirectUris":[]}}]}'
     headers:
       cache-control:
       - no-cache
+      connection:
+      - keep-alive
       content-length:
-      - '1908'
+      - '2177'
       content-type:
       - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:28 GMT
+      - Mon, 14 Dec 2026 03:25:17 GMT
       odata-version:
       - '4.0'
       request-id:
-      - d95f46c0-3a34-4b0f-b884-91a4ed07701f
+      - 46762b4d-a3e5-4284-99cf-60dbc3be469b
       strict-transport-security:
       - max-age=31536000
       transfer-encoding:
       - chunked
       vary:
       - Accept-Encoding
+      x-cache:
+      - CONFIG_NOCACHE
       x-ms-ags-diagnostic:
-      - '{"ServerInfo":{"DataCenter":"Korea Central","Slice":"E","Ring":"3","ScaleUnit":"003","RoleInstance":"SE1PEPF000017C9"}}'
+      - '{"ServerInfo":{"DataCenter":"Australia Southeast","Slice":"E","Ring":"3","ScaleUnit":"001","RoleInstance":"ML1PEPF000331A4"}}'
       x-ms-resource-unit:
       - '2'
     status:
@@ -604,34 +654,38 @@ interactions:
       ParameterSetName:
       - --id --create-cert --keyvault --cert
       User-Agent:
-      - python/3.10.11 (Windows-10-10.0.22621-SP0) AZURECLI/2.55.0 (MSI)
+      - python/3.12.10 (Windows-11-10.0.26300-SP0) AZURECLI/2.94.1
     method: GET
-    uri: https://graph.microsoft.com/v1.0/applications/e66d563d-26dc-4968-b73a-669388025140
+    uri: https://graph.microsoft.com/v1.0/applications/59c615b0-5c03-42b8-bb53-8ab2fecd4b93
   response:
     body:
-      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#applications/$entity","id":"e66d563d-26dc-4968-b73a-669388025140","deletedDateTime":null,"appId":"03974722-47c5-4b52-8d86-1056014bdf25","applicationTemplateId":null,"disabledByMicrosoftStatus":null,"createdDateTime":"2023-12-20T05:35:23Z","displayName":"cli_test_sp_with_kv_new_cert000001","description":null,"groupMembershipClaims":null,"identifierUris":[],"isDeviceOnlyAuthSupported":null,"isFallbackPublicClient":null,"notes":null,"publisherDomain":"AzureSDKTeam.onmicrosoft.com","serviceManagementReference":null,"signInAudience":"AzureADandPersonalMicrosoftAccount","tags":[],"tokenEncryptionKeyId":null,"samlMetadataUrl":null,"defaultRedirectUri":null,"certification":null,"optionalClaims":null,"servicePrincipalLockConfiguration":null,"requestSignatureVerification":null,"addIns":[],"api":{"acceptMappedClaims":null,"knownClientApplications":[],"requestedAccessTokenVersion":2,"oauth2PermissionScopes":[],"preAuthorizedApplications":[]},"appRoles":[],"info":{"logoUrl":null,"marketingUrl":null,"privacyStatementUrl":null,"supportUrl":null,"termsOfServiceUrl":null},"keyCredentials":[{"customKeyIdentifier":"FF9440467CECE407F8867F996980591685EE907B","displayName":"CN=KeyVault
-        Generated","endDateTime":"2024-12-20T05:35:12Z","key":null,"keyId":"88888888-0000-0000-0000-000000000001","startDateTime":"2023-12-20T05:35:12Z","type":"AsymmetricX509Cert","usage":"Verify"}],"parentalControlSettings":{"countriesBlockedForMinors":[],"legalAgeGroupRule":"Allow"},"passwordCredentials":[],"publicClient":{"redirectUris":[]},"requiredResourceAccess":[],"verifiedPublisher":{"displayName":null,"verifiedPublisherId":null,"addedDateTime":null},"web":{"homePageUrl":null,"logoutUrl":null,"redirectUris":[],"implicitGrantSettings":{"enableAccessTokenIssuance":false,"enableIdTokenIssuance":false},"redirectUriSettings":[]},"spa":{"redirectUris":[]}}'
+      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#applications/$entity","id":"59c615b0-5c03-42b8-bb53-8ab2fecd4b93","deletedDateTime":null,"appId":"e8583416-003e-4ce5-afbb-704a44a63f97","applicationTemplateId":null,"disabledByMicrosoftStatus":null,"createdByAppId":"04b07795-8ddb-461a-bbee-02f9e1bf7b46","createdDateTime":"2026-12-14T03:25:11Z","displayName":"cli_test_sp_with_kv_new_cert000001","description":null,"groupMembershipClaims":null,"identifierUris":[],"isDeviceOnlyAuthSupported":null,"isDisabled":null,"isFallbackPublicClient":null,"nativeAuthenticationApisEnabled":null,"notes":null,"publisherDomain":"azclitools20261020.onmicrosoft.com","serviceManagementReference":null,"signInAudience":"AzureADMyOrg","tags":[],"tokenEncryptionKeyId":null,"uniqueName":null,"samlMetadataUrl":null,"defaultRedirectUri":null,"certification":null,"optionalClaims":null,"requestSignatureVerification":null,"addIns":[],"api":{"acceptMappedClaims":null,"knownClientApplications":[],"requestedAccessTokenVersion":null,"oauth2PermissionScopes":[],"preAuthorizedApplications":[]},"appRoles":[],"info":{"logoUrl":null,"marketingUrl":null,"privacyStatementUrl":null,"supportUrl":null,"termsOfServiceUrl":null},"keyCredentials":[{"customKeyIdentifier":"F5B8932D9C30B9D7DC3BF97C1C127DDD221361BF","displayName":"CN=KeyVault
+        Generated","endDateTime":"2027-12-14T03:24:53Z","key":null,"keyId":"88888888-0000-0000-0000-000000000001","startDateTime":"2026-12-14T03:24:53Z","type":"AsymmetricX509Cert","usage":"Verify"}],"parentalControlSettings":{"countriesBlockedForMinors":[],"legalAgeGroupRule":"Allow"},"passwordCredentials":[],"publicClient":{"redirectUris":[]},"requiredResourceAccess":[],"verifiedPublisher":{"displayName":null,"verifiedPublisherId":null,"addedDateTime":null},"web":{"homePageUrl":null,"logoutUrl":null,"redirectUris":[],"implicitGrantSettings":{"enableAccessTokenIssuance":false,"enableIdTokenIssuance":false},"redirectUriSettings":[]},"servicePrincipalLockConfiguration":{"isEnabled":true,"allProperties":true,"credentialsWithUsageVerify":null,"credentialsWithUsageSign":null,"identifierUris":null,"tokenEncryptionKeyId":null},"spa":{"redirectUris":[]}}'
     headers:
       cache-control:
       - no-cache
+      connection:
+      - keep-alive
       content-length:
-      - '1904'
+      - '2173'
       content-type:
       - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:29 GMT
+      - Mon, 14 Dec 2026 03:25:18 GMT
       odata-version:
       - '4.0'
       request-id:
-      - 34474cfe-8335-4c7b-a1bb-8bfe50512acc
+      - 2d0daa82-22b1-44fb-9c14-a88c43457ce2
       strict-transport-security:
       - max-age=31536000
       transfer-encoding:
       - chunked
       vary:
       - Accept-Encoding
+      x-cache:
+      - CONFIG_NOCACHE
       x-ms-ags-diagnostic:
-      - '{"ServerInfo":{"DataCenter":"Korea Central","Slice":"E","Ring":"3","ScaleUnit":"003","RoleInstance":"SE1PEPF000094AA"}}'
+      - '{"ServerInfo":{"DataCenter":"Australia Southeast","Slice":"E","Ring":"3","ScaleUnit":"000","RoleInstance":"ML1PEPF00004AF3"}}'
       x-ms-resource-unit:
       - '1'
     status:
@@ -639,7 +693,7 @@ interactions:
       message: OK
 - request:
     body: '{"policy": {"key_props": {"exportable": true, "kty": "RSA", "key_size":
-      2048, "reuse_key": true}, "secret_props": {"contentType": "application/x-pkcs12"},
+      2048, "reuse_key": false}, "secret_props": {"contentType": "application/x-pkcs12"},
       "x509_props": {"subject": "CN=KeyVault Generated", "sans": {}, "key_usage":
       ["cRLSign", "dataEncipherment", "digitalSignature", "keyEncipherment", "keyAgreement",
       "keyCertSign"], "validity_months": 12}, "lifetime_actions": [{"trigger": {"days_before_expiry":
@@ -649,21 +703,25 @@ interactions:
       - application/json
       Accept-Encoding:
       - gzip, deflate
+      CommandName:
+      - ad app credential reset
       Connection:
       - keep-alive
       Content-Length:
-      - '489'
+      - '490'
       Content-Type:
       - application/json
+      ParameterSetName:
+      - --id --create-cert --keyvault --cert
       User-Agent:
-      - azsdk-python-keyvault-certificates/4.7.0 Python/3.10.11 (Windows-10-10.0.22621-SP0)
+      - AZURECLI/2.94.1 azsdk-python-core/1.39.0 Python/3.12.10 (Windows-11-10.0.26300-SP0)
     method: POST
     uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/create?api-version=7.4
   response:
     body:
-      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending","issuer":{"name":"Self"},"csr":"MIICrTCCAZUCAQAwHTEbMBkGA1UEAxMSS2V5VmF1bHQgR2VuZXJhdGVkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAveRpM45nlIBktuny1GlEugNxit8y9SS5a0/oAXkWLjBD4eUo6Jnc3X24MIJF9pmGjDR5razq2174fGFjTB5Wb4jYGqu8dr4tsF5LiRntqUJOufVn3h/3MaaCvPbjDflEzlTrQy9m39s+l6qdjtq8jpU7l3QZHYsuKA3hog8p2F97cf5qlAB1K408IBcVUytlUzNptiexyIrq1gVe0PrdiH6celAj41piFIZqi3Bul7DzjzOvc5ysI/HDBOVRMed2DeMM+R9baNO0ANhmKiQd12/KHKvk0bXsOax1PtdlG5d+XL3DwQq06YdsqawWOs1JZibXX9rd9idS8o0NIFauoQIDAQABoEswSQYJKoZIhvcNAQkOMTwwOjAOBgNVHQ8BAf8EBAMCAb4wHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMAkGA1UdEwQCMAAwDQYJKoZIhvcNAQELBQADggEBAJM1WzTCUx5OB0sMQM5dyS/NuUZZ3LTbbwj8HYOwaqp77cCVcnDBs1AVHaVD1WMW1uaotC1l5i8Bm7TyQKlW4wrMY+yrpe4EwnKtmzfGDu5WjVif3n6+JgYDEl8t/1ILWx9lKSQD1w1oWSZ/dEYA8UVeP85TfOyj2VIGJPmakSgbM+qeqo5BG5Q8u7QpJ1x13GkgNpZpDthQPB/q9Wvd64e+wIpxOsKiqaSXXKR309kG3ISAjd2VjyYH3y3rzz76khPkjgSjW2jYpw0BKkiplwOdvZhgElXK36eYsT6HOUdnM3MUR41r7z3vGAVb1jj3VxXKmjeBP6hWaOzS/ALqlao=","cancellation_requested":false,"status":"inProgress","status_details":"Pending
+      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending","issuer":{"name":"Self"},"csr":"MIICrTCCAZUCAQAwHTEbMBkGA1UEAxMSS2V5VmF1bHQgR2VuZXJhdGVkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvK+bRVPrypsvBwpOHWAPdNH2H+vE69UAb3E//TVInef8+rfsU9gtQiy2KVJ99p5OagO1HrxT7/iWutspwnzkP/Cl2bEKtUqF1F0DZiNfZXLN8rigoAl5mMJ92H568DFfLynJDSjL/XEW6CdQwQSzlvsl8gizdeFoINRLRMbl+KgsjlxrrBizhrYjRtFVpvUlEe4SB+TYkoXNQhAVmGuVvept1poXmmrYr7Ah4DkhldeNobXTPoihyxs1BVgG3HGFZB/tuoin2vwkoPsRHa++B72zswJU5jGDeglnN3NZI+awuWi5sRdhVr91wmhHuwwgdcJCGHGtqQyJr2HNAWSgkQIDAQABoEswSQYJKoZIhvcNAQkOMTwwOjAOBgNVHQ8BAf8EBAMCAb4wHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMAkGA1UdEwQCMAAwDQYJKoZIhvcNAQELBQADggEBACiwyCc+FzJ0KQyK9zbXU2Qc91lDIZOMhKnyZQoRIUfEaYuxXsfWdcC/1WnI9nqwmXlzCNVFQzOs1NVqKdOD4mdlgIIKBC9iFJlDYLojuNUwS6XtLhxVtVEWmQWOqqKX33UMtnsxre0r7dU1bkuULAOKDdpxiDVsTGI2uAB76xdp5GomXH9Tcz0zOmpBI/Q47362dZGtpOqz5cMWyb34lLEcwbjEe3U2MYmXFya1jYQwdxdduqFowIDESfGhKu0rW770ovrLumzk19riEc2oJL3ElHP9CeJsH20q0v3Pb+wam+Otxhk4mXTFKoa3At1EEXEyQOVIhsneqciO+qfn5MI=","cancellation_requested":false,"status":"inProgress","status_details":"Pending
         certificate created. Certificate request is in progress. This may take some
-        time based on the issuer provider. Please check again later.","request_id":"addc108491db4931aa72614ae91ec2e6"}'
+        time based on the issuer provider. Please check again later.","request_id":"0bc4ce812eea44a0928a644eef1268bd"}'
     headers:
       cache-control:
       - no-cache
@@ -672,11 +730,11 @@ interactions:
       content-type:
       - application/json; charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:30 GMT
+      - Mon, 14 Dec 2026 03:25:19 GMT
       expires:
       - '-1'
       location:
-      - https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending?api-version=7.4&request_id=addc108491db4931aa72614ae91ec2e6
+      - https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending?api-version=7.4&request_id=0bc4ce812eea44a0928a644eef1268bd
       pragma:
       - no-cache
       strict-transport-security:
@@ -684,11 +742,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-keyvault-network-info:
-      - conn_type=Ipv4;addr=223.167.122.78;act_addr_fam=InterNetwork;
+      - conn_type=Ipv4;addr=0.0.0.0;act_addr_fam=InterNetwork;
       x-ms-keyvault-region:
       - westus
       x-ms-keyvault-service-version:
-      - 1.9.1145.1
+      - 1.9.4024.1
     status:
       code: 202
       message: Accepted
@@ -699,59 +757,19 @@ interactions:
       - application/json
       Accept-Encoding:
       - gzip, deflate
+      CommandName:
+      - ad app credential reset
       Connection:
       - keep-alive
+      ParameterSetName:
+      - --id --create-cert --keyvault --cert
       User-Agent:
-      - azsdk-python-keyvault-certificates/4.7.0 Python/3.10.11 (Windows-10-10.0.22621-SP0)
+      - AZURECLI/2.94.1 azsdk-python-core/1.39.0 Python/3.12.10 (Windows-11-10.0.26300-SP0)
     method: GET
     uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending?api-version=7.4
   response:
     body:
-      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending","issuer":{"name":"Self"},"csr":"MIICrTCCAZUCAQAwHTEbMBkGA1UEAxMSS2V5VmF1bHQgR2VuZXJhdGVkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAveRpM45nlIBktuny1GlEugNxit8y9SS5a0/oAXkWLjBD4eUo6Jnc3X24MIJF9pmGjDR5razq2174fGFjTB5Wb4jYGqu8dr4tsF5LiRntqUJOufVn3h/3MaaCvPbjDflEzlTrQy9m39s+l6qdjtq8jpU7l3QZHYsuKA3hog8p2F97cf5qlAB1K408IBcVUytlUzNptiexyIrq1gVe0PrdiH6celAj41piFIZqi3Bul7DzjzOvc5ysI/HDBOVRMed2DeMM+R9baNO0ANhmKiQd12/KHKvk0bXsOax1PtdlG5d+XL3DwQq06YdsqawWOs1JZibXX9rd9idS8o0NIFauoQIDAQABoEswSQYJKoZIhvcNAQkOMTwwOjAOBgNVHQ8BAf8EBAMCAb4wHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMAkGA1UdEwQCMAAwDQYJKoZIhvcNAQELBQADggEBAJM1WzTCUx5OB0sMQM5dyS/NuUZZ3LTbbwj8HYOwaqp77cCVcnDBs1AVHaVD1WMW1uaotC1l5i8Bm7TyQKlW4wrMY+yrpe4EwnKtmzfGDu5WjVif3n6+JgYDEl8t/1ILWx9lKSQD1w1oWSZ/dEYA8UVeP85TfOyj2VIGJPmakSgbM+qeqo5BG5Q8u7QpJ1x13GkgNpZpDthQPB/q9Wvd64e+wIpxOsKiqaSXXKR309kG3ISAjd2VjyYH3y3rzz76khPkjgSjW2jYpw0BKkiplwOdvZhgElXK36eYsT6HOUdnM3MUR41r7z3vGAVb1jj3VxXKmjeBP6hWaOzS/ALqlao=","cancellation_requested":false,"status":"inProgress","status_details":"Pending
-        certificate created. Certificate request is in progress. This may take some
-        time based on the issuer provider. Please check again later.","request_id":"addc108491db4931aa72614ae91ec2e6"}'
-    headers:
-      cache-control:
-      - no-cache
-      content-length:
-      - '1301'
-      content-type:
-      - application/json; charset=utf-8
-      date:
-      - Wed, 20 Dec 2023 05:35:31 GMT
-      expires:
-      - '-1'
-      pragma:
-      - no-cache
-      strict-transport-security:
-      - max-age=31536000;includeSubDomains
-      x-content-type-options:
-      - nosniff
-      x-ms-keyvault-network-info:
-      - conn_type=Ipv4;addr=223.167.122.78;act_addr_fam=InterNetwork;
-      x-ms-keyvault-region:
-      - westus
-      x-ms-keyvault-service-version:
-      - 1.9.1145.1
-    status:
-      code: 200
-      message: OK
-- request:
-    body: null
-    headers:
-      Accept:
-      - application/json
-      Accept-Encoding:
-      - gzip, deflate
-      Connection:
-      - keep-alive
-      User-Agent:
-      - azsdk-python-keyvault-certificates/4.7.0 Python/3.10.11 (Windows-10-10.0.22621-SP0)
-    method: GET
-    uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending?api-version=7.4
-  response:
-    body:
-      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending","issuer":{"name":"Self"},"csr":"MIICrTCCAZUCAQAwHTEbMBkGA1UEAxMSS2V5VmF1bHQgR2VuZXJhdGVkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAveRpM45nlIBktuny1GlEugNxit8y9SS5a0/oAXkWLjBD4eUo6Jnc3X24MIJF9pmGjDR5razq2174fGFjTB5Wb4jYGqu8dr4tsF5LiRntqUJOufVn3h/3MaaCvPbjDflEzlTrQy9m39s+l6qdjtq8jpU7l3QZHYsuKA3hog8p2F97cf5qlAB1K408IBcVUytlUzNptiexyIrq1gVe0PrdiH6celAj41piFIZqi3Bul7DzjzOvc5ysI/HDBOVRMed2DeMM+R9baNO0ANhmKiQd12/KHKvk0bXsOax1PtdlG5d+XL3DwQq06YdsqawWOs1JZibXX9rd9idS8o0NIFauoQIDAQABoEswSQYJKoZIhvcNAQkOMTwwOjAOBgNVHQ8BAf8EBAMCAb4wHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMAkGA1UdEwQCMAAwDQYJKoZIhvcNAQELBQADggEBAJM1WzTCUx5OB0sMQM5dyS/NuUZZ3LTbbwj8HYOwaqp77cCVcnDBs1AVHaVD1WMW1uaotC1l5i8Bm7TyQKlW4wrMY+yrpe4EwnKtmzfGDu5WjVif3n6+JgYDEl8t/1ILWx9lKSQD1w1oWSZ/dEYA8UVeP85TfOyj2VIGJPmakSgbM+qeqo5BG5Q8u7QpJ1x13GkgNpZpDthQPB/q9Wvd64e+wIpxOsKiqaSXXKR309kG3ISAjd2VjyYH3y3rzz76khPkjgSjW2jYpw0BKkiplwOdvZhgElXK36eYsT6HOUdnM3MUR41r7z3vGAVb1jj3VxXKmjeBP6hWaOzS/ALqlao=","cancellation_requested":false,"status":"completed","target":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1","request_id":"addc108491db4931aa72614ae91ec2e6"}'
+      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending","issuer":{"name":"Self"},"csr":"MIICrTCCAZUCAQAwHTEbMBkGA1UEAxMSS2V5VmF1bHQgR2VuZXJhdGVkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvK+bRVPrypsvBwpOHWAPdNH2H+vE69UAb3E//TVInef8+rfsU9gtQiy2KVJ99p5OagO1HrxT7/iWutspwnzkP/Cl2bEKtUqF1F0DZiNfZXLN8rigoAl5mMJ92H568DFfLynJDSjL/XEW6CdQwQSzlvsl8gizdeFoINRLRMbl+KgsjlxrrBizhrYjRtFVpvUlEe4SB+TYkoXNQhAVmGuVvept1poXmmrYr7Ah4DkhldeNobXTPoihyxs1BVgG3HGFZB/tuoin2vwkoPsRHa++B72zswJU5jGDeglnN3NZI+awuWi5sRdhVr91wmhHuwwgdcJCGHGtqQyJr2HNAWSgkQIDAQABoEswSQYJKoZIhvcNAQkOMTwwOjAOBgNVHQ8BAf8EBAMCAb4wHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMAkGA1UdEwQCMAAwDQYJKoZIhvcNAQELBQADggEBACiwyCc+FzJ0KQyK9zbXU2Qc91lDIZOMhKnyZQoRIUfEaYuxXsfWdcC/1WnI9nqwmXlzCNVFQzOs1NVqKdOD4mdlgIIKBC9iFJlDYLojuNUwS6XtLhxVtVEWmQWOqqKX33UMtnsxre0r7dU1bkuULAOKDdpxiDVsTGI2uAB76xdp5GomXH9Tcz0zOmpBI/Q47362dZGtpOqz5cMWyb34lLEcwbjEe3U2MYmXFya1jYQwdxdduqFowIDESfGhKu0rW770ovrLumzk19riEc2oJL3ElHP9CeJsH20q0v3Pb+wam+Otxhk4mXTFKoa3At1EEXEyQOVIhsneqciO+qfn5MI=","cancellation_requested":false,"status":"completed","target":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1","request_id":"0bc4ce812eea44a0928a644eef1268bd"}'
     headers:
       cache-control:
       - no-cache
@@ -760,7 +778,7 @@ interactions:
       content-type:
       - application/json; charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:36 GMT
+      - Mon, 14 Dec 2026 03:25:21 GMT
       expires:
       - '-1'
       pragma:
@@ -770,11 +788,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-keyvault-network-info:
-      - conn_type=Ipv4;addr=223.167.122.78;act_addr_fam=InterNetwork;
+      - conn_type=Ipv4;addr=0.0.0.0;act_addr_fam=InterNetwork;
       x-ms-keyvault-region:
       - westus
       x-ms-keyvault-service-version:
-      - 1.9.1145.1
+      - 1.9.4024.1
     status:
       code: 200
       message: OK
@@ -785,25 +803,29 @@ interactions:
       - application/json
       Accept-Encoding:
       - gzip, deflate
+      CommandName:
+      - ad app credential reset
       Connection:
       - keep-alive
+      ParameterSetName:
+      - --id --create-cert --keyvault --cert
       User-Agent:
-      - azsdk-python-keyvault-certificates/4.7.0 Python/3.10.11 (Windows-10-10.0.22621-SP0)
+      - AZURECLI/2.94.1 azsdk-python-core/1.39.0 Python/3.12.10 (Windows-11-10.0.26300-SP0)
     method: GET
     uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/?api-version=7.4
   response:
     body:
-      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/0e87e5c3f4494e4f987771a7808754b5","kid":"https://test-rbac-new-kv000002.vault.azure.net/keys/cert1/0e87e5c3f4494e4f987771a7808754b5","sid":"https://test-rbac-new-kv000002.vault.azure.net/secrets/cert1/0e87e5c3f4494e4f987771a7808754b5","x5t":"ycVnT1snWLr78YLnTn2BCNWNzeQ","cer":"MIIDQDCCAiigAwIBAgIQYKi3NSm5TM2gAHHVNcvWczANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjMxMjIwMDUyNTMzWhcNMjQxMjIwMDUzNTMzWjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC95GkzjmeUgGS26fLUaUS6A3GK3zL1JLlrT+gBeRYuMEPh5SjomdzdfbgwgkX2mYaMNHmtrOrbXvh8YWNMHlZviNgaq7x2vi2wXkuJGe2pQk659WfeH/cxpoK89uMN+UTOVOtDL2bf2z6Xqp2O2ryOlTuXdBkdiy4oDeGiDynYX3tx/mqUAHUrjTwgFxVTK2VTM2m2J7HIiurWBV7Q+t2Ifpx6UCPjWmIUhmqLcG6XsPOPM69znKwj8cME5VEx53YN4wz5H1to07QA2GYqJB3Xb8ocq+TRtew5rHU+12Ubl35cvcPBCrTph2yprBY6zUlmJtdf2t32J1LyjQ0gVq6hAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBT0qU3p+SQUpPxpmqZHIO9GCa72FzAdBgNVHQ4EFgQU9KlN6fkkFKT8aZqmRyDvRgmu9hcwDQYJKoZIhvcNAQELBQADggEBABYDIKR1K5wElVyl93jzQ53gaq2q3F36Wbr6h+yScPt36XThGpkOlkhVUGZvfPmwOSKr/ehU0NbALmoqPSnE/SzLVqrWwFs30H05pOW4R9xl5QH7WJ8+bgumfycViSe3nPyaw8+BcQFD3mQorKJ15KagRCNt44N0w9Y6KKYRw1xFpRq20bN9JsQIISCSbM7CTUO1S8H/d73K8meyhNk+ruhJyEgoi6kgsPmpm5x1Qu8tZwgfG23x6fe19xrqdwFkcwQ4qWoDfn4lG7kKFB+8om/DtRJa3AT7ExA7xI2BVDX3C7Z7zLenLH/ueYFdCCNdJOXCfOneA1wruANhNP/w6mk=","attributes":{"enabled":true,"nbf":1703049933,"exp":1734672933,"created":1703050533,"updated":1703050533,"recoveryLevel":"CustomizedRecoverable+Purgeable","recoverableDays":7},"policy":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/policy","key_props":{"exportable":true,"kty":"RSA","key_size":2048,"reuse_key":true},"secret_props":{"contentType":"application/x-pkcs12"},"x509_props":{"subject":"CN=KeyVault
-        Generated","sans":{},"ekus":["1.3.6.1.5.5.7.3.1","1.3.6.1.5.5.7.3.2"],"key_usage":["cRLSign","dataEncipherment","digitalSignature","keyAgreement","keyCertSign","keyEncipherment"],"validity_months":12,"basic_constraints":{"ca":false}},"lifetime_actions":[{"trigger":{"days_before_expiry":90},"action":{"action_type":"AutoRenew"}}],"issuer":{"name":"Self"},"attributes":{"enabled":true,"created":1703050514,"updated":1703050531}},"pending":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending"}}'
+      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/3fed1e3d0cf74b429ba02f12b8d1e41a","kid":"https://test-rbac-new-kv000002.vault.azure.net/keys/cert1/3fed1e3d0cf74b429ba02f12b8d1e41a","sid":"https://test-rbac-new-kv000002.vault.azure.net/secrets/cert1/3fed1e3d0cf74b429ba02f12b8d1e41a","x5t":"e3QW_IASouw00GC86LByaQqjluA","cer":"MIIDQDCCAiigAwIBAgIQLcEozuz9Q4SaqAHmQTTVMTANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjYxMjE0MDMxNTIwWhcNMjcxMjE0MDMyNTIwWjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC8r5tFU+vKmy8HCk4dYA900fYf68Tr1QBvcT/9NUid5/z6t+xT2C1CLLYpUn32nk5qA7UevFPv+Ja62ynCfOQ/8KXZsQq1SoXUXQNmI19lcs3yuKCgCXmYwn3YfnrwMV8vKckNKMv9cRboJ1DBBLOW+yXyCLN14Wgg1EtExuX4qCyOXGusGLOGtiNG0VWm9SUR7hIH5NiShc1CEBWYa5W96m3WmheaativsCHgOSGV142htdM+iKHLGzUFWAbccYVkH+26iKfa/CSg+xEdr74HvbOzAlTmMYN6CWc3c1kj5rC5aLmxF2FWv3XCaEe7DCB1wkIYca2pDImvYc0BZKCRAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBThjJ5gOVT8TyqDqYWd7alJTq7jmzAdBgNVHQ4EFgQU4YyeYDlU/E8qg6mFne2pSU6u45swDQYJKoZIhvcNAQELBQADggEBAKSS1+BvaGOXPYg0iddufo7w0vDFcTptU9bHIBSGVrt/4uHlmJio1H8QkKzd91P1t6jEXUDzcCfD7EZ4LjoEGllhP3rVFnBG/xox/h+jvyNE0XInWyi7Fk8RTBV/xG+Q4EtL8TyAulNWGofXz4UeRL+7vd+/dy2jAghNlEDD4aUtIY4Isl43w/FlPbG9z3J6CMHBuKvRKXAFZUL0kEu9GbSWkgbDwy/pLGp3N22SY5620vurX9u1ZrwWFiSyHnwTUkVCNDmtZ+qN7swntrEIw7/unajHBjmX9UVTxXfqMmtvKZpkYeKnynLKyIrF+fp/6OxxO81wyvCsHbTFbuT/hCs=","attributes":{"enabled":true,"nbf":1797218120,"exp":1828754720,"created":1797218721,"updated":1797218721,"recoveryLevel":"CustomizedRecoverable+Purgeable","recoverableDays":7},"policy":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/policy","key_props":{"exportable":true,"kty":"RSA","key_size":2048,"reuse_key":false},"secret_props":{"contentType":"application/x-pkcs12"},"x509_props":{"subject":"CN=KeyVault
+        Generated","sans":{},"ekus":["1.3.6.1.5.5.7.3.1","1.3.6.1.5.5.7.3.2"],"key_usage":["cRLSign","dataEncipherment","digitalSignature","keyAgreement","keyCertSign","keyEncipherment"],"validity_months":12,"basic_constraints":{"ca":false}},"lifetime_actions":[{"trigger":{"days_before_expiry":90},"action":{"action_type":"AutoRenew"}}],"issuer":{"name":"Self"},"attributes":{"enabled":true,"created":1797218696,"updated":1797218719}},"pending":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending"}}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '2424'
+      - '2425'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:36 GMT
+      - Mon, 14 Dec 2026 03:25:23 GMT
       expires:
       - '-1'
       pragma:
@@ -813,11 +835,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-keyvault-network-info:
-      - conn_type=Ipv4;addr=223.167.122.78;act_addr_fam=InterNetwork;
+      - conn_type=Ipv4;addr=0.0.0.0;act_addr_fam=InterNetwork;
       x-ms-keyvault-region:
       - westus
       x-ms-keyvault-service-version:
-      - 1.9.1145.1
+      - 1.9.4024.1
     status:
       code: 200
       message: OK
@@ -828,25 +850,28 @@ interactions:
       - application/json
       Accept-Encoding:
       - gzip, deflate
+      CommandName:
+      - ad app credential reset
       Connection:
       - keep-alive
+      ParameterSetName:
+      - --id --create-cert --keyvault --cert
       User-Agent:
-      - azsdk-python-keyvault-certificates/4.7.0 Python/3.10.11 (Windows-10-10.0.22621-SP0)
+      - AZURECLI/2.94.1 azsdk-python-core/1.39.0 Python/3.12.10 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/?api-version=7.4
+    uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending?api-version=7.4
   response:
     body:
-      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/0e87e5c3f4494e4f987771a7808754b5","kid":"https://test-rbac-new-kv000002.vault.azure.net/keys/cert1/0e87e5c3f4494e4f987771a7808754b5","sid":"https://test-rbac-new-kv000002.vault.azure.net/secrets/cert1/0e87e5c3f4494e4f987771a7808754b5","x5t":"ycVnT1snWLr78YLnTn2BCNWNzeQ","cer":"MIIDQDCCAiigAwIBAgIQYKi3NSm5TM2gAHHVNcvWczANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjMxMjIwMDUyNTMzWhcNMjQxMjIwMDUzNTMzWjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC95GkzjmeUgGS26fLUaUS6A3GK3zL1JLlrT+gBeRYuMEPh5SjomdzdfbgwgkX2mYaMNHmtrOrbXvh8YWNMHlZviNgaq7x2vi2wXkuJGe2pQk659WfeH/cxpoK89uMN+UTOVOtDL2bf2z6Xqp2O2ryOlTuXdBkdiy4oDeGiDynYX3tx/mqUAHUrjTwgFxVTK2VTM2m2J7HIiurWBV7Q+t2Ifpx6UCPjWmIUhmqLcG6XsPOPM69znKwj8cME5VEx53YN4wz5H1to07QA2GYqJB3Xb8ocq+TRtew5rHU+12Ubl35cvcPBCrTph2yprBY6zUlmJtdf2t32J1LyjQ0gVq6hAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBT0qU3p+SQUpPxpmqZHIO9GCa72FzAdBgNVHQ4EFgQU9KlN6fkkFKT8aZqmRyDvRgmu9hcwDQYJKoZIhvcNAQELBQADggEBABYDIKR1K5wElVyl93jzQ53gaq2q3F36Wbr6h+yScPt36XThGpkOlkhVUGZvfPmwOSKr/ehU0NbALmoqPSnE/SzLVqrWwFs30H05pOW4R9xl5QH7WJ8+bgumfycViSe3nPyaw8+BcQFD3mQorKJ15KagRCNt44N0w9Y6KKYRw1xFpRq20bN9JsQIISCSbM7CTUO1S8H/d73K8meyhNk+ruhJyEgoi6kgsPmpm5x1Qu8tZwgfG23x6fe19xrqdwFkcwQ4qWoDfn4lG7kKFB+8om/DtRJa3AT7ExA7xI2BVDX3C7Z7zLenLH/ueYFdCCNdJOXCfOneA1wruANhNP/w6mk=","attributes":{"enabled":true,"nbf":1703049933,"exp":1734672933,"created":1703050533,"updated":1703050533,"recoveryLevel":"CustomizedRecoverable+Purgeable","recoverableDays":7},"policy":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/policy","key_props":{"exportable":true,"kty":"RSA","key_size":2048,"reuse_key":true},"secret_props":{"contentType":"application/x-pkcs12"},"x509_props":{"subject":"CN=KeyVault
-        Generated","sans":{},"ekus":["1.3.6.1.5.5.7.3.1","1.3.6.1.5.5.7.3.2"],"key_usage":["cRLSign","dataEncipherment","digitalSignature","keyAgreement","keyCertSign","keyEncipherment"],"validity_months":12,"basic_constraints":{"ca":false}},"lifetime_actions":[{"trigger":{"days_before_expiry":90},"action":{"action_type":"AutoRenew"}}],"issuer":{"name":"Self"},"attributes":{"enabled":true,"created":1703050514,"updated":1703050531}},"pending":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending"}}'
+      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending","issuer":{"name":"Self"},"csr":"MIICrTCCAZUCAQAwHTEbMBkGA1UEAxMSS2V5VmF1bHQgR2VuZXJhdGVkMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvK+bRVPrypsvBwpOHWAPdNH2H+vE69UAb3E//TVInef8+rfsU9gtQiy2KVJ99p5OagO1HrxT7/iWutspwnzkP/Cl2bEKtUqF1F0DZiNfZXLN8rigoAl5mMJ92H568DFfLynJDSjL/XEW6CdQwQSzlvsl8gizdeFoINRLRMbl+KgsjlxrrBizhrYjRtFVpvUlEe4SB+TYkoXNQhAVmGuVvept1poXmmrYr7Ah4DkhldeNobXTPoihyxs1BVgG3HGFZB/tuoin2vwkoPsRHa++B72zswJU5jGDeglnN3NZI+awuWi5sRdhVr91wmhHuwwgdcJCGHGtqQyJr2HNAWSgkQIDAQABoEswSQYJKoZIhvcNAQkOMTwwOjAOBgNVHQ8BAf8EBAMCAb4wHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMAkGA1UdEwQCMAAwDQYJKoZIhvcNAQELBQADggEBACiwyCc+FzJ0KQyK9zbXU2Qc91lDIZOMhKnyZQoRIUfEaYuxXsfWdcC/1WnI9nqwmXlzCNVFQzOs1NVqKdOD4mdlgIIKBC9iFJlDYLojuNUwS6XtLhxVtVEWmQWOqqKX33UMtnsxre0r7dU1bkuULAOKDdpxiDVsTGI2uAB76xdp5GomXH9Tcz0zOmpBI/Q47362dZGtpOqz5cMWyb34lLEcwbjEe3U2MYmXFya1jYQwdxdduqFowIDESfGhKu0rW770ovrLumzk19riEc2oJL3ElHP9CeJsH20q0v3Pb+wam+Otxhk4mXTFKoa3At1EEXEyQOVIhsneqciO+qfn5MI=","cancellation_requested":false,"status":"completed","target":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1","request_id":"0bc4ce812eea44a0928a644eef1268bd"}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '2424'
+      - '1213'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:36 GMT
+      - Mon, 14 Dec 2026 03:25:23 GMT
       expires:
       - '-1'
       pragma:
@@ -856,18 +881,18 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-keyvault-network-info:
-      - conn_type=Ipv4;addr=223.167.122.78;act_addr_fam=InterNetwork;
+      - conn_type=Ipv4;addr=0.0.0.0;act_addr_fam=InterNetwork;
       x-ms-keyvault-region:
       - westus
       x-ms-keyvault-service-version:
-      - 1.9.1145.1
+      - 1.9.4024.1
     status:
       code: 200
       message: OK
 - request:
     body: '{"keyCredentials": [{"@odata.type": "#microsoft.graph.keyCredential", "displayName":
-      null, "endDateTime": "2024-12-20T05:35:30Z", "key": "MIIDQDCCAiigAwIBAgIQYKi3NSm5TM2gAHHVNcvWczANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjMxMjIwMDUyNTMzWhcNMjQxMjIwMDUzNTMzWjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC95GkzjmeUgGS26fLUaUS6A3GK3zL1JLlrT+gBeRYuMEPh5SjomdzdfbgwgkX2mYaMNHmtrOrbXvh8YWNMHlZviNgaq7x2vi2wXkuJGe2pQk659WfeH/cxpoK89uMN+UTOVOtDL2bf2z6Xqp2O2ryOlTuXdBkdiy4oDeGiDynYX3tx/mqUAHUrjTwgFxVTK2VTM2m2J7HIiurWBV7Q+t2Ifpx6UCPjWmIUhmqLcG6XsPOPM69znKwj8cME5VEx53YN4wz5H1to07QA2GYqJB3Xb8ocq+TRtew5rHU+12Ubl35cvcPBCrTph2yprBY6zUlmJtdf2t32J1LyjQ0gVq6hAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBT0qU3p+SQUpPxpmqZHIO9GCa72FzAdBgNVHQ4EFgQU9KlN6fkkFKT8aZqmRyDvRgmu9hcwDQYJKoZIhvcNAQELBQADggEBABYDIKR1K5wElVyl93jzQ53gaq2q3F36Wbr6h+yScPt36XThGpkOlkhVUGZvfPmwOSKr/ehU0NbALmoqPSnE/SzLVqrWwFs30H05pOW4R9xl5QH7WJ8+bgumfycViSe3nPyaw8+BcQFD3mQorKJ15KagRCNt44N0w9Y6KKYRw1xFpRq20bN9JsQIISCSbM7CTUO1S8H/d73K8meyhNk+ruhJyEgoi6kgsPmpm5x1Qu8tZwgfG23x6fe19xrqdwFkcwQ4qWoDfn4lG7kKFB+8om/DtRJa3AT7ExA7xI2BVDX3C7Z7zLenLH/ueYFdCCNdJOXCfOneA1wruANhNP/w6mk=",
-      "keyId": "88888888-0000-0000-0000-000000000002", "startDateTime": "2023-12-20T05:35:30Z",
+      null, "endDateTime": "2027-12-14T03:25:18Z", "key": "MIIDQDCCAiigAwIBAgIQLcEozuz9Q4SaqAHmQTTVMTANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjYxMjE0MDMxNTIwWhcNMjcxMjE0MDMyNTIwWjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC8r5tFU+vKmy8HCk4dYA900fYf68Tr1QBvcT/9NUid5/z6t+xT2C1CLLYpUn32nk5qA7UevFPv+Ja62ynCfOQ/8KXZsQq1SoXUXQNmI19lcs3yuKCgCXmYwn3YfnrwMV8vKckNKMv9cRboJ1DBBLOW+yXyCLN14Wgg1EtExuX4qCyOXGusGLOGtiNG0VWm9SUR7hIH5NiShc1CEBWYa5W96m3WmheaativsCHgOSGV142htdM+iKHLGzUFWAbccYVkH+26iKfa/CSg+xEdr74HvbOzAlTmMYN6CWc3c1kj5rC5aLmxF2FWv3XCaEe7DCB1wkIYca2pDImvYc0BZKCRAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBThjJ5gOVT8TyqDqYWd7alJTq7jmzAdBgNVHQ4EFgQU4YyeYDlU/E8qg6mFne2pSU6u45swDQYJKoZIhvcNAQELBQADggEBAKSS1+BvaGOXPYg0iddufo7w0vDFcTptU9bHIBSGVrt/4uHlmJio1H8QkKzd91P1t6jEXUDzcCfD7EZ4LjoEGllhP3rVFnBG/xox/h+jvyNE0XInWyi7Fk8RTBV/xG+Q4EtL8TyAulNWGofXz4UeRL+7vd+/dy2jAghNlEDD4aUtIY4Isl43w/FlPbG9z3J6CMHBuKvRKXAFZUL0kEu9GbSWkgbDwy/pLGp3N22SY5620vurX9u1ZrwWFiSyHnwTUkVCNDmtZ+qN7swntrEIw7/unajHBjmX9UVTxXfqMmtvKZpkYeKnynLKyIrF+fp/6OxxO81wyvCsHbTFbuT/hCs=",
+      "keyId": "88888888-0000-0000-0000-000000000002", "startDateTime": "2026-12-14T03:25:18Z",
       "type": "AsymmetricX509Cert", "usage": "Verify"}]}'
     headers:
       Accept:
@@ -885,23 +910,27 @@ interactions:
       ParameterSetName:
       - --id --create-cert --keyvault --cert
       User-Agent:
-      - python/3.10.11 (Windows-10-10.0.22621-SP0) AZURECLI/2.55.0 (MSI)
+      - python/3.12.10 (Windows-11-10.0.26300-SP0) AZURECLI/2.94.1
     method: PATCH
-    uri: https://graph.microsoft.com/v1.0/applications/e66d563d-26dc-4968-b73a-669388025140
+    uri: https://graph.microsoft.com/v1.0/applications/59c615b0-5c03-42b8-bb53-8ab2fecd4b93
   response:
     body:
       string: ''
     headers:
       cache-control:
       - no-cache
+      connection:
+      - keep-alive
       date:
-      - Wed, 20 Dec 2023 05:35:38 GMT
+      - Mon, 14 Dec 2026 03:25:26 GMT
       request-id:
-      - 38e3b9eb-d825-417a-bde5-2fe59ac15dc1
+      - fcb5579b-76c4-4138-8411-240d3b458ce0
       strict-transport-security:
       - max-age=31536000
+      x-cache:
+      - CONFIG_NOCACHE
       x-ms-ags-diagnostic:
-      - '{"ServerInfo":{"DataCenter":"Korea Central","Slice":"E","Ring":"3","ScaleUnit":"003","RoleInstance":"SE1PEPF000094AB"}}'
+      - '{"ServerInfo":{"DataCenter":"Australia Southeast","Slice":"E","Ring":"3","ScaleUnit":"001","RoleInstance":"ML1PEPF000331A4"}}'
       x-ms-resource-unit:
       - '1'
     status:
@@ -914,25 +943,29 @@ interactions:
       - application/json
       Accept-Encoding:
       - gzip, deflate
+      CommandName:
+      - keyvault certificate show
       Connection:
       - keep-alive
+      ParameterSetName:
+      - --vault-name -n
       User-Agent:
-      - azsdk-python-keyvault-certificates/4.7.0 Python/3.10.11 (Windows-10-10.0.22621-SP0)
+      - AZURECLI/2.94.1 azsdk-python-core/1.39.0 Python/3.12.10 (Windows-11-10.0.26300-SP0)
     method: GET
     uri: https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/?api-version=7.4
   response:
     body:
-      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/0e87e5c3f4494e4f987771a7808754b5","kid":"https://test-rbac-new-kv000002.vault.azure.net/keys/cert1/0e87e5c3f4494e4f987771a7808754b5","sid":"https://test-rbac-new-kv000002.vault.azure.net/secrets/cert1/0e87e5c3f4494e4f987771a7808754b5","x5t":"ycVnT1snWLr78YLnTn2BCNWNzeQ","cer":"MIIDQDCCAiigAwIBAgIQYKi3NSm5TM2gAHHVNcvWczANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjMxMjIwMDUyNTMzWhcNMjQxMjIwMDUzNTMzWjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC95GkzjmeUgGS26fLUaUS6A3GK3zL1JLlrT+gBeRYuMEPh5SjomdzdfbgwgkX2mYaMNHmtrOrbXvh8YWNMHlZviNgaq7x2vi2wXkuJGe2pQk659WfeH/cxpoK89uMN+UTOVOtDL2bf2z6Xqp2O2ryOlTuXdBkdiy4oDeGiDynYX3tx/mqUAHUrjTwgFxVTK2VTM2m2J7HIiurWBV7Q+t2Ifpx6UCPjWmIUhmqLcG6XsPOPM69znKwj8cME5VEx53YN4wz5H1to07QA2GYqJB3Xb8ocq+TRtew5rHU+12Ubl35cvcPBCrTph2yprBY6zUlmJtdf2t32J1LyjQ0gVq6hAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBT0qU3p+SQUpPxpmqZHIO9GCa72FzAdBgNVHQ4EFgQU9KlN6fkkFKT8aZqmRyDvRgmu9hcwDQYJKoZIhvcNAQELBQADggEBABYDIKR1K5wElVyl93jzQ53gaq2q3F36Wbr6h+yScPt36XThGpkOlkhVUGZvfPmwOSKr/ehU0NbALmoqPSnE/SzLVqrWwFs30H05pOW4R9xl5QH7WJ8+bgumfycViSe3nPyaw8+BcQFD3mQorKJ15KagRCNt44N0w9Y6KKYRw1xFpRq20bN9JsQIISCSbM7CTUO1S8H/d73K8meyhNk+ruhJyEgoi6kgsPmpm5x1Qu8tZwgfG23x6fe19xrqdwFkcwQ4qWoDfn4lG7kKFB+8om/DtRJa3AT7ExA7xI2BVDX3C7Z7zLenLH/ueYFdCCNdJOXCfOneA1wruANhNP/w6mk=","attributes":{"enabled":true,"nbf":1703049933,"exp":1734672933,"created":1703050533,"updated":1703050533,"recoveryLevel":"CustomizedRecoverable+Purgeable","recoverableDays":7},"policy":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/policy","key_props":{"exportable":true,"kty":"RSA","key_size":2048,"reuse_key":true},"secret_props":{"contentType":"application/x-pkcs12"},"x509_props":{"subject":"CN=KeyVault
-        Generated","sans":{},"ekus":["1.3.6.1.5.5.7.3.1","1.3.6.1.5.5.7.3.2"],"key_usage":["cRLSign","dataEncipherment","digitalSignature","keyAgreement","keyCertSign","keyEncipherment"],"validity_months":12,"basic_constraints":{"ca":false}},"lifetime_actions":[{"trigger":{"days_before_expiry":90},"action":{"action_type":"AutoRenew"}}],"issuer":{"name":"Self"},"attributes":{"enabled":true,"created":1703050514,"updated":1703050531}},"pending":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending"}}'
+      string: '{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/3fed1e3d0cf74b429ba02f12b8d1e41a","kid":"https://test-rbac-new-kv000002.vault.azure.net/keys/cert1/3fed1e3d0cf74b429ba02f12b8d1e41a","sid":"https://test-rbac-new-kv000002.vault.azure.net/secrets/cert1/3fed1e3d0cf74b429ba02f12b8d1e41a","x5t":"e3QW_IASouw00GC86LByaQqjluA","cer":"MIIDQDCCAiigAwIBAgIQLcEozuz9Q4SaqAHmQTTVMTANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwHhcNMjYxMjE0MDMxNTIwWhcNMjcxMjE0MDMyNTIwWjAdMRswGQYDVQQDExJLZXlWYXVsdCBHZW5lcmF0ZWQwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC8r5tFU+vKmy8HCk4dYA900fYf68Tr1QBvcT/9NUid5/z6t+xT2C1CLLYpUn32nk5qA7UevFPv+Ja62ynCfOQ/8KXZsQq1SoXUXQNmI19lcs3yuKCgCXmYwn3YfnrwMV8vKckNKMv9cRboJ1DBBLOW+yXyCLN14Wgg1EtExuX4qCyOXGusGLOGtiNG0VWm9SUR7hIH5NiShc1CEBWYa5W96m3WmheaativsCHgOSGV142htdM+iKHLGzUFWAbccYVkH+26iKfa/CSg+xEdr74HvbOzAlTmMYN6CWc3c1kj5rC5aLmxF2FWv3XCaEe7DCB1wkIYca2pDImvYc0BZKCRAgMBAAGjfDB6MA4GA1UdDwEB/wQEAwIBvjAJBgNVHRMEAjAAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAfBgNVHSMEGDAWgBThjJ5gOVT8TyqDqYWd7alJTq7jmzAdBgNVHQ4EFgQU4YyeYDlU/E8qg6mFne2pSU6u45swDQYJKoZIhvcNAQELBQADggEBAKSS1+BvaGOXPYg0iddufo7w0vDFcTptU9bHIBSGVrt/4uHlmJio1H8QkKzd91P1t6jEXUDzcCfD7EZ4LjoEGllhP3rVFnBG/xox/h+jvyNE0XInWyi7Fk8RTBV/xG+Q4EtL8TyAulNWGofXz4UeRL+7vd+/dy2jAghNlEDD4aUtIY4Isl43w/FlPbG9z3J6CMHBuKvRKXAFZUL0kEu9GbSWkgbDwy/pLGp3N22SY5620vurX9u1ZrwWFiSyHnwTUkVCNDmtZ+qN7swntrEIw7/unajHBjmX9UVTxXfqMmtvKZpkYeKnynLKyIrF+fp/6OxxO81wyvCsHbTFbuT/hCs=","attributes":{"enabled":true,"nbf":1797218120,"exp":1828754720,"created":1797218721,"updated":1797218721,"recoveryLevel":"CustomizedRecoverable+Purgeable","recoverableDays":7},"policy":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/policy","key_props":{"exportable":true,"kty":"RSA","key_size":2048,"reuse_key":false},"secret_props":{"contentType":"application/x-pkcs12"},"x509_props":{"subject":"CN=KeyVault
+        Generated","sans":{},"ekus":["1.3.6.1.5.5.7.3.1","1.3.6.1.5.5.7.3.2"],"key_usage":["cRLSign","dataEncipherment","digitalSignature","keyAgreement","keyCertSign","keyEncipherment"],"validity_months":12,"basic_constraints":{"ca":false}},"lifetime_actions":[{"trigger":{"days_before_expiry":90},"action":{"action_type":"AutoRenew"}}],"issuer":{"name":"Self"},"attributes":{"enabled":true,"created":1797218696,"updated":1797218719}},"pending":{"id":"https://test-rbac-new-kv000002.vault.azure.net/certificates/cert1/pending"}}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '2424'
+      - '2425'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:35:39 GMT
+      - Mon, 14 Dec 2026 03:25:27 GMT
       expires:
       - '-1'
       pragma:
@@ -942,11 +975,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-keyvault-network-info:
-      - conn_type=Ipv4;addr=223.167.122.78;act_addr_fam=InterNetwork;
+      - conn_type=Ipv4;addr=0.0.0.0;act_addr_fam=InterNetwork;
       x-ms-keyvault-region:
       - westus
       x-ms-keyvault-service-version:
-      - 1.9.1145.1
+      - 1.9.4024.1
     status:
       code: 200
       message: OK
@@ -964,34 +997,38 @@ interactions:
       ParameterSetName:
       - --id
       User-Agent:
-      - python/3.10.11 (Windows-10-10.0.22621-SP0) AZURECLI/2.55.0 (MSI)
+      - python/3.12.10 (Windows-11-10.0.26300-SP0) AZURECLI/2.94.1
     method: GET
-    uri: https://graph.microsoft.com/v1.0/applications?$filter=appId%20eq%20%2703974722-47c5-4b52-8d86-1056014bdf25%27
+    uri: https://graph.microsoft.com/v1.0/applications?$filter=appId%20eq%20%27e8583416-003e-4ce5-afbb-704a44a63f97%27
   response:
     body:
-      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#applications","value":[{"id":"e66d563d-26dc-4968-b73a-669388025140","deletedDateTime":null,"appId":"03974722-47c5-4b52-8d86-1056014bdf25","applicationTemplateId":null,"disabledByMicrosoftStatus":null,"createdDateTime":"2023-12-20T05:35:23Z","displayName":"cli_test_sp_with_kv_new_cert000001","description":null,"groupMembershipClaims":null,"identifierUris":[],"isDeviceOnlyAuthSupported":null,"isFallbackPublicClient":null,"notes":null,"publisherDomain":"AzureSDKTeam.onmicrosoft.com","serviceManagementReference":null,"signInAudience":"AzureADandPersonalMicrosoftAccount","tags":[],"tokenEncryptionKeyId":null,"samlMetadataUrl":null,"defaultRedirectUri":null,"certification":null,"optionalClaims":null,"servicePrincipalLockConfiguration":null,"requestSignatureVerification":null,"addIns":[],"api":{"acceptMappedClaims":null,"knownClientApplications":[],"requestedAccessTokenVersion":2,"oauth2PermissionScopes":[],"preAuthorizedApplications":[]},"appRoles":[],"info":{"logoUrl":null,"marketingUrl":null,"privacyStatementUrl":null,"supportUrl":null,"termsOfServiceUrl":null},"keyCredentials":[{"customKeyIdentifier":"C9C5674F5B2758BAFBF182E74E7D8108D58DCDE4","displayName":"CN=KeyVault
-        Generated","endDateTime":"2024-12-20T05:35:30Z","key":null,"keyId":"88888888-0000-0000-0000-000000000002","startDateTime":"2023-12-20T05:35:30Z","type":"AsymmetricX509Cert","usage":"Verify"}],"parentalControlSettings":{"countriesBlockedForMinors":[],"legalAgeGroupRule":"Allow"},"passwordCredentials":[],"publicClient":{"redirectUris":[]},"requiredResourceAccess":[],"verifiedPublisher":{"displayName":null,"verifiedPublisherId":null,"addedDateTime":null},"web":{"homePageUrl":null,"logoutUrl":null,"redirectUris":[],"implicitGrantSettings":{"enableAccessTokenIssuance":false,"enableIdTokenIssuance":false},"redirectUriSettings":[]},"spa":{"redirectUris":[]}}]}'
+      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#applications","value":[{"id":"59c615b0-5c03-42b8-bb53-8ab2fecd4b93","deletedDateTime":null,"appId":"e8583416-003e-4ce5-afbb-704a44a63f97","applicationTemplateId":null,"disabledByMicrosoftStatus":null,"createdByAppId":"04b07795-8ddb-461a-bbee-02f9e1bf7b46","createdDateTime":"2026-12-14T03:25:11Z","displayName":"cli_test_sp_with_kv_new_cert000001","description":null,"groupMembershipClaims":null,"identifierUris":[],"isDeviceOnlyAuthSupported":null,"isDisabled":null,"isFallbackPublicClient":null,"nativeAuthenticationApisEnabled":null,"notes":null,"publisherDomain":"azclitools20261020.onmicrosoft.com","serviceManagementReference":null,"signInAudience":"AzureADMyOrg","tags":[],"tokenEncryptionKeyId":null,"uniqueName":null,"samlMetadataUrl":null,"defaultRedirectUri":null,"certification":null,"optionalClaims":null,"requestSignatureVerification":null,"addIns":[],"api":{"acceptMappedClaims":null,"knownClientApplications":[],"requestedAccessTokenVersion":null,"oauth2PermissionScopes":[],"preAuthorizedApplications":[]},"appRoles":[],"info":{"logoUrl":null,"marketingUrl":null,"privacyStatementUrl":null,"supportUrl":null,"termsOfServiceUrl":null},"keyCredentials":[{"customKeyIdentifier":"7B7416FC8012A2EC34D060BCE8B072690AA396E0","displayName":"CN=KeyVault
+        Generated","endDateTime":"2027-12-14T03:25:18Z","key":null,"keyId":"88888888-0000-0000-0000-000000000002","startDateTime":"2026-12-14T03:25:18Z","type":"AsymmetricX509Cert","usage":"Verify"}],"parentalControlSettings":{"countriesBlockedForMinors":[],"legalAgeGroupRule":"Allow"},"passwordCredentials":[],"publicClient":{"redirectUris":[]},"requiredResourceAccess":[],"verifiedPublisher":{"displayName":null,"verifiedPublisherId":null,"addedDateTime":null},"web":{"homePageUrl":null,"logoutUrl":null,"redirectUris":[],"implicitGrantSettings":{"enableAccessTokenIssuance":false,"enableIdTokenIssuance":false},"redirectUriSettings":[]},"servicePrincipalLockConfiguration":{"isEnabled":true,"allProperties":true,"credentialsWithUsageVerify":null,"credentialsWithUsageSign":null,"identifierUris":null,"tokenEncryptionKeyId":null},"spa":{"redirectUris":[]}}]}'
     headers:
       cache-control:
       - no-cache
+      connection:
+      - keep-alive
       content-length:
-      - '1908'
+      - '2177'
       content-type:
       - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:36:16 GMT
+      - Mon, 14 Dec 2026 03:25:47 GMT
       odata-version:
       - '4.0'
       request-id:
-      - 5e33bd5a-9ec0-4152-abb9-23db46692e57
+      - 795bbc1b-7c64-4463-942e-9a8598874811
       strict-transport-security:
       - max-age=31536000
       transfer-encoding:
       - chunked
       vary:
       - Accept-Encoding
+      x-cache:
+      - CONFIG_NOCACHE
       x-ms-ags-diagnostic:
-      - '{"ServerInfo":{"DataCenter":"Korea Central","Slice":"E","Ring":"3","ScaleUnit":"001","RoleInstance":"SE1PEPF00009496"}}'
+      - '{"ServerInfo":{"DataCenter":"Australia Southeast","Slice":"E","Ring":"3","ScaleUnit":"000","RoleInstance":"ML1PEPF00007C6C"}}'
       x-ms-resource-unit:
       - '2'
     status:
@@ -1011,34 +1048,38 @@ interactions:
       ParameterSetName:
       - --id
       User-Agent:
-      - python/3.10.11 (Windows-10-10.0.22621-SP0) AZURECLI/2.55.0 (MSI)
+      - python/3.12.10 (Windows-11-10.0.26300-SP0) AZURECLI/2.94.1
     method: GET
-    uri: https://graph.microsoft.com/v1.0/applications/e66d563d-26dc-4968-b73a-669388025140
+    uri: https://graph.microsoft.com/v1.0/applications/59c615b0-5c03-42b8-bb53-8ab2fecd4b93
   response:
     body:
-      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#applications/$entity","id":"e66d563d-26dc-4968-b73a-669388025140","deletedDateTime":null,"appId":"03974722-47c5-4b52-8d86-1056014bdf25","applicationTemplateId":null,"disabledByMicrosoftStatus":null,"createdDateTime":"2023-12-20T05:35:23Z","displayName":"cli_test_sp_with_kv_new_cert000001","description":null,"groupMembershipClaims":null,"identifierUris":[],"isDeviceOnlyAuthSupported":null,"isFallbackPublicClient":null,"notes":null,"publisherDomain":"AzureSDKTeam.onmicrosoft.com","serviceManagementReference":null,"signInAudience":"AzureADandPersonalMicrosoftAccount","tags":[],"tokenEncryptionKeyId":null,"samlMetadataUrl":null,"defaultRedirectUri":null,"certification":null,"optionalClaims":null,"servicePrincipalLockConfiguration":null,"requestSignatureVerification":null,"addIns":[],"api":{"acceptMappedClaims":null,"knownClientApplications":[],"requestedAccessTokenVersion":2,"oauth2PermissionScopes":[],"preAuthorizedApplications":[]},"appRoles":[],"info":{"logoUrl":null,"marketingUrl":null,"privacyStatementUrl":null,"supportUrl":null,"termsOfServiceUrl":null},"keyCredentials":[{"customKeyIdentifier":"C9C5674F5B2758BAFBF182E74E7D8108D58DCDE4","displayName":"CN=KeyVault
-        Generated","endDateTime":"2024-12-20T05:35:30Z","key":null,"keyId":"88888888-0000-0000-0000-000000000002","startDateTime":"2023-12-20T05:35:30Z","type":"AsymmetricX509Cert","usage":"Verify"}],"parentalControlSettings":{"countriesBlockedForMinors":[],"legalAgeGroupRule":"Allow"},"passwordCredentials":[],"publicClient":{"redirectUris":[]},"requiredResourceAccess":[],"verifiedPublisher":{"displayName":null,"verifiedPublisherId":null,"addedDateTime":null},"web":{"homePageUrl":null,"logoutUrl":null,"redirectUris":[],"implicitGrantSettings":{"enableAccessTokenIssuance":false,"enableIdTokenIssuance":false},"redirectUriSettings":[]},"spa":{"redirectUris":[]}}'
+      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#applications/$entity","id":"59c615b0-5c03-42b8-bb53-8ab2fecd4b93","deletedDateTime":null,"appId":"e8583416-003e-4ce5-afbb-704a44a63f97","applicationTemplateId":null,"disabledByMicrosoftStatus":null,"createdByAppId":"04b07795-8ddb-461a-bbee-02f9e1bf7b46","createdDateTime":"2026-12-14T03:25:11Z","displayName":"cli_test_sp_with_kv_new_cert000001","description":null,"groupMembershipClaims":null,"identifierUris":[],"isDeviceOnlyAuthSupported":null,"isDisabled":null,"isFallbackPublicClient":null,"nativeAuthenticationApisEnabled":null,"notes":null,"publisherDomain":"azclitools20261020.onmicrosoft.com","serviceManagementReference":null,"signInAudience":"AzureADMyOrg","tags":[],"tokenEncryptionKeyId":null,"uniqueName":null,"samlMetadataUrl":null,"defaultRedirectUri":null,"certification":null,"optionalClaims":null,"requestSignatureVerification":null,"addIns":[],"api":{"acceptMappedClaims":null,"knownClientApplications":[],"requestedAccessTokenVersion":null,"oauth2PermissionScopes":[],"preAuthorizedApplications":[]},"appRoles":[],"info":{"logoUrl":null,"marketingUrl":null,"privacyStatementUrl":null,"supportUrl":null,"termsOfServiceUrl":null},"keyCredentials":[{"customKeyIdentifier":"7B7416FC8012A2EC34D060BCE8B072690AA396E0","displayName":"CN=KeyVault
+        Generated","endDateTime":"2027-12-14T03:25:18Z","key":null,"keyId":"88888888-0000-0000-0000-000000000002","startDateTime":"2026-12-14T03:25:18Z","type":"AsymmetricX509Cert","usage":"Verify"}],"parentalControlSettings":{"countriesBlockedForMinors":[],"legalAgeGroupRule":"Allow"},"passwordCredentials":[],"publicClient":{"redirectUris":[]},"requiredResourceAccess":[],"verifiedPublisher":{"displayName":null,"verifiedPublisherId":null,"addedDateTime":null},"web":{"homePageUrl":null,"logoutUrl":null,"redirectUris":[],"implicitGrantSettings":{"enableAccessTokenIssuance":false,"enableIdTokenIssuance":false},"redirectUriSettings":[]},"servicePrincipalLockConfiguration":{"isEnabled":true,"allProperties":true,"credentialsWithUsageVerify":null,"credentialsWithUsageSign":null,"identifierUris":null,"tokenEncryptionKeyId":null},"spa":{"redirectUris":[]}}'
     headers:
       cache-control:
       - no-cache
+      connection:
+      - keep-alive
       content-length:
-      - '1904'
+      - '2173'
       content-type:
       - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:36:18 GMT
+      - Mon, 14 Dec 2026 03:25:48 GMT
       odata-version:
       - '4.0'
       request-id:
-      - 56a9eea6-fb80-44a4-abd3-dc3de5f1c076
+      - fb95d69b-221b-4622-bf3b-4fc664c021b0
       strict-transport-security:
       - max-age=31536000
       transfer-encoding:
       - chunked
       vary:
       - Accept-Encoding
+      x-cache:
+      - CONFIG_NOCACHE
       x-ms-ags-diagnostic:
-      - '{"ServerInfo":{"DataCenter":"Korea Central","Slice":"E","Ring":"3","ScaleUnit":"001","RoleInstance":"SE1PEPF0000948E"}}'
+      - '{"ServerInfo":{"DataCenter":"Australia Southeast","Slice":"E","Ring":"3","ScaleUnit":"001","RoleInstance":"ML1PEPF000331A4"}}'
       x-ms-resource-unit:
       - '1'
     status:
@@ -1058,34 +1099,38 @@ interactions:
       ParameterSetName:
       - --id
       User-Agent:
-      - python/3.10.11 (Windows-10-10.0.22621-SP0) AZURECLI/2.55.0 (MSI)
+      - python/3.12.10 (Windows-11-10.0.26300-SP0) AZURECLI/2.94.1
     method: GET
-    uri: https://graph.microsoft.com/v1.0/applications?$filter=appId%20eq%20%2703974722-47c5-4b52-8d86-1056014bdf25%27
+    uri: https://graph.microsoft.com/v1.0/applications?$filter=appId%20eq%20%27e8583416-003e-4ce5-afbb-704a44a63f97%27
   response:
     body:
-      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#applications","value":[{"id":"e66d563d-26dc-4968-b73a-669388025140","deletedDateTime":null,"appId":"03974722-47c5-4b52-8d86-1056014bdf25","applicationTemplateId":null,"disabledByMicrosoftStatus":null,"createdDateTime":"2023-12-20T05:35:23Z","displayName":"cli_test_sp_with_kv_new_cert000001","description":null,"groupMembershipClaims":null,"identifierUris":[],"isDeviceOnlyAuthSupported":null,"isFallbackPublicClient":null,"notes":null,"publisherDomain":"AzureSDKTeam.onmicrosoft.com","serviceManagementReference":null,"signInAudience":"AzureADandPersonalMicrosoftAccount","tags":[],"tokenEncryptionKeyId":null,"samlMetadataUrl":null,"defaultRedirectUri":null,"certification":null,"optionalClaims":null,"servicePrincipalLockConfiguration":null,"requestSignatureVerification":null,"addIns":[],"api":{"acceptMappedClaims":null,"knownClientApplications":[],"requestedAccessTokenVersion":2,"oauth2PermissionScopes":[],"preAuthorizedApplications":[]},"appRoles":[],"info":{"logoUrl":null,"marketingUrl":null,"privacyStatementUrl":null,"supportUrl":null,"termsOfServiceUrl":null},"keyCredentials":[{"customKeyIdentifier":"C9C5674F5B2758BAFBF182E74E7D8108D58DCDE4","displayName":"CN=KeyVault
-        Generated","endDateTime":"2024-12-20T05:35:30Z","key":null,"keyId":"88888888-0000-0000-0000-000000000002","startDateTime":"2023-12-20T05:35:30Z","type":"AsymmetricX509Cert","usage":"Verify"}],"parentalControlSettings":{"countriesBlockedForMinors":[],"legalAgeGroupRule":"Allow"},"passwordCredentials":[],"publicClient":{"redirectUris":[]},"requiredResourceAccess":[],"verifiedPublisher":{"displayName":null,"verifiedPublisherId":null,"addedDateTime":null},"web":{"homePageUrl":null,"logoutUrl":null,"redirectUris":[],"implicitGrantSettings":{"enableAccessTokenIssuance":false,"enableIdTokenIssuance":false},"redirectUriSettings":[]},"spa":{"redirectUris":[]}}]}'
+      string: '{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#applications","value":[{"id":"59c615b0-5c03-42b8-bb53-8ab2fecd4b93","deletedDateTime":null,"appId":"e8583416-003e-4ce5-afbb-704a44a63f97","applicationTemplateId":null,"disabledByMicrosoftStatus":null,"createdByAppId":"04b07795-8ddb-461a-bbee-02f9e1bf7b46","createdDateTime":"2026-12-14T03:25:11Z","displayName":"cli_test_sp_with_kv_new_cert000001","description":null,"groupMembershipClaims":null,"identifierUris":[],"isDeviceOnlyAuthSupported":null,"isDisabled":null,"isFallbackPublicClient":null,"nativeAuthenticationApisEnabled":null,"notes":null,"publisherDomain":"azclitools20261020.onmicrosoft.com","serviceManagementReference":null,"signInAudience":"AzureADMyOrg","tags":[],"tokenEncryptionKeyId":null,"uniqueName":null,"samlMetadataUrl":null,"defaultRedirectUri":null,"certification":null,"optionalClaims":null,"requestSignatureVerification":null,"addIns":[],"api":{"acceptMappedClaims":null,"knownClientApplications":[],"requestedAccessTokenVersion":null,"oauth2PermissionScopes":[],"preAuthorizedApplications":[]},"appRoles":[],"info":{"logoUrl":null,"marketingUrl":null,"privacyStatementUrl":null,"supportUrl":null,"termsOfServiceUrl":null},"keyCredentials":[{"customKeyIdentifier":"7B7416FC8012A2EC34D060BCE8B072690AA396E0","displayName":"CN=KeyVault
+        Generated","endDateTime":"2027-12-14T03:25:18Z","key":null,"keyId":"88888888-0000-0000-0000-000000000002","startDateTime":"2026-12-14T03:25:18Z","type":"AsymmetricX509Cert","usage":"Verify"}],"parentalControlSettings":{"countriesBlockedForMinors":[],"legalAgeGroupRule":"Allow"},"passwordCredentials":[],"publicClient":{"redirectUris":[]},"requiredResourceAccess":[],"verifiedPublisher":{"displayName":null,"verifiedPublisherId":null,"addedDateTime":null},"web":{"homePageUrl":null,"logoutUrl":null,"redirectUris":[],"implicitGrantSettings":{"enableAccessTokenIssuance":false,"enableIdTokenIssuance":false},"redirectUriSettings":[]},"servicePrincipalLockConfiguration":{"isEnabled":true,"allProperties":true,"credentialsWithUsageVerify":null,"credentialsWithUsageSign":null,"identifierUris":null,"tokenEncryptionKeyId":null},"spa":{"redirectUris":[]}}]}'
     headers:
       cache-control:
       - no-cache
+      connection:
+      - keep-alive
       content-length:
-      - '1908'
+      - '2177'
       content-type:
       - application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8
       date:
-      - Wed, 20 Dec 2023 05:36:21 GMT
+      - Mon, 14 Dec 2026 03:25:48 GMT
       odata-version:
       - '4.0'
       request-id:
-      - b65c73ba-5eb6-4921-8df2-b80faa014462
+      - a34d0d2b-9896-4df0-b577-03bd16fa4b6f
       strict-transport-security:
       - max-age=31536000
       transfer-encoding:
       - chunked
       vary:
       - Accept-Encoding
+      x-cache:
+      - CONFIG_NOCACHE
       x-ms-ags-diagnostic:
-      - '{"ServerInfo":{"DataCenter":"Korea Central","Slice":"E","Ring":"3","ScaleUnit":"001","RoleInstance":"SE1PEPF00009490"}}'
+      - '{"ServerInfo":{"DataCenter":"Australia Southeast","Slice":"E","Ring":"3","ScaleUnit":"000","RoleInstance":"ML1PEPF00004AF3"}}'
       x-ms-resource-unit:
       - '2'
     status:
@@ -1107,23 +1152,27 @@ interactions:
       ParameterSetName:
       - --id
       User-Agent:
-      - python/3.10.11 (Windows-10-10.0.22621-SP0) AZURECLI/2.55.0 (MSI)
+      - python/3.12.10 (Windows-11-10.0.26300-SP0) AZURECLI/2.94.1
     method: DELETE
-    uri: https://graph.microsoft.com/v1.0/applications/e66d563d-26dc-4968-b73a-669388025140
+    uri: https://graph.microsoft.com/v1.0/applications/59c615b0-5c03-42b8-bb53-8ab2fecd4b93
   response:
     body:
       string: ''
     headers:
       cache-control:
       - no-cache
+      connection:
+      - keep-alive
       date:
-      - Wed, 20 Dec 2023 05:36:22 GMT
+      - Mon, 14 Dec 2026 03:25:50 GMT
       request-id:
-      - fdf9b915-804b-478d-b3b7-50e369df2262
+      - 35c2c215-173e-4490-ae21-ab8a54918f38
       strict-transport-security:
       - max-age=31536000
+      x-cache:
+      - CONFIG_NOCACHE
       x-ms-ags-diagnostic:
-      - '{"ServerInfo":{"DataCenter":"Korea Central","Slice":"E","Ring":"3","ScaleUnit":"001","RoleInstance":"SE1PEPF000015B6"}}'
+      - '{"ServerInfo":{"DataCenter":"Australia Southeast","Slice":"E","Ring":"3","ScaleUnit":"002","RoleInstance":"ML1PEPF00004AFE"}}'
       x-ms-resource-unit:
       - '1'
     status:
@@ -1145,23 +1194,27 @@ interactions:
       ParameterSetName:
       - --method --url
       User-Agent:
-      - python/3.10.11 (Windows-10-10.0.22621-SP0) AZURECLI/2.55.0 (MSI)
+      - python/3.12.10 (Windows-11-10.0.26300-SP0) AZURECLI/2.94.1
     method: DELETE
-    uri: https://graph.microsoft.com/v1.0/directory/deletedItems/e66d563d-26dc-4968-b73a-669388025140
+    uri: https://graph.microsoft.com/v1.0/directory/deletedItems/59c615b0-5c03-42b8-bb53-8ab2fecd4b93
   response:
     body:
       string: ''
     headers:
       cache-control:
       - no-cache
+      connection:
+      - keep-alive
       date:
-      - Wed, 20 Dec 2023 05:36:25 GMT
+      - Mon, 14 Dec 2026 03:25:52 GMT
       request-id:
-      - 6f721f55-c8df-4bc6-8c7d-0f9ef37eca46
+      - 36039a2e-3f59-4d2d-bd57-69e62423666f
       strict-transport-security:
       - max-age=31536000
+      x-cache:
+      - CONFIG_NOCACHE
       x-ms-ags-diagnostic:
-      - '{"ServerInfo":{"DataCenter":"Korea Central","Slice":"E","Ring":"3","ScaleUnit":"001","RoleInstance":"SE1PEPF00009491"}}'
+      - '{"ServerInfo":{"DataCenter":"Australia Southeast","Slice":"E","Ring":"3","ScaleUnit":"002","RoleInstance":"ML1PEPF00004AFE"}}'
       x-ms-resource-unit:
       - '1'
     status:

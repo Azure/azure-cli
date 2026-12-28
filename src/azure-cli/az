@@ -5,7 +5,7 @@ import os
 
 dir = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'src')
 
-if os.environ.get('PYTHONPATH') is None:
+if not os.environ.get('PYTHONPATH'):
     os.environ['PYTHONPATH'] = dir
 else:
     os.environ['PYTHONPATH'] = os.pathsep.join([
@@ -16,4 +16,5 @@ else:
 if os.environ.get('AZ_INSTALLER') is None:
     os.environ['AZ_INSTALLER'] = 'PIP'
 
-os.execl(sys.executable, sys.executable, '-m', 'azure.cli', *sys.argv[1:])
+# Run in safe path mode (-P, Python 3.11+).
+os.execl(sys.executable, sys.executable, '-P', '-m', 'azure.cli', *sys.argv[1:])

@@ -260,18 +260,22 @@ def data_plane_azure_keyvault_ekm_client(cli_ctx, command_args):
     return KeyVaultEkmClient(
         vault_url=vault_url,
         credential=credential,
+        api_version='2026-07-01-preview',
         verify_challenge_resource=False,
         **client_kwargs)
 
 
 def _prepare_data_plane_azure_keyvault_client(cli_ctx, command_args, resource_type):
+    from azure.cli.command_modules.keyvault._validators import validate_vault_uri
+
     version = str(get_api_version(cli_ctx, resource_type))
-    profile = Profile(cli_ctx=cli_ctx)
-    credential, _, _ = profile.get_login_credentials(subscription_id=cli_ctx.data.get('subscription_id'))
     vault_url = \
         command_args.get('hsm_name', None) or \
         command_args.get('vault_base_url', None) or \
         command_args.get('identifier', None)
     if not vault_url:
         raise RequiredArgumentMissingError('Please specify --hsm-name or --id')
+    vault_url = validate_vault_uri(cli_ctx, vault_url)
+    profile = Profile(cli_ctx=cli_ctx)
+    credential, _, _ = profile.get_login_credentials(subscription_id=cli_ctx.data.get('subscription_id'))
     return vault_url, credential, version

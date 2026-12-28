@@ -17,6 +17,18 @@ def storage_copy(cmd, source, destination, put_md5=None, recursive=None, blob_ty
     if kwargs.get('token_credential'):
         azcopy = _azcopy_login_client(cmd)
 
+    flags = storage_copy_flags(recursive=recursive, put_md5=put_md5, blob_type=blob_type,
+                               preserve_s2s_access_tier=preserve_s2s_access_tier, include_pattern=include_pattern,
+                               exclude_pattern=exclude_pattern, include_path=include_path,
+                               exclude_path=exclude_path, content_type=content_type,
+                               follow_symlinks=follow_symlinks, cap_mbps=cap_mbps, extra_options=extra_options)
+    azcopy.copy(source, destination, flags=flags)
+
+
+def storage_copy_flags(recursive=None, put_md5=None, blob_type=None, preserve_s2s_access_tier=None,
+                       include_pattern=None, exclude_pattern=None, include_path=None, exclude_path=None,
+                       content_type=None, follow_symlinks=None, cap_mbps=None, extra_options=None):
+    """Build the AzCopy options for `storage copy`; the copy source validator reads the same list."""
     flags = []
     if recursive is not None:
         flags.append('--recursive')
@@ -42,7 +54,7 @@ def storage_copy(cmd, source, destination, put_md5=None, recursive=None, blob_ty
         flags.append('--cap-mbps=' + cap_mbps)
     if extra_options is not None:
         flags.extend(extra_options)
-    azcopy.copy(source, destination, flags=flags)
+    return flags
 
 
 def storage_remove(cmd, client, service, target, recursive=None, exclude_pattern=None, include_pattern=None,

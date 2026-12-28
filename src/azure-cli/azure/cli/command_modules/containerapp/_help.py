@@ -88,6 +88,14 @@ helps['containerapp update'] = """
               --scale-rule-type my-custom-type \\
               --scale-rule-metadata key=value key2=value2 \\
               --scale-rule-auth triggerparam=secretref triggerparam=secretref
+    - name: Add or update environment variables from a JSON file such as {"KEY1":"value1","KEY2":"secretref:mysecret"}. In PowerShell, quote the argument ('@env.json').
+      text: |
+          az containerapp update -n my-containerapp -g MyResourceGroup \\
+              --set-env-vars @env.json
+    - name: Replace all environment variables with the ones in a JSON file, such as the env list of another container app exported with 'az containerapp show'.
+      text: |
+          az containerapp update -n my-containerapp -g MyResourceGroup \\
+              --replace-env-vars @env.json
 """
 
 helps['containerapp delete'] = """
@@ -394,7 +402,8 @@ helps['containerapp env create'] = """
     - name: Create an environment with an auto-generated Log Analytics workspace.
       text: |
           az containerapp env create -n MyContainerappEnvironment -g MyResourceGroup \\
-              --location eastus2
+              --location eastus2 \\
+              --logs-destination log-analytics
     - name: Create a zone-redundant environment
       text: |
           az containerapp env create -n MyContainerappEnvironment -g MyResourceGroup \\
@@ -404,7 +413,8 @@ helps['containerapp env create'] = """
           az containerapp env create -n MyContainerappEnvironment -g MyResourceGroup \\
               --logs-workspace-id myLogsWorkspaceID \\
               --logs-workspace-key myLogsWorkspaceKey \\
-              --location eastus2
+              --location eastus2 \\
+              --logs-destination log-analytics
     - name: Create an environment with workload profiles enabled.
       text: |
           az containerapp env create -n MyContainerappEnvironment -g MyResourceGroup \\
@@ -766,6 +776,7 @@ helps['containerapp job execution'] = """
 helps['containerapp job execution list'] = """
     type: command
     short-summary: Get list of all executions of a Container App Job.
+    long-summary: Automatically follows pagination to return all available executions.
     examples:
     - name: List of all executions of a Container App Job.
       text: az containerapp job execution list -n my-containerapp-job -g MyResourceGroup
@@ -1266,6 +1277,9 @@ helps['containerapp secret set'] = """
     - name: Update a secret.
       text: |
           az containerapp secret set -n my-containerapp -g MyResourceGroup --secrets MyExistingSecretName=MyNewSecretValue MyExistingSecretName2=keyvaultref:https://example.vault.azure.net/secrets/mysecret,identityref:/subscriptions/sub/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/myidentity
+    - name: Add or update secrets from a JSON file such as {"mysecret1":"value1","mysecret2":"keyvaultref:https://example.vault.azure.net/secrets/mysecret,identityref:system"}. In PowerShell, quote the argument ('@secrets.json').
+      text: |
+          az containerapp secret set -n my-containerapp -g MyResourceGroup --secrets @secrets.json
 """
 
 helps['containerapp github-action'] = """
@@ -1630,6 +1644,11 @@ helps['containerapp compose'] = """
 helps['containerapp compose create'] = """
     type: command
     short-summary: Create one or more Container Apps in a new or existing Container App Environment from a Compose specification.
+    long-summary: |
+        Secret files and env_file entries must use relative paths within the Compose file's directory.
+        Paths are resolved relative to that directory, not the current working directory. Absolute paths and
+        symbolic links that resolve outside that directory are not supported. Files are checked before deployment.
+        Values loaded from env_file are stored as ordinary environment variables, not Container App secrets.
     examples:
     - name: Create a container app by implicitly passing in a Compose configuration file from current directory.
       text: |

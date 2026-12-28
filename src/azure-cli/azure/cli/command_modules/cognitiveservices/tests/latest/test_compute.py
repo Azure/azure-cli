@@ -6,13 +6,13 @@
 """Unit and scenario tests for `az cognitiveservices account compute` custom commands.
 
 `CognitiveServicesComputeUnitTests` uses mocks — no Azure resources required and
-runs in every CI job. Covers the wire-payload shape (including the location
-dual-placement) and the `--no-wait` behaviour of `create`/`delete`.
+runs in every CI job. Covers the wire-payload shape (including location in
+properties) and the `--no-wait` behaviour of `create`/`delete`.
 
 `CognitiveServicesComputeScenarioTests` are `@live_only()` scenario tests — they
 exercise the four commands end-to-end against a real Azure subscription. They
 are skipped in normal CI runs and executed only when `AZURE_TEST_RUN_LIVE=True`
-is set. This matches the pattern used by `test_agent.py` in this same module.
+is set.
 
 Live prerequisites:
   * Logged in via `az login` with access to a subscription that has
@@ -54,8 +54,8 @@ class CognitiveServicesComputeUnitTests(unittest.TestCase):
     # ---- create ----
 
     def test_create_builds_expected_payload_shape(self):
-        """The wire payload must carry `location` on the outer Compute envelope AND
-        inside the properties block (RP requires both). Pool goes inside properties.pools[]."""
+        """The wire payload carries location in properties, not the Compute envelope.
+        Pool goes inside properties.pools[]."""
         client = mock.Mock()
 
         compute_begin_create_or_update(
@@ -71,9 +71,7 @@ class CognitiveServicesComputeUnitTests(unittest.TestCase):
         self.assertEqual(kwargs['compute_name'], self.COMPUTE_NAME)
 
         resource_dict = kwargs['resource'].as_dict()
-        # location on outer Compute envelope
-        self.assertEqual(resource_dict['location'], self.LOCATION)
-        # location ALSO inside properties (RP requirement)
+        self.assertNotIn('location', resource_dict)
         self.assertEqual(resource_dict['properties']['location'], self.LOCATION)
         # cluster polymorphism discriminator auto-set by ClusterComputeProperties
         self.assertEqual(resource_dict['properties']['computeType'], 'Cluster')
@@ -85,20 +83,21 @@ class CognitiveServicesComputeUnitTests(unittest.TestCase):
         self.assertEqual(pools[0]['nodeCount'], self.NODE_COUNT)
 
     def test_create_passes_vm_priority_when_provided(self):
-        client = mock.Mock()
+        for priority in ('Regular', 'Spot'):
+            with self.subTest(priority=priority):
+                client = mock.Mock()
 
-        compute_begin_create_or_update(
-            client, self.RG, self.ACCOUNT, self.COMPUTE_NAME,
-            self.LOCATION, self.POOL_NAME, self.INSTANCE_TYPE, self.NODE_COUNT,
-            vm_priority='LowPriority', no_wait=True,
-        )
+                compute_begin_create_or_update(
+                    client, self.RG, self.ACCOUNT, self.COMPUTE_NAME,
+                    self.LOCATION, self.POOL_NAME, self.INSTANCE_TYPE, self.NODE_COUNT,
+                    vm_priority=priority, no_wait=True,
+                )
 
-        resource_dict = client.begin_create_or_update.call_args.kwargs['resource'].as_dict()
-        self.assertEqual(resource_dict['properties']['pools'][0]['vmPriority'], 'LowPriority')
+                resource_dict = client.begin_create_or_update.call_args.kwargs['resource'].as_dict()
+                self.assertEqual(resource_dict['properties']['pools'][0]['vmPriority'], priority)
 
     def test_create_omits_vm_priority_by_default(self):
-        """When --vm-priority is omitted, the field should not be sent so the service
-        applies its own default."""
+        """Omitting --vm-priority leaves vmPriority out of the request payload."""
         client = mock.Mock()
 
         compute_begin_create_or_update(
@@ -161,12 +160,24 @@ class CognitiveServicesComputeScenarioTests(ScenarioTest):
 
     Decorated with @live_only() at the class level: these tests are automatically
     skipped in normal CI runs and only execute when `AZURE_TEST_RUN_LIVE=True`.
-    Matches the live-only pattern in this same module (see test_agent.py's
-    `CognitiveServicesAgentTests`).
 
     When run live they create a fresh Cognitive Services account per test, exercise
     the compute commands, and tear the account down. No persistent resources.
     """
+
+    def _create_account(self):
+        # Use az resource create because az cognitiveservices account create does not
+        # expose disableLocalAuth, which some subscription policies require to be true
+        # when creating accounts for compute tests.
+        self.cmd(
+            'az resource create -n {sname} -g {rg} '
+            '--resource-type Microsoft.CognitiveServices/accounts --api-version 2026-11-15-preview '
+            '--is-full-object --properties '
+            '\'{{"location":"{location}","kind":"{kind}","sku":{{"name":"{sku}"}},'
+            '"identity":{{"type":"SystemAssigned"}},'
+            '"properties":{{"allowProjectManagement":true,"disableLocalAuth":true}}}}\'',
+            checks=[self.check('name', '{sname}'), self.check('properties.disableLocalAuth', True)],
+        )
 
     @ResourceGroupPreparer(name_prefix='clitest_cs_compute', location='westcentralus')
     def test_cognitiveservices_compute_list_empty(self, resource_group):
@@ -178,12 +189,7 @@ class CognitiveServicesComputeScenarioTests(ScenarioTest):
             'location': 'westcentralus',
         })
 
-        self.cmd(
-            'az cognitiveservices account create -n {sname} -g {rg} '
-            '--kind {kind} --sku {sku} -l {location} --yes '
-            '--assign-identity --allow-project-management true',
-            checks=[self.check('name', '{sname}')],
-        )
+        self._create_account()
 
         self.cmd(
             'az cognitiveservices account compute list -n {sname} -g {rg}',
@@ -205,12 +211,7 @@ class CognitiveServicesComputeScenarioTests(ScenarioTest):
             'instance_type': 'Standard_D64_v3',
         })
 
-        self.cmd(
-            'az cognitiveservices account create -n {sname} -g {rg} '
-            '--kind {kind} --sku {sku} -l {location} --yes '
-            '--assign-identity --allow-project-management true',
-            checks=[self.check('name', '{sname}')],
-        )
+        self._create_account()
 
         # Fire compute create with --no-wait so the test does not block for the
         # ~10 min provisioning window while recording. Poll via `show` below.
@@ -228,7 +229,7 @@ class CognitiveServicesComputeScenarioTests(ScenarioTest):
         self.cmd(
             'az cognitiveservices account compute show -n {sname} -g {rg} '
             '--compute-name {cname}',
-            checks=[self.check('name', '{cname}'), self.check('location', '{location}')],
+            checks=[self.check('name', '{cname}'), self.check('properties.location', '{location}')],
         )
 
         self.cmd(

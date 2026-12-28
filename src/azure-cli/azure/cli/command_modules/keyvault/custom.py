@@ -234,7 +234,7 @@ def list_vault_or_hsm(cmd, client, resource_group_name=None, resource_type=None)
         hsm_client = get_client_factory(ResourceType.MGMT_KEYVAULT, Clients.managed_hsms)(cmd.cli_ctx, None)
         resources = []
         try:
-            resources.extend(list_vault(client, resource_group_name))
+            resources.extend(list_vault(cmd, client, resource_group_name))
             resources.extend(list_hsm(hsm_client, resource_group_name))
         except:  # pylint: disable=bare-except
             pass
@@ -246,7 +246,7 @@ def list_vault_or_hsm(cmd, client, resource_group_name=None, resource_type=None)
         return list_hsm(hsm_client, resource_group_name)
 
     if resource_type == 'vault':
-        return list_vault(client, resource_group_name)
+        return list_vault(cmd, client, resource_group_name)
 
     raise CLIError('Unsupported resource type: {}'.format(resource_type))
 
@@ -257,10 +257,11 @@ def list_hsm(client, resource_group_name=None):
     return list(hsm_list)
 
 
-def list_vault(client, resource_group_name=None):
-    vault_list = client.list_by_resource_group(resource_group_name=resource_group_name) \
-        if resource_group_name else client.list()
-    return list(vault_list)
+def list_vault(cmd, client, resource_group_name=None):
+    if resource_group_name:
+        return list(client.list_by_resource_group(resource_group_name=resource_group_name))
+    from ._validators import _get_vaults_list_client
+    return list(_get_vaults_list_client(cmd.cli_ctx).list())
 
 
 def _create_network_rule_set(cmd, bypass=None, default_action=None):
@@ -321,9 +322,10 @@ def recover_hsm(cmd, client, hsm_name, resource_group_name, location, no_wait=Fa
 
     # Use 'Recover' as 'create_mode' temporarily since it's a bug from service side making 'create_mode' case-sensitive
     # Will change it back to CreateMode.recover.value('recover') from SDK definition after service fix
+    # Hybrid models in azure-mgmt-keyvault>=14 are dict-native, so property keys must use wire names (camelCase)
     parameters = ManagedHsm(location=location,
                             sku=ManagedHsmSku(name='Standard_B1', family='B'),
-                            properties={'tenant_id': tenant_id, 'create_mode': 'Recover'})
+                            properties={'tenantId': tenant_id, 'createMode': 'Recover'})
 
     return sdk_no_wait(
         no_wait, client.begin_create_or_update,
@@ -1253,23 +1255,32 @@ def delete_ekm_connection(client):
     return client.delete_ekm_connection()
 
 
-def create_ekm_connection(client, host, path_prefix=None, server_ca_certificates=None, server_subject_common_name=None):
+def create_ekm_connection(client, host, path_prefix=None, server_ca_certificates=None, server_subject_common_name=None,
+                          connectivity_mode=None):
     from azure.keyvault.administration import KeyVaultEkmConnection
 
     ekm_connection = KeyVaultEkmConnection(
         host=host,
         path_prefix=path_prefix,
         server_ca_certificates=server_ca_certificates,
-        server_subject_common_name=server_subject_common_name
+        server_subject_common_name=server_subject_common_name,
+        connectivity_mode=connectivity_mode
     )
     return client.create_ekm_connection(ekm_connection)
 
 
 def update_ekm_connection(client, host=None, path_prefix=None, server_ca_certificates=None,
-                          server_subject_common_name=None):
+                          server_subject_common_name=None, connectivity_mode=None):
+    from azure.cli.command_modules.keyvault._validators import _normalize_ekm_connection_host
+
     existing = client.get_ekm_connection()
+    existing_mode = getattr(existing, 'connectivity_mode', None) or 'Public'
+    if connectivity_mode is not None and connectivity_mode != existing_mode and host is None:
+        raise RequiredArgumentMissingError('--host is required when changing --connectivity-mode.')
     if host is not None:
-        existing.host = host
+        existing.host = _normalize_ekm_connection_host(host, connectivity_mode or existing_mode)
+    if connectivity_mode is not None:
+        existing.connectivity_mode = connectivity_mode
     if path_prefix is not None:
         existing.path_prefix = path_prefix
     if server_ca_certificates is not None:
@@ -1277,6 +1288,31 @@ def update_ekm_connection(client, host=None, path_prefix=None, server_ca_certifi
     if server_subject_common_name is not None:
         existing.server_subject_common_name = server_subject_common_name
     return client.update_ekm_connection(existing)
+
+
+def create_ekm_private_endpoint(client, private_endpoint_name, private_link_service_id, request_message=None,
+                                no_wait=False):
+    poller = client.begin_create_ekm_private_endpoint(
+        name=private_endpoint_name, private_link_service_id=private_link_service_id,
+        request_message=request_message, polling=not no_wait)
+    return None if no_wait else poller
+
+
+def delete_ekm_private_endpoint(client, private_endpoint_name, no_wait=False):
+    poller = client.begin_delete_ekm_private_endpoint(name=private_endpoint_name, polling=not no_wait)
+    return None if no_wait else poller
+
+
+def get_ekm_private_endpoint(client, private_endpoint_name):
+    return client.get_ekm_private_endpoint(name=private_endpoint_name)
+
+
+def list_ekm_private_endpoints(client):
+    return list(client.list_ekm_private_endpoints())
+
+
+def get_ekm_private_endpoint_operation(client, job_id):
+    return client.get_ekm_private_endpoint_operation_status(job_id=job_id)
 # endregion
 
 

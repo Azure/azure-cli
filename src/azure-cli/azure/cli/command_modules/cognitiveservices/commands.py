@@ -6,9 +6,9 @@
 from azure.cli.core.commands import CliCommandType
 from azure.cli.command_modules.cognitiveservices._client_factory import cf_accounts, cf_resource_skus, \
     cf_deleted_accounts, cf_deployments, cf_commitment_plans, cf_commitment_tiers, cf_models, cf_usages, \
-    cf_ai_projects, cf_account_connections, cf_projects, cf_project_connections, \
+    cf_account_connections, cf_projects, cf_project_connections, \
     cf_managed_network_settings, cf_managed_network_provisions, cf_outbound_rule, \
-    cf_managed_compute_deployments, cf_computes
+    cf_managed_compute_deployments, cf_adapter_deployments, cf_computes
 
 
 def load_command_table(self, _):
@@ -121,21 +121,6 @@ def load_command_table(self, _):
     with self.command_group('cognitiveservices usage', usages_type) as g:
         g.command('list', 'list')
 
-    with self.command_group('cognitiveservices agent', client_factory=cf_ai_projects, is_preview=True) as g:
-        g.custom_command('create', 'agent_create')
-        g.custom_command('update', 'agent_update')
-        g.custom_command('stop', 'agent_stop')
-        g.custom_command('start', 'agent_start')
-        g.custom_show_command('status', 'agent_status')
-        g.custom_command('delete-deployment', 'agent_delete_deployment')
-        g.custom_command('delete', 'agent_delete')
-        g.custom_command('list', 'agent_list')
-        g.custom_command('list-versions', 'agent_versions_list')
-        g.custom_show_command('show', 'agent_show')
-
-    with self.command_group('cognitiveservices agent logs', client_factory=cf_ai_projects, is_preview=True) as g:
-        g.custom_show_command('show', 'agent_logs_show')
-
     managed_network_settings_type = CliCommandType(
         operations_tmpl='azure.mgmt.cognitiveservices.operations#ManagedNetworkSettingsOperations.{}',
         client_factory=cf_managed_network_settings
@@ -213,6 +198,19 @@ def load_command_table(self, _):
         g.custom_command('update', 'managed_compute_deployment_update')
         g.custom_command('delete', 'managed_compute_deployment_delete')
 
+    adapter_deployments_type = CliCommandType(
+        operations_tmpl='azure.mgmt.cognitiveservices.operations#AdapterDeploymentsOperations.{}',
+        client_factory=cf_adapter_deployments
+    )
+
+    with self.command_group(
+            'cognitiveservices account adapter-deployment', adapter_deployments_type,
+            client_factory=cf_adapter_deployments, is_preview=True) as g:
+        g.custom_command('create', 'adapter_deployment_create')
+        g.custom_show_command('show', 'adapter_deployment_show')
+        g.custom_command('list', 'adapter_deployment_list')
+        g.custom_command('delete', 'adapter_deployment_delete')
+
     computes_type = CliCommandType(
         operations_tmpl='azure.mgmt.cognitiveservices.operations#ComputesOperations.{}',
         client_factory=cf_computes
@@ -225,3 +223,4 @@ def load_command_table(self, _):
         g.custom_command('delete', 'compute_delete', supports_no_wait=True)
         g.custom_show_command('show', 'compute_show')
         g.custom_command('list', 'compute_list')
+        g.custom_wait_command('wait', 'compute_show')

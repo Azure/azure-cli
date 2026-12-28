@@ -28,7 +28,7 @@ from azure.core.exceptions import HttpResponseError
 
 from azure.cli.core.profiles import ResourceType, get_sdk
 from azure.cli.core.util import get_file_json, shell_safe_json_parse, is_guid
-from azure.cli.core.azclierror import ArgumentUsageError
+from azure.cli.core.azclierror import ArgumentUsageError, AzureResponseError
 
 from ._client_factory import _auth_client_factory, _graph_client_factory
 from ._msgrpah import GraphError, set_object_properties
@@ -1749,8 +1749,18 @@ def _create_self_signed_cert(start_date, end_date):  # pylint: disable=too-many-
     return cert_string, creds_file, cert_start_date, cert_end_date
 
 
+def _cert_matches_csr_public_key(cert_der, csr_der):
+    from cryptography import x509
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    cert_key = x509.load_der_x509_certificate(bytes(cert_der)).public_key()
+    csr_key = x509.load_der_x509_csr(bytes(csr_der)).public_key()
+    return (cert_key.public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo) ==
+            csr_key.public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo))
+
+
 def _create_self_signed_cert_with_keyvault(cli_ctx, years, keyvault, keyvault_cert_name):  # pylint: disable=too-many-locals
     from azure.cli.command_modules.keyvault._validators import build_certificate_policy
+    from azure.keyvault.certificates import KeyVaultCertificate
     vault_base_url = 'https://{}{}/'.format(keyvault, cli_ctx.cloud.suffixes.keyvault_dns)
     kv_client = _get_keyvault_cert_client(cli_ctx, vault_base_url)
     cert_policy = {
@@ -1761,7 +1771,8 @@ def _create_self_signed_cert_with_keyvault(cli_ctx, years, keyvault, keyvault_ce
             'exportable': True,
             'key_size': 2048,
             'key_type': 'RSA',
-            'reuse_key': True
+            # Always generate a new key; never reuse the key of an existing certificate version
+            'reuse_key': False
         },
         'lifetime_actions': [{
             'action': {
@@ -1788,9 +1799,30 @@ def _create_self_signed_cert_with_keyvault(cli_ctx, years, keyvault, keyvault_ce
         }
     }
     policyObj = build_certificate_policy(cli_ctx, cert_policy)
-    kv_client.begin_create_certificate(keyvault_cert_name, policyObj).result()
 
-    cert = kv_client.get_certificate(keyvault_cert_name)
+    # Capture the CSR from this request's create response. Later reads of the pending operation or the latest
+    # version are by name only, so they could belong to a different request for the same certificate name.
+    create_response = {}
+
+    def _capture_create_response(pipeline_response):
+        if (pipeline_response.http_request.method == 'POST' and
+                pipeline_response.http_response.status_code == 202):
+            create_response['csr'] = json.loads(pipeline_response.http_response.text()).get('csr')
+
+    cert = kv_client.begin_create_certificate(keyvault_cert_name, policyObj,
+                                              raw_response_hook=_capture_create_response).result()
+    if not isinstance(cert, KeyVaultCertificate):
+        raise AzureResponseError(
+            "Failed to create certificate '{}' in Key Vault '{}'. Operation status: {}. {}".format(
+                keyvault_cert_name, keyvault, getattr(cert, 'status', None),
+                getattr(cert, 'status_details', None) or ''))
+
+    created_csr = create_response.get('csr')
+    if not created_csr or not _cert_matches_csr_public_key(cert.cer, base64.b64decode(created_csr)):
+        raise AzureResponseError(
+            "The latest version of certificate '{}' in Key Vault '{}' does not match the certificate created by "
+            "this request. The application credential was not updated.".format(keyvault_cert_name, keyvault))
+
     cert_string = base64.b64encode(cert.cer).decode('utf-8')  # pylint: disable=no-member
     cert_start_date = cert.properties.not_before  # pylint: disable=no-member
     cert_end_date = cert.properties.expires_on  # pylint: disable=no-member
@@ -2043,20 +2075,9 @@ def _reset_credential(cmd, graph_object, add_password_func, remove_password_func
     # Created certificate
     cert_file = None
 
-    if not append:
-        # Delete all existing password
-        for cred in graph_object['passwordCredentials']:
-            body = {"keyId": cred['keyId']}
-            remove_password_func(graph_object[ID], body)
-
-    # By default, add password
-    if not (cert or create_cert):
-        body = _build_add_password_credential_body(display_name, app_start_date, app_end_date)
-        add_password_result = add_password_func(graph_object[ID], body)
-        password = add_password_result['secretText']
-        # key_id = add_password_result['keyId']
-
-    else:
+    use_cert = cert or create_cert
+    if use_cert:
+        # Get and validate the new certificate before changing any existing credentials
         public_cert_string, cert_file, cert_start_date, cert_end_date = \
             _process_certificate(cmd.cli_ctx, years, app_start_date, app_end_date, cert, create_cert,
                                  keyvault)
@@ -2064,6 +2085,20 @@ def _reset_credential(cmd, graph_object, add_password_func, remove_password_func
         app_start_date, app_end_date, cert_start_date, cert_end_date = \
             _validate_app_dates(app_start_date, app_end_date, cert_start_date, cert_end_date)
 
+    if not append:
+        # Delete all existing password
+        for cred in graph_object['passwordCredentials']:
+            body = {"keyId": cred['keyId']}
+            remove_password_func(graph_object[ID], body)
+
+    # By default, add password
+    if not use_cert:
+        body = _build_add_password_credential_body(display_name, app_start_date, app_end_date)
+        add_password_result = add_password_func(graph_object[ID], body)
+        password = add_password_result['secretText']
+        # key_id = add_password_result['keyId']
+
+    else:
         key_creds = []
         if append:
             key_creds = graph_object['keyCredentials']

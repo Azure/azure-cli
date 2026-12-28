@@ -20,9 +20,9 @@ The document provides instructions and guidelines on how to author command modul
 <a name="heading_set_up"></a>Set Up
 ------
 
-Create your dev environment if you haven't already. This is how to do that.  
+Create your dev environment if you haven't already. See [Configuring Your Machine](../configuring_your_machine.md).
 
-Clone the repo, enter the repo directory then create your virtual environment.  
+Clone the repositories and create a virtual environment with Python 3.11 or later.
 
 For example:
 ```
@@ -32,7 +32,6 @@ python -m venv env
 source env/bin/activate
 azdev setup -c azure-cli -r azure-cli-extensions
 ```
-For more information, see https://github.com/Azure/azure-cli-dev-tools#setting-up-your-development-environment.
 
 After this, you should be able to run the CLI with `az`.
 

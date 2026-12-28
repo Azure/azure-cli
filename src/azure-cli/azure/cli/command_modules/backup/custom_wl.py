@@ -3,6 +3,8 @@
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 
+import json
+from io import BytesIO
 from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 
@@ -14,7 +16,8 @@ from datetime import datetime, timedelta, timezone
 
 from knack.log import get_logger
 
-from azure.mgmt.recoveryservicesbackup.activestamp.models import AzureVMAppContainerProtectionContainer, \
+from azure.mgmt.core.tools import is_valid_resource_id, parse_resource_id
+from azure.mgmt.recoveryservicesbackup.models import AzureVMAppContainerProtectionContainer, \
     AzureWorkloadBackupRequest, ProtectedItemResource, AzureRecoveryServiceVaultProtectionIntent, TargetRestoreInfo, \
     RestoreRequestResource, BackupRequestResource, ProtectionIntentResource, SQLDataDirectoryMapping, \
     ProtectionContainerResource, AzureWorkloadSAPHanaRestoreRequest, AzureWorkloadSQLRestoreRequest, \
@@ -24,7 +27,8 @@ from azure.mgmt.recoveryservicesbackup.activestamp.models import AzureVMAppConta
     RecoveryPointRehydrationInfo, AzureWorkloadSAPHanaRestoreWithRehydrateRequest, \
     AzureWorkloadSQLRestoreWithRehydrateRequest, ProtectionState, SnapshotRestoreParameters, \
     UserAssignedManagedIdentityDetails, UserAssignedIdentityProperties, \
-    AzureVmWorkloadSAPAseDatabaseProtectedItem, MoveRPAcrossTiersRequest
+    AzureVmWorkloadSAPAseDatabaseProtectedItem, MoveRPAcrossTiersRequest, \
+    AzureVmWorkloadSQLInstanceProtectedItem, AzureWorkloadSQLRecoveryPointExtendedInfo, PointInTimeRange
 
 from azure.mgmt.recoveryservicesbackup.passivestamp.models import CrossRegionRestoreRequest
 
@@ -42,7 +46,7 @@ from azure.cli.command_modules.backup import custom, custom_base
 from azure.cli.core.azclierror import InvalidArgumentValueError, RequiredArgumentMissingError, ValidationError, \
     ResourceNotFoundError, ArgumentUsageError, MutuallyExclusiveArgumentError
 
-from azure.mgmt.recoveryservicesbackup.activestamp import RecoveryServicesBackupClient
+from azure.mgmt.recoveryservicesbackup import RecoveryServicesBackupClient
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
 from azure.cli.core.profiles import ResourceType
 
@@ -73,7 +77,8 @@ def reconfigure_wl_protection(cmd, item, source_vault_name, source_vault_rg,
 
     # 2. Unregister container if last item
     _maybe_unregister_wl_container(cmd, backup_protected_items_cf(cmd.cli_ctx), source_vault_rg, source_vault_name,
-                                   item.properties.container_name, workload_type)
+                                   cust_help.get_model_property(
+                                       item.properties, 'container_name', 'containerName'), workload_type)
 
     # 3. Register workload container in destination vault.
     _register_wl_container_in_new_vault(cmd, item, new_vault_rg, new_vault_name, workload_type)
@@ -82,8 +87,10 @@ def reconfigure_wl_protection(cmd, item, source_vault_name, source_vault_rg,
     new_item = custom_base.enable_protection_for_azure_wl(cmd, items_client, new_vault_rg,
                                                           new_vault_name, new_policy_name,
                                                           protectable_item_type="SQLDatabase",
-                                                          protectable_item_name=item.properties.friendly_name,
-                                                          server_name=item.properties.server_name,
+                                                          protectable_item_name=cust_help.get_model_property(
+                                                              item.properties, 'friendly_name', 'friendlyName'),
+                                                          server_name=cust_help.get_model_property(
+                                                              item.properties, 'server_name', 'serverName'),
                                                           workload_type=workload_type)
     return new_item
 
@@ -91,7 +98,8 @@ def reconfigure_wl_protection(cmd, item, source_vault_name, source_vault_rg,
 def _register_wl_container_in_new_vault(cmd, item, resource_group_name, vault_name, workload_type):
     # For workload items, container_name is something like: IaasVMContainer;iaasvmcontainerv2;rg;vmname or similar.
     # We'll need the underlying resource id if present on item.properties.source_resource_id.
-    resource_id = getattr(item.properties, 'source_resource_id', None)
+    resource_id = cust_help.get_model_property(
+        item.properties, 'source_resource_id', 'sourceResourceId')
     if resource_id is None:
         raise CLIError('Cannot derive source resource id from workload item for reconfiguration.')
 
@@ -110,7 +118,11 @@ def _maybe_unregister_wl_container(cmd, items_client, resource_group_name, vault
     items = common.list_items(cmd, items_client, resource_group_name, vault_name,
                               workload_type=workload_type, container_name=container_name,
                               container_type="AzureWorkload")
-    remaining = [pi for pi in items if pi.properties.protection_state.lower() == 'protected']
+    remaining = [
+        pi for pi in items
+        if cust_help.get_model_property(
+            pi.properties, 'protection_state', 'protectionState').lower() == 'protected'
+    ]
     if remaining:
         raise ValidationError('Cannot unregister container as other items are still protected.')
 
@@ -126,6 +138,7 @@ def _maybe_unregister_wl_container(cmd, items_client, resource_group_name, vault
 
 # Mapping of workload type
 workload_type_map = {'MSSQL': 'SQLDataBase',
+                     'SQLInstance': 'SQLInstance',
                      'SAPHANA': 'SAPHanaDatabase',
                      'SQLDataBase': 'SQLDataBase',
                      'SAPHanaDatabase': 'SAPHanaDatabase',
@@ -178,7 +191,7 @@ def list_wl_policies(client, resource_group_name, vault_name, workload_type, bac
         'backupManagementType': backup_management_type,
         'workloadType': workload_type})
 
-    policies = client.list(vault_name, resource_group_name, filter_string)
+    policies = client.list(vault_name, resource_group_name, filter=filter_string)
     return cust_help.get_list_from_paged_response(policies)
 
 
@@ -186,11 +199,12 @@ def list_protectable_containers(cmd, resource_group_name, vault_name, container_
     filter_string = cust_help.get_filter_string({
         'backupManagementType': container_type})
     client = protectable_containers_cf(cmd.cli_ctx)
-    paged_containers = client.list(vault_name, resource_group_name, fabric_name, filter_string)
+    paged_containers = client.list(vault_name, resource_group_name, fabric_name, filter=filter_string)
     return cust_help.get_list_from_paged_response(paged_containers)
 
 
-def register_wl_container(cmd, client, vault_name, resource_group_name, workload_type, resource_id, container_type):
+def register_wl_container(cmd, client, vault_name, resource_group_name, workload_type, resource_id, container_type,
+                          container_subscription_id=None):
     if not cust_help.is_id(resource_id):
         raise CLIError(
             """
@@ -201,7 +215,9 @@ def register_wl_container(cmd, client, vault_name, resource_group_name, workload
     container_name = _get_protectable_container_name(cmd, resource_group_name, vault_name, resource_id)
 
     if container_name is None or not cust_help.is_native_name(container_name):
-        filter_string = cust_help.get_filter_string({'backupManagementType': "AzureWorkload"})
+        filter_string = cust_help.get_filter_string({
+            'backupManagementType': "AzureWorkload",
+            'containerSubscriptionId': container_subscription_id})
         # refresh containers and try to get the protectable container object again
         refresh_result = client.refresh(vault_name, resource_group_name, fabric_name, filter=filter_string,
                                         cls=cust_help.get_pipeline_response)
@@ -242,7 +258,8 @@ def re_register_wl_container(cmd, client, vault_name, resource_group_name, workl
 
     for container in containers:
         if container.name == container_name:
-            source_resource_id = container.properties.source_resource_id
+            source_resource_id = cust_help.get_model_property(
+                container.properties, 'source_resource_id', 'sourceResourceId')
             break
 
     if not source_resource_id:
@@ -309,8 +326,10 @@ def update_policy_for_item(cmd, client, resource_group_name, vault_name, item, p
             param.properties.resource_guard_operation_requests = [cust_help.get_resource_guard_operation_request(
                 cmd.cli_ctx, resource_group_name, vault_name, "updateProtection")]
     # Update policy
-    result = client.create_or_update(vault_name, resource_group_name, fabric_name,
-                                     container_uri, item_uri, param, cls=cust_help.get_pipeline_response)
+    result = cust_help.get_initial_pipeline_response(
+        client.begin_create_or_update(vault_name, resource_group_name, fabric_name,
+                                      container_uri, item_uri, param,
+                                      cls=cust_help.get_pipeline_response, polling=False))
     return cust_help.track_backup_job(cmd.cli_ctx, result, vault_name, resource_group_name)
 
 
@@ -325,7 +344,7 @@ def initialize_protectable_items(client, resource_group_name, vault_name, contai
         'backupManagementType': 'AzureWorkload',
         'workloadType': workload_type})
 
-    return client.inquire(vault_name, resource_group_name, fabric_name, container_name, filter_string)
+    return client.inquire(vault_name, resource_group_name, fabric_name, container_name, filter=filter_string)
 
 
 def create_policy(client, resource_group_name, vault_name, policy_name, policy, workload_type):
@@ -334,6 +353,18 @@ def create_policy(client, resource_group_name, vault_name, policy_name, policy, 
     policy_object.properties.backup_management_type = "AzureWorkload"
     policy_object.properties.work_load_type = workload_type
     policy_object.name = policy_name
+    if workload_type == 'SQLInstance':
+        properties = policy_object.properties
+        if properties.vm_workload_policy_type not in (None, 'SnapshotV2'):
+            raise InvalidArgumentValueError("SQL instance policies must use vmWorkloadPolicyType SnapshotV2.")
+        properties.vm_workload_policy_type = 'SnapshotV2'
+        subpolicies = properties.sub_protection_policy or []
+        if (sum(p.policy_type == 'SnapshotFull' for p in subpolicies) != 1 or
+                any(p.policy_type not in ('SnapshotFull', 'Log') for p in subpolicies)):
+            raise InvalidArgumentValueError(
+                "SQL instance policies require one SnapshotFull subpolicy and optional Log.")
+        if any(p.tiering_policy for p in subpolicies):
+            raise InvalidArgumentValueError("SQL instance snapshot policies do not support tiering.")
 
     return client.create_or_update(vault_name, resource_group_name, policy_name, policy_object)
 
@@ -377,15 +408,29 @@ def show_protectable_item(items, name, server_name, protectable_item_type):
     if cust_help.is_native_name(name):
         filtered_items = [item for item in items if item.name.lower() == name.lower()]
     else:
-        filtered_items = [item for item in items if item.properties.friendly_name.lower() == name.lower()]
+        filtered_items = [
+            item for item in items
+            if cust_help.get_model_property(
+                item.properties, 'friendly_name', 'friendlyName').lower() == name.lower()
+        ]
 
     # Server Name filter
-    filtered_items = [item for item in filtered_items if hasattr(item.properties, 'server_name') and
-                      item.properties.server_name.lower() == server_name.lower()]
+    filtered_items = [
+        item for item in filtered_items
+        if cust_help.get_model_property(item.properties, 'server_name', 'serverName') is not None and
+        cust_help.get_model_property(item.properties, 'server_name', 'serverName').lower() ==
+        server_name.lower()
+    ]
 
     # Protectable Item Type filter
-    filtered_items = [item for item in filtered_items if item.properties.protectable_item_type is not None and
-                      item.properties.protectable_item_type.lower() == protectable_item_type.lower()]
+    filtered_items = [
+        item for item in filtered_items
+        if cust_help.get_model_property(
+            item.properties, 'protectable_item_type', 'protectableItemType') is not None and
+        cust_help.get_model_property(
+            item.properties, 'protectable_item_type', 'protectableItemType').lower() ==
+        protectable_item_type.lower()
+    ]
 
     return cust_help.get_none_one_or_many(filtered_items)
 
@@ -406,14 +451,29 @@ def show_protectable_instance(items, server_name, protectable_item_type, instanc
 
     protectable_item_type = _check_map(protectable_item_type, protectable_item_type_map)
     # Protectable Item Type filter
-    filtered_items = [item for item in items if item.properties.protectable_item_type is not None and
-                      item.properties.protectable_item_type.lower() == protectable_item_type.lower()]
+    filtered_items = [
+        item for item in items
+        if cust_help.get_model_property(
+            item.properties, 'protectable_item_type', 'protectableItemType') is not None and
+        cust_help.get_model_property(
+            item.properties, 'protectable_item_type', 'protectableItemType').lower() ==
+        protectable_item_type.lower()
+    ]
     # Server Name filter
-    filtered_items = [item for item in filtered_items if hasattr(item.properties, 'server_name') and
-                      item.properties.server_name.lower() == server_name.lower()]
+    filtered_items = [
+        item for item in filtered_items
+        if cust_help.get_model_property(item.properties, 'server_name', 'serverName') is not None and
+        cust_help.get_model_property(item.properties, 'server_name', 'serverName').lower() ==
+        server_name.lower()
+    ]
     # Instance Name filter, if it is passed
     if instance_name:
-        filtered_items = [item for item in items if item.name.lower() == instance_name.lower()]
+        filtered_items = [
+            item for item in filtered_items
+            if item.name.lower() == instance_name.lower() or
+            (cust_help.get_model_property(
+                item.properties, 'friendly_name', 'friendlyName') or '').lower() == instance_name.lower()
+        ]
 
     return cust_help.get_none_one_or_many(filtered_items)
 
@@ -423,6 +483,8 @@ def list_protectable_items(cmd, client, resource_group_name, vault_name, workloa
                            server_name=None, subscription_id=None):
 
     workload_type = _check_map(workload_type, workload_type_map)
+    if workload_type == 'SQLInstance':
+        workload_type = 'SQLDataBase'
     if protectable_item_type is not None:
         protectable_item_type = _check_map(protectable_item_type, protectable_item_type_map)
 
@@ -431,17 +493,27 @@ def list_protectable_items(cmd, client, resource_group_name, vault_name, workloa
         'workloadType': workload_type})
 
     # Items list
-    items = client.list(vault_name, resource_group_name, filter_string)
+    items = client.list(vault_name, resource_group_name, filter=filter_string)
     paged_items = cust_help.get_list_from_paged_response(items)
 
     if protectable_item_type is not None:
         # Protectable Item Type filter
-        paged_items = [item for item in paged_items if item.properties.protectable_item_type is not None and
-                       item.properties.protectable_item_type.lower() == protectable_item_type.lower()]
+        paged_items = [
+            item for item in paged_items
+            if cust_help.get_model_property(
+                item.properties, 'protectable_item_type', 'protectableItemType') is not None and
+            cust_help.get_model_property(
+                item.properties, 'protectable_item_type', 'protectableItemType').lower() ==
+            protectable_item_type.lower()
+        ]
     if server_name is not None:
         # Server Name filter
-        paged_items = [item for item in paged_items if hasattr(item.properties, 'server_name') and
-                       item.properties.server_name.lower() == server_name.lower()]
+        paged_items = [
+            item for item in paged_items
+            if cust_help.get_model_property(item.properties, 'server_name', 'serverName') is not None and
+            cust_help.get_model_property(item.properties, 'server_name', 'serverName').lower() ==
+            server_name.lower()
+        ]
     if container_uri:
         # Container URI filter
         paged_items = [item for item in paged_items if
@@ -454,7 +526,9 @@ def list_protectable_items(cmd, client, resource_group_name, vault_name, workloa
 
 def list_wl_recovery_points(cmd, client, resource_group_name, vault_name, item, start_date=None, end_date=None,
                             extended_info=None, is_ready_for_move=None, target_tier=None, use_secondary_region=None,
-                            tier=None, recommended_for_archive=None):
+                            tier=None, recommended_for_archive=None, restore_point_query_type=None,
+                            get_latest_recovery_point_only=None, recovery_mode=None,
+                            base_snapshot_recovery_point_id=None, base_recovery_point_datasource_id=None):
 
     if recommended_for_archive is not None:
         raise ArgumentUsageError("""--recommended-for-archive is supported by AzureIaasVM backup management
@@ -469,28 +543,33 @@ def list_wl_recovery_points(cmd, client, resource_group_name, vault_name, item, 
     if query_end_date and query_start_date:
         cust_help.is_range_valid(query_start_date, query_end_date)
 
-    filter_string = cust_help.get_filter_string({
+    filters = {
         'startDate': query_start_date,
-        'endDate': query_end_date})
-
+        'endDate': query_end_date,
+        'restorePointQueryType': restore_point_query_type,
+        'getLatestRPOnly': get_latest_recovery_point_only,
+        'recoveryMode': recovery_mode,
+        'baseSnapshotRPId': base_snapshot_recovery_point_id,
+        'baseRPDatasourceId': base_recovery_point_datasource_id}
     if cmd.name.split()[2] == 'show-log-chain' or extended_info is not None:
-        filter_string = cust_help.get_filter_string({
-            'restorePointQueryType': 'Log',
-            'startDate': query_start_date,
-            'endDate': query_end_date,
-            'extendedInfo': extended_info})
+        filters.update(restorePointQueryType='Log', extendedInfo=extended_info)
+    filter_string = cust_help.get_filter_string(filters)
 
     if use_secondary_region:
         client = recovery_points_crr_cf(cmd.cli_ctx)
 
     # Get recovery points
-    recovery_points = client.list(vault_name, resource_group_name, fabric_name, container_uri, item_uri, filter_string)
+    recovery_points = client.list(
+        vault_name, resource_group_name, fabric_name, container_uri, item_uri, filter=filter_string)
     paged_recovery_points = cust_help.get_list_from_paged_response(recovery_points)
     common.fetch_tier(paged_recovery_points)
     if use_secondary_region:
-        paged_recovery_points = [item for item in paged_recovery_points if item.properties.recovery_point_tier_details
-                                 is None or (item.properties.recovery_point_tier_details is not None and
-                                             item.tier_type != 'VaultArchive')]
+        paged_recovery_points = [
+            item for item in paged_recovery_points
+            if cust_help.get_model_property(
+                item.properties, 'recovery_point_tier_details', 'recoveryPointTierDetails') is None or
+            item.tier_type != 'VaultArchive'
+        ]
     recovery_point_list = common.check_rp_move_readiness(paged_recovery_points, target_tier, is_ready_for_move)
     recovery_point_list = common.filter_rp_based_on_tier(recovery_point_list, tier)
     return recovery_point_list
@@ -517,7 +596,8 @@ def move_wl_recovery_points(cmd, resource_group_name, vault_name, item_name, rp_
     return cust_help.track_backup_job(cmd.cli_ctx, result, vault_name, resource_group_name)
 
 
-def enable_protection_for_azure_wl(cmd, client, resource_group_name, vault_name, policy_object, protectable_item):
+def enable_protection_for_azure_wl(cmd, client, resource_group_name, vault_name, policy_object, protectable_item,
+                                   child_database_names=None):
     # Get protectable item.
     protectable_item_object = protectable_item
     protectable_item_type = protectable_item_object.properties.protectable_item_type
@@ -533,16 +613,30 @@ def enable_protection_for_azure_wl(cmd, client, resource_group_name, vault_name,
     container_name = protectable_item_object.id.split('/')[12]
     cust_help.validate_policy(policy_object)
     policy_id = policy_object.id
+    is_instance_snapshot = (protectable_item_type.lower() == 'sqlinstance' and
+                            policy_object.properties.work_load_type == 'SQLInstance')
+    if policy_object.properties.work_load_type == 'SQLInstance' and not is_instance_snapshot:
+        raise ArgumentUsageError("SQLInstance policies require --protectable-item-type SQLInstance.")
+    if child_database_names is not None and not is_instance_snapshot:
+        raise ArgumentUsageError("--child-database-names is only supported for SQL instance protection.")
 
-    properties = _get_protected_item_instance(protectable_item_type)
+    model_type = 'SQLDataBase' if protectable_item_type.lower() == 'sqlinstance' and not is_instance_snapshot \
+        else protectable_item_type
+    properties = _get_protected_item_instance(model_type)
     properties.backup_management_type = 'AzureWorkload'
     properties.policy_id = policy_id
     properties.workload_type = protectable_item_type
-    param = ProtectionContainerResource(properties=properties)
+    if child_database_names is not None:
+        if any(not name.strip() for name in child_database_names):
+            raise InvalidArgumentValueError("Child database names must not be empty.")
+        properties.child_database_name_list = child_database_names
+    param = ProtectedItemResource(properties=properties)
 
     # Trigger enable protection and wait for completion
-    result = client.create_or_update(vault_name, resource_group_name, fabric_name,
-                                     container_name, item_name, param, cls=cust_help.get_pipeline_response)
+    result = cust_help.get_initial_pipeline_response(
+        client.begin_create_or_update(vault_name, resource_group_name, fabric_name,
+                                      container_name, item_name, param,
+                                      cls=cust_help.get_pipeline_response, polling=False))
     return cust_help.track_backup_job(cmd.cli_ctx, result, vault_name, resource_group_name)
 
 
@@ -627,8 +721,10 @@ def disable_protection(cmd, client, resource_group_name, vault_name, item,
                 cmd.cli_ctx, resource_group_name, vault_name, "RecoveryServicesStopProtection")]
 
     # Trigger disable protection and wait for completion
-    result = client.create_or_update(vault_name, resource_group_name, fabric_name,
-                                     container_uri, item_uri, param, cls=cust_help.get_pipeline_response)
+    result = cust_help.get_initial_pipeline_response(
+        client.begin_create_or_update(vault_name, resource_group_name, fabric_name,
+                                      container_uri, item_uri, param,
+                                      cls=cust_help.get_pipeline_response, polling=False))
     return cust_help.track_backup_job(cmd.cli_ctx, result, vault_name, resource_group_name)
 
 
@@ -649,8 +745,10 @@ def undelete_protection(cmd, client, resource_group_name, vault_name, item):
     properties.is_rehydrate = True
     param = ProtectedItemResource(properties=properties)
 
-    result = client.create_or_update(vault_name, resource_group_name, fabric_name,
-                                     container_uri, item_uri, param, cls=cust_help.get_pipeline_response)
+    result = cust_help.get_initial_pipeline_response(
+        client.begin_create_or_update(vault_name, resource_group_name, fabric_name,
+                                      container_uri, item_uri, param,
+                                      cls=cust_help.get_pipeline_response, polling=False))
     return cust_help.track_backup_job(cmd.cli_ctx, result, vault_name, resource_group_name)
 
 
@@ -697,7 +795,8 @@ def disable_auto_for_azure_wl(cmd, client, resource_group_name, vault_name, prot
         'itemName': protectable_item_name,
         'parentName': container_name})
 
-    protection_intents = backup_protection_intent_cf(cmd.cli_ctx).list(vault_name, resource_group_name, filter_string)
+    protection_intents = backup_protection_intent_cf(cmd.cli_ctx).list(
+        vault_name, resource_group_name, filter=filter_string)
     paged_protection_intents = cust_help.get_list_from_paged_response(protection_intents)
 
     if len(paged_protection_intents) != 1:
@@ -716,9 +815,11 @@ def list_workload_items(cmd, vault_name, resource_group_name, target_subscriptio
         'backupManagementType': container_type,
         'workloadItemType': workload_type})
 
-    workload_items_client = get_mgmt_service_client(cmd.cli_ctx, RecoveryServicesBackupClient,
-                                                    subscription_id=target_subscription).backup_workload_items
-    items = workload_items_client.list(vault_name, resource_group_name, fabric_name, container_name, filter_string)
+    workload_items_client = get_mgmt_service_client(
+        cmd.cli_ctx, RecoveryServicesBackupClient,
+        subscription_id=target_subscription).backup_workload_items
+    items = workload_items_client.list(
+        vault_name, resource_group_name, fabric_name, container_name, filter=filter_string)
     return cust_help.get_list_from_paged_response(items)
 
 
@@ -738,16 +839,18 @@ def restore_azure_wl(cmd, client, resource_group_name, vault_name, recovery_conf
     container_id = recovery_config_object['container_id']
     alternate_directory_paths = recovery_config_object['alternate_directory_paths']
     recovery_mode = recovery_config_object['recovery_mode']
+    sql_snapshot = (item_type.lower() == 'sql' and
+                    recovery_mode in ('SnapshotAttachAndRecover', 'SnapshotAttach'))
     filepath = recovery_config_object['filepath']
     attach_and_mount = recovery_config_object['attach_and_mount']
     identity_arm_id = recovery_config_object['identity_arm_id']
     snapshot_instance_resource_group = recovery_config_object['snapshot_instance_resource_group']
 
     item = common.show_item(cmd, backup_protected_items_cf(cmd.cli_ctx), resource_group_name, vault_name,
-                            container_uri, item_uri, "AzureWorkload")
+                            container_uri, item_uri, "AzureWorkload",
+                            use_secondary_region=use_secondary_region if sql_snapshot else None)
     cust_help.validate_item(item)
     validate_wl_restore(item, item_type, restore_mode, recovery_mode)
-
     trigger_restore_properties = _get_restore_request_instance(item_type, log_point_in_time, None)
     if log_point_in_time is None:
         recovery_point = common.show_recovery_point(cmd, recovery_points_cf(cmd.cli_ctx), resource_group_name,
@@ -778,7 +881,7 @@ def restore_azure_wl(cmd, client, resource_group_name, vault_name, recovery_conf
     trigger_restore_properties.recovery_type = restore_mode
 
     # Get target vm id
-    if container_id is not None:
+    if container_id is not None and (not sql_snapshot or restore_mode == 'AlternateLocation'):
         target_container_name = cust_help.get_protection_container_uri_from_id(container_id)
         target_resource_group = cust_help.get_resource_group_from_id(container_id)
         target_vault_name = cust_help.get_vault_from_arm_id(container_id)
@@ -787,7 +890,8 @@ def restore_azure_wl(cmd, client, resource_group_name, vault_name, recovery_conf
                                                     subscription_id=target_subscription).backup_protection_containers
         target_container = common.show_container(cmd, containers_client, target_container_name, target_resource_group,
                                                  target_vault_name, 'AzureWorkload')
-        setattr(trigger_restore_properties, 'target_virtual_machine_id', target_container.properties.source_resource_id)
+        setattr(trigger_restore_properties, 'target_virtual_machine_id', cust_help.get_model_property(
+            target_container.properties, 'source_resource_id', 'sourceResourceId'))
 
     if restore_mode == 'AlternateLocation':
         if recovery_mode != "FileRecovery":
@@ -795,7 +899,7 @@ def restore_azure_wl(cmd, client, resource_group_name, vault_name, recovery_conf
             setattr(trigger_restore_properties, 'target_info', TargetRestoreInfo(overwrite_option='Overwrite',
                                                                                  database_name=database_name,
                                                                                  container_id=container_id))
-            if 'sql' in item_type.lower():
+            if 'sql' in item_type.lower() and not sql_snapshot:
                 directory_map = []
                 for i in alternate_directory_paths:
                     directory_map.append(SQLDataDirectoryMapping(mapping_type=i[0], source_path=i[1],
@@ -807,17 +911,21 @@ def restore_azure_wl(cmd, client, resource_group_name, vault_name, recovery_conf
             setattr(trigger_restore_properties, 'target_info', target_info)
             trigger_restore_properties.recovery_mode = recovery_mode
 
-    if log_point_in_time is not None:
+    if log_point_in_time is not None and not sql_snapshot:
         log_point_in_time = datetime_type(log_point_in_time)
         time_range_list = _get_log_time_range(cmd, resource_group_name, vault_name, item, use_secondary_region)
         validate_log_point_in_time(log_point_in_time, time_range_list)
         setattr(trigger_restore_properties, 'point_in_time', log_point_in_time)
 
-    if 'sql' in item_type.lower():
+    if sql_snapshot:
+        _apply_sql_snapshot_restore(cmd, trigger_restore_properties, recovery_config_object,
+                                    item, resource_group_name, vault_name, use_secondary_region)
+    elif 'sql' in item_type.lower():
         setattr(trigger_restore_properties, 'should_use_alternate_target_location', True)
-        setattr(trigger_restore_properties, 'is_non_recoverable', False)
+        setattr(trigger_restore_properties, 'is_non_recoverable',
+                recovery_config_object.get('no_recovery_mode', False))
 
-    if recovery_mode == 'SnapshotAttachAndRecover' or recovery_mode == 'SnapshotAttach':
+    if not sql_snapshot and recovery_mode in ('SnapshotAttachAndRecover', 'SnapshotAttach'):
         trigger_restore_properties.recovery_mode = recovery_mode
         if snapshot_instance_resource_group is None:
             target_resource_group_name = container_id.split('/')[4]
@@ -869,8 +977,10 @@ def restore_azure_wl(cmd, client, resource_group_name, vault_name, recovery_conf
                                                       item_uri, recovery_point_id, aad_result).properties
         crr_client = cross_region_restore_cf(cmd.cli_ctx)
         trigger_restore_properties.region = azure_region
-        trigger_crr_request = CrossRegionRestoreRequest(cross_region_restore_access_details=crr_access_token,
-                                                        restore_request=trigger_restore_properties)
+        # Primary and passive SDK models use different serializers; pass the primary wire payload intact.
+        payload = CrossRegionRestoreRequest(cross_region_restore_access_details=crr_access_token).serialize()
+        payload['restoreRequest'] = trigger_restore_properties.as_dict()
+        trigger_crr_request = BytesIO(json.dumps(payload).encode('utf-8'))
         result = crr_client.begin_trigger(azure_region, trigger_crr_request, cls=cust_help.get_pipeline_response,
                                           polling=False).result()
         return cust_help.track_backup_crr_job(cmd.cli_ctx, result, azure_region, vault.id)
@@ -894,7 +1004,8 @@ def restore_azure_wl(cmd, client, resource_group_name, vault_name, recovery_conf
 def show_recovery_config(cmd, client, resource_group_name, vault_name, restore_mode, container_name, item_name,
                          rp_name, target_item, target_item_name, log_point_in_time, from_full_rp_name,
                          filepath, target_container, target_resource_group, target_vault_name, target_subscription,
-                         workload_type, attach_and_mount, identity_arm_id, snapshot_instance_resource_group):
+                         workload_type, attach_and_mount, identity_arm_id, snapshot_instance_resource_group,
+                         recovery_mode=None, no_recovery_mode=False, source_item=None):
     if log_point_in_time is not None:
         datetime_type(log_point_in_time)
 
@@ -917,11 +1028,24 @@ def show_recovery_config(cmd, client, resource_group_name, vault_name, restore_m
             Log point in time or recovery point name must be provided.
             """)
 
-    item = common.show_item(cmd, backup_protected_items_cf(cmd.cli_ctx), resource_group_name, vault_name,
-                            container_name, item_name, "AzureWorkload")
+    item = source_item
+    if item is None:
+        item = common.show_item(cmd, backup_protected_items_cf(cmd.cli_ctx), resource_group_name, vault_name,
+                                container_name, item_name, "AzureWorkload")
     cust_help.validate_item(item)
     item_type = item.properties.workload_type
     item_name = item.name
+    if recovery_mode is not None and not cust_help.is_sql(item_type):
+        raise ArgumentUsageError("--recovery-mode is only supported for SQL snapshot restores.")
+    if no_recovery_mode and not cust_help.is_sql(item_type):
+        raise ArgumentUsageError("--no-recovery-mode is only supported for SQL restores.")
+    if item_type == 'SQLInstance' or recovery_mode is not None:
+        if attach_and_mount is not None:
+            raise ArgumentUsageError("--attach-and-mount is only supported for HANA snapshot restores.")
+        return _get_sql_snapshot_recovery_config(
+            client, resource_group_name, vault_name, item, restore_mode, rp_name, log_point_in_time,
+            target_item, target_item_name, target_container, recovery_mode or 'SnapshotAttachAndRecover',
+            no_recovery_mode, identity_arm_id, snapshot_instance_resource_group)
 
     if not cust_help.is_sql(item_type) and not cust_help.is_hana(item_type) and not cust_help.is_sapase(item_type):
         raise CLIError(
@@ -959,16 +1083,33 @@ def show_recovery_config(cmd, client, resource_group_name, vault_name, restore_m
     if 'sql' in item_type.lower() and restore_mode == 'AlternateWorkloadRestore':
         items = list_workload_items(cmd, target_vault_name, target_resource_group, target_subscription,
                                     target_container.name)
+        target_friendly_name = cust_help.get_model_property(
+            target_item.properties, 'friendly_name', 'friendlyName')
+        target_server_name = cust_help.get_model_property(
+            target_item.properties, 'server_name', 'serverName')
         for titem in items:
-            if titem.properties.friendly_name == target_item.properties.friendly_name:
-                if titem.properties.server_name == target_item.properties.server_name:
-                    for path in recovery_point.properties.extended_info.data_directory_paths:
-                        target_path = cust_help.get_target_path(path.type, path.path, path.logical_name,
-                                                                titem.properties.data_directory_paths)
-                        alternate_directory_paths.append((path.type, path.path, path.logical_name, target_path))
+            if cust_help.get_model_property(
+                    titem.properties, 'friendly_name', 'friendlyName') == target_friendly_name:
+                if cust_help.get_model_property(
+                        titem.properties, 'server_name', 'serverName') == target_server_name:
+                    extended_info = cust_help.get_model_property(
+                        recovery_point.properties, 'extended_info', 'extendedInfo')
+                    data_directory_paths = cust_help.get_model_property(
+                        extended_info, 'data_directory_paths', 'dataDirectoryPaths')
+                    target_data_directory_paths = cust_help.get_model_property(
+                        titem.properties, 'data_directory_paths', 'dataDirectoryPaths')
+                    for path in data_directory_paths:
+                        path_type = cust_help.get_model_property(path, 'type', 'type')
+                        source_path = cust_help.get_model_property(path, 'path', 'path')
+                        logical_name = cust_help.get_model_property(path, 'logical_name', 'logicalName')
+                        target_path = cust_help.get_target_path(
+                            path_type, source_path, logical_name, target_data_directory_paths)
+                        alternate_directory_paths.append(
+                            (path_type, source_path, logical_name, target_path))
     db_name = None
     if restore_mode == 'AlternateWorkloadRestore':
-        friendly_name = target_item.properties.friendly_name
+        friendly_name = cust_help.get_model_property(
+            target_item.properties, 'friendly_name', 'friendlyName')
         db_name = friendly_name + '/' + target_item_name
 
     container_id = None
@@ -996,7 +1137,8 @@ def show_recovery_config(cmd, client, resource_group_name, vault_name, restore_m
         'log_point_in_time': log_point_in_time,
         'item_type': 'SQL' if 'sql' in item_type.lower() else 'SAPASE' if 'sapase' in item_type.lower() else 'SAPHana',
         'workload_type': item_type,
-        'source_resource_id': item.properties.source_resource_id,
+        'source_resource_id': cust_help.get_model_property(
+            item.properties, 'source_resource_id', 'sourceResourceId'),
         'database_name': db_name,
         'container_id': container_id,
         'recovery_mode': recovery_mode,
@@ -1004,7 +1146,228 @@ def show_recovery_config(cmd, client, resource_group_name, vault_name, restore_m
         'alternate_directory_paths': alternate_directory_paths,
         'attach_and_mount': attach_and_mount,
         'identity_arm_id': identity_arm_id,
-        'snapshot_instance_resource_group': snapshot_instance_resource_group}
+        'snapshot_instance_resource_group': snapshot_instance_resource_group,
+        'no_recovery_mode': no_recovery_mode}
+
+
+def _get_sql_recovery_point_extended_info(point):
+    info = cust_help.get_model_property(point.properties, 'extended_info', 'extendedInfo')
+    if info is None:
+        return None
+    return AzureWorkloadSQLRecoveryPointExtendedInfo(
+        included_databases=cust_help.get_model_property(info, 'included_databases', 'includedDatabases'),
+        snapshot_recovery_point_info=cust_help.get_model_property(
+            info, 'snapshot_recovery_point_info', 'snapshotRecoveryPointInfo'))
+
+
+def _get_sql_snapshot_recovery_config(client, resource_group_name, vault_name, item, restore_mode,
+                                      rp_name, log_point_in_time, target_item, target_item_name, target_container,
+                                      recovery_mode, no_recovery_mode, identity_arm_id, snapshot_resource_group):
+    if not snapshot_resource_group or not identity_arm_id:
+        raise RequiredArgumentMissingError("SQL snapshot restores require --snapshot-rg and --identity-arm-id.")
+    if restore_mode not in ('OriginalWorkloadRestore', 'AlternateWorkloadRestore'):
+        raise ArgumentUsageError("SQL snapshot restores require OriginalWorkloadRestore or AlternateWorkloadRestore.")
+    if rp_name is None and log_point_in_time is None:
+        raise RequiredArgumentMissingError("Provide --rp-name or --log-point-in-time.")
+    if item.properties.workload_type == 'SQLInstance' and rp_name is None:
+        raise RequiredArgumentMissingError(
+            "Instance snapshot restore requires --rp-name, including point-in-time restore.")
+    container_uri = cust_help.get_protection_container_uri_from_id(item.id)
+    if rp_name is None:
+        filters = cust_help.get_filter_string({
+            'restorePointQueryType': 'Snapshot', 'getLatestRPOnly': True, 'extendedInfo': True,
+            'endDate': datetime_type(log_point_in_time)})
+        points = list(client.list(vault_name, resource_group_name, fabric_name, container_uri, item.name,
+                                  filter=filters))
+        if len(points) != 1:
+            raise ResourceNotFoundError("A unique base snapshot was not found for the selected point in time.")
+        snapshot_name = points[0].name
+    else:
+        snapshot_name = rp_name
+    point = client.get(vault_name, resource_group_name, fabric_name, container_uri, item.name, snapshot_name)
+    info = _get_sql_recovery_point_extended_info(point)
+    snapshot_info = info.snapshot_recovery_point_info if info is not None else None
+    if snapshot_info is None:
+        raise InvalidArgumentValueError("The selected recovery point does not contain SQL snapshot metadata.")
+
+    instance_name = item.name.split(';')[1]
+    timestamp = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
+    is_alternate = restore_mode == 'AlternateWorkloadRestore'
+    if is_alternate:
+        _check_none_and_many(target_item, "Target Item")
+        database_name = target_item_name
+        if database_name is None:
+            database_name = ('*' if item.properties.workload_type == 'SQLInstance'
+                             else item.name.split(';')[-1]) + '_restored_' + timestamp
+        target_instance = cust_help.get_model_property(target_item.properties, 'friendly_name', 'friendlyName')
+        database_name = target_instance + '/' + database_name
+        container_id = '/'.join(target_item.id.split('/')[:-2])
+    else:
+        database_name = None
+        container_id = '/'.join(item.id.split('/')[:-2])
+    if target_container is not None and target_container.id.lower() != container_id.lower():
+        raise InvalidArgumentValueError("The target instance does not belong to the selected target container.")
+    physical_paths = []
+    mapping_type = 'DiskDrives' if log_point_in_time is not None or recovery_mode == 'SnapshotAttach' else 'Data'
+    for filesystem in snapshot_info.source_filesystem_info or []:
+        for access_path in filesystem.access_paths or []:
+            physical_paths.append({
+                'mapping_type': mapping_type,
+                'source_logical_name': None if recovery_mode == 'SnapshotAttach' else instance_name,
+                'source_path': access_path,
+                'target_path': ''})
+    return {
+        'restore_mode': 'AlternateLocation' if is_alternate else 'OriginalLocation',
+        'container_uri': container_uri,
+        'item_uri': item.name,
+        'recovery_point_id': rp_name or 'DefaultRangeRecoveryPoint',
+        'base_snapshot_recovery_point_id': snapshot_name,
+        'log_point_in_time': log_point_in_time,
+        'item_type': 'SQL',
+        'workload_type': item.properties.workload_type,
+        'source_resource_id': cust_help.get_model_property(
+            item.properties, 'source_resource_id', 'sourceResourceId'),
+        'database_name': database_name,
+        'container_id': container_id,
+        'recovery_mode': recovery_mode,
+        'filepath': None,
+        'alternate_directory_paths': None,
+        'attach_and_mount': None,
+        'identity_arm_id': identity_arm_id,
+        'snapshot_instance_resource_group': snapshot_resource_group,
+        'no_recovery_mode': no_recovery_mode,
+        'target_physical_path': physical_paths,
+        'disks_to_detach_on_clash': [],
+        'target_directory_mapping': {}}
+
+
+def _get_snapshot_identity(cmd, identity_arm_id):
+    if not isinstance(identity_arm_id, str) or not is_valid_resource_id(identity_arm_id):
+        raise InvalidArgumentValueError("Provide a valid user-assigned identity ARM ID using --identity-arm-id.")
+    identity = parse_resource_id(identity_arm_id)
+    if (identity.get('namespace', '').lower() != 'microsoft.managedidentity' or
+            identity.get('type', '').lower() != 'userassignedidentities' or identity.get('child_name_1')):
+        raise InvalidArgumentValueError("--identity-arm-id must identify a user-assigned managed identity.")
+    client = get_mgmt_service_client(
+        cmd.cli_ctx, ResourceType.MGMT_MSI, subscription_id=identity['subscription']).user_assigned_identities
+    details = client.get(resource_group_name=identity['resource_group'], resource_name=identity['name'])
+    if not details.client_id or not details.principal_id:
+        raise InvalidArgumentValueError("The user-assigned identity has no client ID or principal ID.")
+    return UserAssignedManagedIdentityDetails(
+        identity_arm_id=identity_arm_id, identity_name=identity['name'],
+        user_assigned_identity_properties=UserAssignedIdentityProperties(
+            client_id=details.client_id, principal_id=details.principal_id))
+
+
+def _apply_sql_snapshot_restore(cmd, request, config, item, resource_group_name, vault_name,
+                                use_secondary_region=False):
+    info = None
+    if use_secondary_region:
+        snapshot_name = config['recovery_point_id']
+        if snapshot_name == 'DefaultRangeRecoveryPoint':
+            snapshot_name = config.get('base_snapshot_recovery_point_id')
+        if not isinstance(snapshot_name, str) or not snapshot_name.strip():
+            raise RequiredArgumentMissingError(
+                "SQL snapshot cross-region restore requires a base snapshot recovery point. "
+                "Regenerate the configuration using backup recoveryconfig show.")
+        point = recovery_points_crr_cf(cmd.cli_ctx).get(
+            vault_name, resource_group_name, fabric_name, config['container_uri'], config['item_uri'], snapshot_name)
+        info = _get_sql_recovery_point_extended_info(point)
+        if info is None or info.snapshot_recovery_point_info is None:
+            raise InvalidArgumentValueError(
+                "The selected secondary-region recovery point does not contain SQL snapshot metadata.")
+    snapshot_resource_group = config.get('snapshot_instance_resource_group')
+    if not isinstance(snapshot_resource_group, str) or not snapshot_resource_group.strip():
+        raise RequiredArgumentMissingError(
+            "SQL snapshot recovery config must specify snapshot_instance_resource_group.")
+    no_recovery = config.get('no_recovery_mode', False)
+    if not isinstance(no_recovery, bool):
+        raise InvalidArgumentValueError("no_recovery_mode must be a JSON boolean.")
+    request.recovery_mode = config['recovery_mode']
+    request.source_resource_id = config['source_resource_id']
+    request.should_use_alternate_target_location = config['restore_mode'] == 'AlternateLocation'
+    request.is_non_recoverable = no_recovery
+    request.target_resource_group_name = snapshot_resource_group
+    request.user_assigned_managed_identity_details = _get_snapshot_identity(cmd, config.get('identity_arm_id'))
+    mappings = config.get('target_physical_path', [])
+    if not isinstance(mappings, list):
+        raise InvalidArgumentValueError("target_physical_path must be a JSON array.")
+    directory_paths = []
+    for mapping in mappings:
+        if (not isinstance(mapping, dict) or not isinstance(mapping.get('source_path'), str) or
+                not mapping['source_path'] or not isinstance(mapping.get('target_path'), str) or
+                mapping.get('mapping_type') not in ('Data', 'DiskDrives')):
+            raise InvalidArgumentValueError(
+                "Each target_physical_path entry requires mapping_type, source_path and target_path.")
+        if mapping['target_path']:
+            directory_paths.append(SQLDataDirectoryMapping(
+                mapping_type=mapping['mapping_type'], source_path=mapping['source_path'],
+                source_logical_name=mapping.get('source_logical_name'), target_path=mapping['target_path']))
+    request.alternate_directory_paths = directory_paths or None
+    disks = config.get('disks_to_detach_on_clash', [])
+    if not isinstance(disks, list):
+        raise InvalidArgumentValueError("disks_to_detach_on_clash must be a JSON array of disk ARM IDs.")
+    for disk in disks:
+        if not isinstance(disk, str) or not is_valid_resource_id(disk):
+            raise InvalidArgumentValueError("disks_to_detach_on_clash must contain valid disk ARM IDs.")
+        resource = parse_resource_id(disk)
+        if (resource.get('namespace', '').lower() != 'microsoft.compute' or
+                resource.get('type', '').lower() != 'disks' or resource.get('child_name_1')):
+            raise InvalidArgumentValueError("disks_to_detach_on_clash must identify managed disks.")
+    if disks:
+        request.snapshot_restore_parameters = SnapshotRestoreParameters(disks_to_detach_on_clash=disks)
+    directory_mapping = config.get('target_directory_mapping', {})
+    if (not isinstance(directory_mapping, dict) or
+            any(not isinstance(k, str) or not k or not isinstance(v, str) or not v
+                for k, v in directory_mapping.items())):
+        raise InvalidArgumentValueError("target_directory_mapping must map nonempty names to directory paths.")
+    if directory_mapping and (request.recovery_mode != 'SnapshotAttach' or
+                              config['restore_mode'] != 'AlternateLocation'):
+        raise ArgumentUsageError("target_directory_mapping requires alternate-location SnapshotAttach recovery.")
+    if request.recovery_mode == 'SnapshotAttach' and config['restore_mode'] == 'AlternateLocation':
+        request.target_info = TargetRestoreInfo(container_id=config['container_id'])
+        if directory_mapping:
+            # The service supports this field, but it is not yet in the generated SDK model.
+            request.target_info['targetDirectoryMapping'] = directory_mapping
+    if config['log_point_in_time'] is not None:
+        point_in_time = datetime_type(config['log_point_in_time'])
+        if item.properties.workload_type == 'SQLInstance':
+            if not use_secondary_region:
+                point = recovery_points_cf(cmd.cli_ctx).get(
+                    vault_name, resource_group_name, fabric_name, config['container_uri'],
+                    config['item_uri'], config['recovery_point_id'])
+                info = _get_sql_recovery_point_extended_info(point)
+            databases = info.included_databases if info is not None else None
+            if not databases:
+                raise InvalidArgumentValueError("The snapshot recovery point has no included databases for log replay.")
+            datasource_id = cust_help.get_model_property(
+                item.properties, 'protected_item_data_source_id', 'protectedItemDataSourceId')
+            if not datasource_id:
+                raise InvalidArgumentValueError("The SQL instance has no ProtectedItemDataSourceId for log queries.")
+            items = common.list_items(cmd, backup_protected_items_cf(cmd.cli_ctx), resource_group_name,
+                                      vault_name, workload_type='MSSQL', container_name=config['container_uri'],
+                                      container_type='AzureWorkload', use_secondary_region=use_secondary_region)
+            for database in databases:
+                matching_items = [
+                    candidate for candidate in items
+                    if cust_help.get_model_property(
+                        candidate.properties, 'protected_item_data_source_id', 'protectedItemDataSourceId') ==
+                    database.datasource_id]
+                if not matching_items:
+                    matching_items = [
+                        candidate for candidate in items
+                        if cust_help.get_model_property(
+                            candidate.properties, 'friendly_name', 'friendlyName') == database.datasource_name]
+                database_item = cust_help.get_none_one_or_many(matching_items)
+                _check_none_and_many(database_item, "Included database " + database.datasource_name)
+                ranges = _get_log_time_range(
+                    cmd, resource_group_name, vault_name, database_item, use_secondary_region,
+                    config['recovery_point_id'], datasource_id, 'SnapshotAttachAndRecover')
+                validate_log_point_in_time(point_in_time, ranges)
+        else:
+            ranges = _get_log_time_range(cmd, resource_group_name, vault_name, item, use_secondary_region)
+            validate_log_point_in_time(point_in_time, ranges)
+        request.point_in_time = point_in_time
 
 
 def _fetch_nodes_list_and_auto_protection_policy(cmd, paged_items, resource_group_name, vault_name,
@@ -1019,26 +1382,30 @@ def _fetch_nodes_list_and_auto_protection_policy(cmd, paged_items, resource_grou
     for item in paged_items:
         item_id = item.id
         protectable_item_type = item.properties.protectable_item_type
-        protectable_item_name = item.properties.friendly_name
+        protectable_item_name = cust_help.get_model_property(
+            item.properties, 'friendly_name', 'friendlyName')
         container_name = cust_help.get_protection_container_uri_from_id(item_id)
 
         # fetch AutoProtectionPolicy for SQLInstance and SQLAG
         if protectable_item_type and protectable_item_type.lower() in ['sqlinstance', 'sqlavailabilitygroupcontainer']:
-            setattr(item.properties, "auto_protection_policy", None)
+            cust_help.set_model_property(
+                item.properties, "auto_protection_policy", "autoProtectionPolicy", None)
             filter_string = cust_help.get_filter_string({
                 'backupManagementType': "AzureWorkload",
                 'itemType': protectable_item_type,
                 'itemName': protectable_item_name,
                 'parentName': container_name})
-            protection_intents = protection_intent_client.list(vault_name, resource_group_name, filter_string)
+            protection_intents = protection_intent_client.list(vault_name, resource_group_name, filter=filter_string)
             paged_protection_intents = cust_help.get_list_from_paged_response(protection_intents)
 
             if paged_protection_intents:
-                item.properties.auto_protection_policy = paged_protection_intents[0].properties.policy_id
+                cust_help.set_model_property(
+                    item.properties, "auto_protection_policy", "autoProtectionPolicy",
+                    paged_protection_intents[0].properties.policy_id)
 
         # fetch NodesList for SQLAG
         if protectable_item_type and protectable_item_type.lower() == 'sqlavailabilitygroupcontainer':
-            setattr(item.properties, "nodes_list", None)
+            cust_help.set_model_property(item.properties, "nodes_list", "nodesList", None)
             container = None
             try:
                 container = protection_containers_client.get(vault_name, resource_group_name, fabric_name,
@@ -1046,25 +1413,35 @@ def _fetch_nodes_list_and_auto_protection_policy(cmd, paged_items, resource_grou
             except:  # pylint: disable=bare-except
                 continue
             if container and container.properties.extended_info:
-                item.properties.nodes_list = container.properties.extended_info.nodes_list
+                cust_help.set_model_property(
+                    item.properties, "nodes_list", "nodesList", container.properties.extended_info.nodes_list)
 
 
-def _get_log_time_range(cmd, resource_group_name, vault_name, item, use_secondary_region):
+def _get_log_time_range(cmd, resource_group_name, vault_name, item, use_secondary_region,
+                        base_snapshot_recovery_point_id=None, base_recovery_point_datasource_id=None,
+                        recovery_mode=None):
     container_uri = cust_help.get_protection_container_uri_from_id(item.id)
     item_uri = cust_help.get_protected_item_uri_from_id(item.id)
 
     filter_string = cust_help.get_filter_string({
-        'restorePointQueryType': 'Log'})
+        'restorePointQueryType': 'Log',
+        'baseSnapshotRPId': base_snapshot_recovery_point_id,
+        'baseRPDatasourceId': base_recovery_point_datasource_id,
+        'recoveryMode': recovery_mode})
 
     client = recovery_points_cf(cmd.cli_ctx)
     if use_secondary_region:
         client = recovery_points_crr_cf(cmd.cli_ctx)
 
     # Get recovery points
-    recovery_points = client.list(vault_name, resource_group_name, fabric_name, container_uri, item_uri, filter_string)
+    recovery_points = client.list(
+        vault_name, resource_group_name, fabric_name, container_uri, item_uri, filter=filter_string)
     paged_recovery_points = cust_help.get_none_one_or_many(cust_help.get_list_from_paged_response(recovery_points))
     _check_none_and_many(paged_recovery_points, "Log time range")
-    return paged_recovery_points.properties.time_ranges
+    ranges = cust_help.get_model_property(paged_recovery_points.properties, 'time_ranges', 'timeRanges')
+    if not ranges:
+        raise InvalidArgumentValueError("The selected log recovery point does not contain time ranges.")
+    return [PointInTimeRange(time_range) if isinstance(time_range, dict) else time_range for time_range in ranges]
 
 
 def _get_restore_request_instance(item_type, log_point_in_time, rehydration_priority):
@@ -1097,6 +1474,8 @@ def _get_restore_request_instance(item_type, log_point_in_time, rehydration_prio
 
 
 def _get_protected_item_instance(item_type):
+    if item_type.lower() == "sqlinstance":
+        return AzureVmWorkloadSQLInstanceProtectedItem()
     if item_type.lower() == "saphanadatabase":
         return AzureVmWorkloadSAPHanaDatabaseProtectedItem()
     if item_type.lower() == "sapasedatabase":
@@ -1134,8 +1513,7 @@ def _get_protectable_container_name(cmd, resource_group_name, vault_name, resour
     containers = list_protectable_containers(cmd, resource_group_name, vault_name)
     container_name = None
     for container in containers:
-        container_resource_id = cust_help.get_resource_id(container.properties.container_id)
-        if container_resource_id.lower() == cust_help.get_resource_id(resource_id).lower():
+        if container.properties.container_id.lower() == resource_id.lower():
             container_name = container.name
             break
     return container_name

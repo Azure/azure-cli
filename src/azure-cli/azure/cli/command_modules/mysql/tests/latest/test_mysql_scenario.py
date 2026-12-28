@@ -16,6 +16,7 @@ from azure.cli.testsdk.base import execute
 from azure.cli.testsdk.scenario_tests.const import ENV_LIVE_TEST
 from azure.cli.testsdk.preparers import AbstractPreparer, SingleValueReplacer, StorageAccountPreparer
 from azure.core.exceptions import HttpResponseError
+from knack.util import CLIError
 from ..._client_factory import cf_mysql_flexible_private_dns_zone_suffix_operations
 from ..._network import prepare_private_dns_zone
 from ...custom import DbContext as MysqlDbContext, _determine_iops
@@ -40,6 +41,9 @@ SERVER_NAME_PREFIX = 'azuredbclitest-'
 SERVER_NAME_MAX_LENGTH = 20
 DEFAULT_LOCATION = "northeurope"
 DEFAULT_PAIRED_LOCATION = "westeurope"
+# BYOK test needs Standard_D2ds_v4 with geo-redundant backup in both regions of the pair
+BYOK_LOCATION = "westus2"
+BYOK_PAIRED_LOCATION = "westcentralus"
 DEFAULT_GENERAL_PURPOSE_SKU = "Standard_D2ds_v4"
 DEFAULT_MEMORY_OPTIMIZED_SKU = "Standard_E4ads_v5"
 RESOURCE_RANDOM_NAME = "clirecording"
@@ -132,11 +136,12 @@ class FlexibleServerMgmtScenarioTest(ScenarioTest):
         self._test_flexible_server_gtid_reset('mysql', resource_group)
 
     @AllowLargeResponse()
-    @ResourceGroupPreparer(location=DEFAULT_LOCATION)
-    @KeyVaultPreparer(name_prefix='rdbmsvault', parameter_name='vault_name', location=DEFAULT_PAIRED_LOCATION, additional_params='--enable-purge-protection true --retention-days 90 --enable-rbac-authorization false')
-    @KeyVaultPreparer(name_prefix='rdbmsvault', parameter_name='backup_vault_name', location=DEFAULT_LOCATION, additional_params='--enable-purge-protection true --retention-days 90 --enable-rbac-authorization false')
+    @ResourceGroupPreparer(location=BYOK_LOCATION)
+    @KeyVaultPreparer(name_prefix='rdbmsvault', parameter_name='vault_name', location=BYOK_PAIRED_LOCATION, additional_params='--enable-purge-protection true --retention-days 90 --enable-rbac-authorization false')
+    @KeyVaultPreparer(name_prefix='rdbmsvault', parameter_name='backup_vault_name', location=BYOK_LOCATION, additional_params='--enable-purge-protection true --retention-days 90 --enable-rbac-authorization false')
     def test_mysql_flexible_server_byok_mgmt(self, resource_group, vault_name, backup_vault_name):
-        self._test_flexible_server_byok_mgmt('mysql', resource_group, vault_name, backup_vault_name)
+        self._test_flexible_server_byok_mgmt('mysql', resource_group, vault_name, backup_vault_name,
+                                             location=BYOK_LOCATION, backup_location=BYOK_PAIRED_LOCATION)
 
 
     def _test_flexible_server_mgmt(self, database_engine, resource_group):
@@ -224,7 +229,8 @@ class FlexibleServerMgmtScenarioTest(ScenarioTest):
         self.assertIn('ado.net', connection_string['connectionStrings'])
 
         self.cmd('{} flexible-server list-skus -l {}'.format(database_engine, location),
-                 checks=[JMESPathCheck('type(@)', 'array')])
+                 checks=[JMESPathCheck('type(@)', 'array'),
+                         JMESPathCheck('length(@) > `0`', True)])
 
         self.cmd('{} flexible-server delete -g {} -n {} --yes'.format(database_engine, resource_group, server_name), checks=NoneCheck())
 
@@ -722,7 +728,8 @@ class FlexibleServerMgmtScenarioTest(ScenarioTest):
         self.cmd('{} flexible-server delete -g {} -n {} --yes'.format(database_engine, resource_group, target_server))
 
 
-    def _test_flexible_server_byok_mgmt(self, database_engine, resource_group, vault_name, backup_vault_name=None):
+    def _test_flexible_server_byok_mgmt(self, database_engine, resource_group, vault_name, backup_vault_name=None,
+                                        location=DEFAULT_LOCATION, backup_location=DEFAULT_PAIRED_LOCATION):
         key_name = self.create_random_name('rdbmskey', 32)
         identity_name = self.create_random_name('identity', 32)
         backup_key_name = self.create_random_name('rdbmskey', 32)
@@ -733,13 +740,23 @@ class FlexibleServerMgmtScenarioTest(ScenarioTest):
         backup_name = self.create_random_name(SERVER_NAME_PREFIX, SERVER_NAME_MAX_LENGTH)
         tier = 'GeneralPurpose'
         sku_name = DEFAULT_GENERAL_PURPOSE_SKU
-        location = DEFAULT_LOCATION
-        backup_location = DEFAULT_PAIRED_LOCATION
         replication_role = 'Replica'
 
-        user = self.cmd('ad signed-in-user show').get_output_in_json()
+        try:
+            # In interactive/delegated auth, `az ad signed-in-user show` returns the signed-in user.
+            user = self.cmd('ad signed-in-user show').get_output_in_json()
+            caller_object_id = user['id']
+        except (CLIError, HttpResponseError):
+            # `az ad signed-in-user show` calls Graph /me which is delegated-only. Under
+            # service-principal/OIDC auth (as used in live-test CI pipelines), the Graph API
+            # returns an HTTP 400. The role module's graph_err_handler converts the raw
+            # GraphError into a CLIError, which is what the test SDK re-raises here.
+            # Fall back to resolving the caller's object ID via `az ad sp show`.
+            account = self.cmd('account show').get_output_in_json()
+            sp_client_id = account['user']['name']
+            caller_object_id = self.cmd('ad sp show --id {}'.format(sp_client_id)).get_output_in_json()['id']
 
-        self.cmd('keyvault set-policy --name {} --object-id {} --key-permissions all'.format(vault_name, user['id']))
+        self.cmd('keyvault set-policy --name {} --object-id {} --key-permissions all'.format(vault_name, caller_object_id))
 
         key = self.cmd('keyvault key create --name {} -p software --vault-name {}'
                        .format(key_name, vault_name)).get_output_in_json()

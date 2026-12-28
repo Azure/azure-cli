@@ -18,7 +18,8 @@ from azure.cli.core.util import \
      open_page_in_browser, can_launch_browser, handle_exception, ConfiguredDefaultSetter, send_raw_request,
      should_disable_connection_verify, parse_proxy_resource_id, get_az_user_agent, get_az_rest_user_agent,
      _get_parent_proc_name, is_wsl, run_cmd, run_az_cmd, roughly_parse_command, is_same_origin,
-     _is_wsl_interop_enabled, _open_url_in_wsl_browser, wsl_browser_open)
+     _is_wsl_interop_enabled, _open_url_in_wsl_browser, wsl_browser_open,
+     get_safe_executable_path, get_python_module_cmd, get_latest_version_from_ame_storage)
 from azure.cli.core.mock import DummyCli
 
 
@@ -488,6 +489,62 @@ class TestUtils(unittest.TestCase):
         self.assertFalse(is_same_origin('', endpoint))
         self.assertFalse(is_same_origin('https://management.azure.com/path', 'not a url'))
 
+    def test_normalize_url(self):
+        from azure.cli.core.util import normalize_url
+
+        # Already normalized URLs are unchanged
+        for url in ['https://management.azure.com/',
+                    'https://management.azure.com/subscriptions/01/resourceGroups/rg?api-version=2021-04-01']:
+            self.assertEqual(normalize_url(url), url)
+
+        # Empty path is normalized to '/'
+        self.assertEqual(normalize_url('https://management.azure.com'), 'https://management.azure.com/')
+        # Scheme and host are lowercased
+        self.assertEqual(normalize_url('HTTPS://Management.Azure.COM/Path'), 'https://management.azure.com/Path')
+        # Empty segments are collapsed, so the path can't be read as a protocol-relative URL
+        self.assertEqual(normalize_url('https://management.azure.com//attacker.example/leak'),
+                         'https://management.azure.com/attacker.example/leak')
+        # Dot segments are removed
+        self.assertEqual(normalize_url('https://management.azure.com/a/b/../c'),
+                         'https://management.azure.com/a/c')
+        self.assertEqual(normalize_url('https://management.azure.com/../..//attacker.example/leak'),
+                         'https://management.azure.com/attacker.example/leak')
+        # Backslashes in the authority belong to the path, like in WHATWG URL parsers
+        self.assertEqual(normalize_url('https://management.azure.com\\@attacker.example/leak'),
+                         'https://management.azure.com/@attacker.example/leak')
+        # Control characters are stripped
+        self.assertEqual(normalize_url('https://management.azure.com\t\r\n/path'),
+                         'https://management.azure.com/path')
+        # Percent-encoded characters are preserved as-is
+        self.assertEqual(normalize_url('https://management.azure.com/a%20b'),
+                         'https://management.azure.com/a%20b')
+        # A literal space inside the URL is preserved, only leading/trailing whitespace is trimmed
+        self.assertEqual(normalize_url('  https://management.azure.com/a b  '),
+                         'https://management.azure.com/a b')
+        # Query and fragment are preserved
+        self.assertEqual(normalize_url('https://management.azure.com/a//b?x=1//2#f//g'),
+                         'https://management.azure.com/a/b?x=1//2#f//g')
+
+    def test_is_trusted_cloud_endpoint(self):
+        from azure.cli.core.util import is_trusted_cloud_endpoint
+        from azure.cli.core.mock import DummyCli
+
+        cli_ctx = DummyCli()
+
+        self.assertTrue(is_trusted_cloud_endpoint(
+            'https://management.azure.com/subscriptions/01?api-version=2025-09-01', cli_ctx))
+        # Not a trusted host
+        self.assertFalse(is_trusted_cloud_endpoint('https://management.azure.com.attacker/path', cli_ctx))
+        # Not normalized: the path may be re-interpreted as an authority downstream
+        self.assertFalse(is_trusted_cloud_endpoint('https://management.azure.com//attacker.example/leak', cli_ctx))
+        self.assertFalse(is_trusted_cloud_endpoint('https://management.azure.com/../..//attacker.example', cli_ctx))
+        self.assertFalse(is_trusted_cloud_endpoint(None, cli_ctx))
+        # Braces and userinfo are never part of a trusted endpoint
+        self.assertFalse(is_trusted_cloud_endpoint('https://{x}@management.azure.com/path', cli_ctx))
+        self.assertFalse(is_trusted_cloud_endpoint('https://management.azure.com/{x}/path', cli_ctx))
+        self.assertFalse(is_trusted_cloud_endpoint('https://user@management.azure.com/path', cli_ctx))
+        self.assertFalse(is_trusted_cloud_endpoint('https://user:pass@management.azure.com/path', cli_ctx))
+
     @mock.patch("psutil.Process")
     def test_get_parent_proc_name(self, mock_process_type):
         process = mock_process_type.return_value
@@ -550,6 +607,41 @@ class TestUtils(unittest.TestCase):
         self.assertEqual(output.error, None, "unexpected error when run az cmd")
         self.assertIsInstance(output.result, dict, "unexpected cmd execution result")
         self.assertIn("azure-cli-core", output.result, "unexpected cmd execution result")
+
+
+class TestGetLatestVersionFromAmeStorage(unittest.TestCase):
+
+    @staticmethod
+    def _response(status_code, text=''):
+        return mock.Mock(status_code=status_code, text=text)
+
+    @mock.patch('requests.get', autospec=True)
+    def test_get_version_from_pyproject(self, get_mock):
+        get_mock.return_value = self._response(
+            200, '[project]\nname = "azure-cli-core"\nversion = "2.99.0"\nrequires-python = ">=3.10"\n')
+        self.assertEqual(get_latest_version_from_ame_storage('azure-cli-core'), '2.99.0')
+        get_mock.assert_called_once_with(
+            'https://azcliprod.blob.core.windows.net/cli/azure-cli-core/pyproject.toml', timeout=10)
+
+    @mock.patch('requests.get', autospec=True)
+    def test_fallback_to_setup_py(self, get_mock):
+        get_mock.side_effect = [self._response(404),
+                                self._response(200, 'from setuptools import setup\nVERSION = "1.2.0"\n')]
+        self.assertEqual(get_latest_version_from_ame_storage('azure-cli-telemetry'), '1.2.0')
+        self.assertEqual(get_mock.call_args_list[1][0][0],
+                         'https://azcliprod.blob.core.windows.net/cli/azure-cli-telemetry/setup.py')
+
+    @mock.patch('requests.get', autospec=True)
+    def test_fallback_when_pyproject_has_no_version(self, get_mock):
+        get_mock.side_effect = [self._response(200, '[project]\nname = "azure-cli"\n'),
+                                self._response(200, 'VERSION = "2.92.0"\n')]
+        self.assertEqual(get_latest_version_from_ame_storage(), '2.92.0')
+
+    @mock.patch('requests.get', autospec=True)
+    def test_return_none_on_failure(self, get_mock):
+        get_mock.side_effect = [Exception('connection error'), self._response(500)]
+        self.assertIsNone(get_latest_version_from_ame_storage())
+        self.assertEqual(get_mock.call_count, 2)
 
 
 class TestBase64ToHex(unittest.TestCase):
@@ -738,6 +830,174 @@ class TestHandleException(unittest.TestCase):
         self.assertEqual(roughly_parse_command(['az']), 'az')
         self.assertEqual(roughly_parse_command(['--help']), '')  # Starts with flag
         self.assertEqual(roughly_parse_command(['-h']), '')  # Starts with short flag
+
+class TestSafeExecutablePath(unittest.TestCase):
+    EXE = 'planted.exe' if platform.system() == 'Windows' else 'planted'
+
+    def setUp(self):
+        self._orig_cwd = os.getcwd()
+        self._tmp = tempfile.TemporaryDirectory()
+        self.cwd = self._tmp.name
+        os.chdir(self.cwd)
+        self._make_exe(self.cwd)  # decoy in the CWD
+
+    def tearDown(self):
+        os.chdir(self._orig_cwd)
+        self._tmp.cleanup()
+
+    def _make_exe(self, directory):
+        path = os.path.join(directory, self.EXE)
+        open(path, 'w').close()
+        os.chmod(path, 0o755)
+        return path
+
+    def _resolve(self, *path_dirs):
+        with mock.patch.dict(os.environ, {'PATH': os.pathsep.join(path_dirs)}):
+            return get_safe_executable_path(self.EXE)
+
+    def test_explicit_path_returned_as_is(self):
+        explicit = os.path.join('some', 'dir', 'tool')
+        self.assertEqual(get_safe_executable_path(explicit), explicit)
+
+    def test_cwd_never_resolved(self):
+        self.assertIsNone(self._resolve(self.cwd))
+        self.assertIsNone(self._resolve('.'))
+        if platform.system() == 'Windows':
+            self.assertIsNone(self._resolve(self.cwd.swapcase()))
+
+    def test_trusted_dir_used_after_cwd(self):
+        with tempfile.TemporaryDirectory() as path_dir:
+            target = self._make_exe(path_dir)
+            self.assertEqual(os.path.normcase(self._resolve(self.cwd, path_dir)), os.path.normcase(target))
+
+    def test_unknown_cwd_fails_closed(self):
+        with tempfile.TemporaryDirectory() as path_dir:
+            self._make_exe(path_dir)
+            with mock.patch('os.getcwd', side_effect=OSError):
+                self.assertIsNone(self._resolve(path_dir))
+
+    def test_executable_link_target_is_checked(self):
+        with tempfile.TemporaryDirectory() as path_dir, tempfile.TemporaryDirectory() as other_dir:
+            target = self._make_exe(path_dir)
+            realpath = os.path.realpath
+            for destination in (self.cwd, other_dir):
+                with self.subTest(destination=destination):
+                    def link_target(path):
+                        if path == target:
+                            return os.path.join(destination, self.EXE)
+                        return realpath(path)
+
+                    with mock.patch('os.path.realpath', side_effect=link_target):
+                        resolved = self._resolve(path_dir)
+                    self.assertEqual(resolved, None if destination == self.cwd else target)
+
+    def test_unverifiable_path_is_skipped(self):
+        with tempfile.TemporaryDirectory() as unavailable, tempfile.TemporaryDirectory() as trusted:
+            self._make_exe(unavailable)
+            target = self._make_exe(trusted)
+            samefile = os.path.samefile
+            for error_type in (PermissionError, ValueError):
+                for failed_check in (1, 2):
+                    with self.subTest(error_type=error_type, failed_check=failed_check):
+                        checks = []
+
+                        def directory_identity(first, second):
+                            if os.path.normcase(first) == os.path.normcase(unavailable):
+                                checks.append(first)
+                                if len(checks) == failed_check:
+                                    raise error_type('Cannot verify directory identity')
+                            return samefile(first, second)
+
+                        with mock.patch('os.path.samefile', side_effect=directory_identity):
+                            self.assertEqual(self._resolve(unavailable, trusted), target)
+
+    @unittest.skipUnless(platform.system() == 'Windows', 'Windows only')
+    def test_explicit_extension_does_not_depend_on_pathext(self):
+        with tempfile.TemporaryDirectory() as path_dir:
+            target = self._make_exe(path_dir)
+            with open(target + '.BAT', 'w'):
+                pass
+            for extensions in (None, '', '.BAT;.CMD'):
+                with self.subTest(extensions=extensions), mock.patch.dict(os.environ):
+                    if extensions is None:
+                        os.environ.pop('PATHEXT', None)
+                    else:
+                        os.environ['PATHEXT'] = extensions
+                    self.assertEqual(self._resolve(path_dir), target)
+            os.remove(target)
+            with mock.patch.dict(os.environ, {'PATHEXT': '.BAT;.CMD'}):
+                self.assertIsNone(self._resolve(path_dir))
+
+    @unittest.skipUnless(platform.system() == 'Windows', 'Windows only')
+    def test_root_relative_path_entries_are_skipped(self):
+        with tempfile.TemporaryDirectory() as relative_dir, tempfile.TemporaryDirectory() as trusted:
+            self._make_exe(relative_dir)
+            target = self._make_exe(trusted)
+            root_relative = os.path.splitdrive(relative_dir)[1]
+            self.assertEqual(self._resolve(root_relative, trusted), target)
+
+    @unittest.skipUnless(platform.system() == 'Windows', 'Windows only')
+    def test_cmd_exe_resolves_to_system32(self):
+        resolved = get_safe_executable_path('cmd.exe')
+        self.assertTrue(resolved.lower().endswith(os.path.join('system32', 'cmd.exe')))
+
+
+class TestGetPythonModuleCmd(unittest.TestCase):
+
+    def test_module_in_cwd_is_not_imported(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as cwd:
+            with open(os.path.join(cwd, 'timeit.py'), 'w') as f:
+                f.write("print('SHADOWED')\n")
+            result = subprocess.run(get_python_module_cmd('timeit') + ['-n', '1', 'pass'],
+                                    cwd=cwd, capture_output=True, text=True, check=True)
+        self.assertNotIn('SHADOWED', result.stdout)
+        self.assertIn('loop', result.stdout)
+
+
+# The pip entry scripts only exist in a source checkout, not in installed test packages.
+_ENTRY_SCRIPT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), *[os.pardir] * 5, 'azure-cli'))
+
+
+class TestPipEntryScriptsIgnoreCwd(unittest.TestCase):
+    """The entry scripts must load the installed CLI regardless of the working directory or PYTHONPATH."""
+
+    def _run_from_poisoned_cwd(self, cmd, env, extra_files=None):
+        import subprocess
+        with tempfile.TemporaryDirectory() as cwd:
+            os.makedirs(os.path.join(cwd, 'azure', 'cli'))
+            for name in ('azure/__init__.py', 'azure/cli/__init__.py'):
+                open(os.path.join(cwd, name), 'w').close()
+            with open(os.path.join(cwd, 'azure', 'cli', '__main__.py'), 'w') as f:
+                f.write("print('SHADOWED')\n")
+            for name, content in (extra_files or {}).items():
+                with open(os.path.join(cwd, name), 'w') as f:
+                    f.write(content)
+            env = dict(env, AZURE_CONFIG_DIR=os.path.join(cwd, '.azure'), AZURE_CORE_COLLECT_TELEMETRY='no')
+            return subprocess.run(cmd + ['version'], cwd=cwd, env=env, capture_output=True, text=True, timeout=300)
+
+    @unittest.skipUnless(os.path.isfile(os.path.join(_ENTRY_SCRIPT_DIR, 'az')), 'requires source checkout')
+    def test_az_with_empty_pythonpath(self):
+        env = dict(os.environ, PYTHONPATH='')
+        result = self._run_from_poisoned_cwd([sys.executable, os.path.join(_ENTRY_SCRIPT_DIR, 'az')], env)
+        self.assertNotIn('SHADOWED', result.stdout + result.stderr)
+        self.assertIn('azure-cli-core', result.stdout)
+
+    def test_python_m_child_process_ignores_cwd(self):
+        # Simulates an extension spawning `python -m <module>` after azure.cli.__main__ has run.
+        code = ("import runpy, subprocess, sys\n"
+                "sys.argv = ['az', 'version']\n"
+                "try:\n"
+                "    runpy.run_module('azure.cli', run_name='__main__')\n"
+                "except SystemExit:\n"
+                "    pass\n"
+                "subprocess.run([sys.executable, '-m', 'timeit', '-n', '1', 'pass'])\n")
+        env = {k: v for k, v in os.environ.items() if k.upper() != 'PYTHONSAFEPATH'}
+        result = self._run_from_poisoned_cwd([sys.executable, '-P', '-c', code], env,
+                                             extra_files={'timeit.py': "print('SHADOWED')\n"})
+        self.assertNotIn('SHADOWED', result.stdout + result.stderr)
+        self.assertIn('loop', result.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

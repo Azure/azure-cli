@@ -3,7 +3,33 @@
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 
+import unittest
+from unittest import mock
+
+from azure.cli.command_modules.acr import ACRCommandsLoader
+from azure.cli.core.mock import DummyCli
 from azure.cli.testsdk import ScenarioTest, ResourceGroupPreparer
+
+
+class AcrNetworkRuleArgumentTests(unittest.TestCase):
+
+    def test_acr_network_rule_subnet_arguments_not_deprecated(self):
+        for action in ('add', 'remove'):
+            with self.subTest(action=action):
+                cli = DummyCli()
+                loader = ACRCommandsLoader(cli)
+                cli.invocation = mock.MagicMock()
+                cli.invocation.commands_loader = loader
+                command_name = 'acr network-rule ' + action
+                loader.command_name = command_name
+                loader.load_command_table(command_name.split())
+                loader.load_arguments(command_name)
+                command = loader.command_table[command_name]
+                loader.command_table = {command_name: command}
+                command.load_arguments()
+                loader._update_command_definitions()  # pylint: disable=protected-access
+                for argument in ('subnet', 'vnet_name'):
+                    self.assertIsNone(command.arguments[argument].type.settings.get('deprecate_info'))
 
 
 class AcrNetworkRuleCommandsTests(ScenarioTest):
@@ -51,6 +77,7 @@ class AcrNetworkRuleCommandsTests(ScenarioTest):
                          self.check('provisioningState', 'Succeeded'),
                          self.check('networkRuleSet.defaultAction', '{deny_action}'),
                          self.check('networkRuleSet.virtualNetworkRules[0].virtualNetworkResourceId', subnet_id),
+                         self.check('networkRuleSet.virtualNetworkRules[0].virtualNetworkSubnetResourceId', subnet_id),
                          self.check('networkRuleSet.virtualNetworkRules[0].action', '{allow_action}'),
                          self.check('networkRuleSet.ipRules', [])])
 
@@ -60,12 +87,14 @@ class AcrNetworkRuleCommandsTests(ScenarioTest):
                          self.check('provisioningState', 'Succeeded'),
                          self.check('networkRuleSet.defaultAction', '{deny_action}'),
                          self.check('networkRuleSet.virtualNetworkRules[0].virtualNetworkResourceId', subnet_id),
+                         self.check('networkRuleSet.virtualNetworkRules[0].virtualNetworkSubnetResourceId', subnet_id),
                          self.check('networkRuleSet.virtualNetworkRules[0].action', '{allow_action}'),
                          self.check('networkRuleSet.ipRules[0].ipAddressOrRange', '{ip_address}'),
                          self.check('networkRuleSet.ipRules[0].action', '{allow_action}')])
 
         self.cmd('acr network-rule list -g {rg} -n {registry_name}',
                  checks=[self.check('virtualNetworkRules[0].virtualNetworkResourceId', subnet_id),
+                         self.check('virtualNetworkRules[0].virtualNetworkSubnetResourceId', subnet_id),
                          self.check('virtualNetworkRules[0].action', '{allow_action}'),
                          self.check('ipRules[0].ipAddressOrRange', '{ip_address}'),
                          self.check('ipRules[0].action', '{allow_action}')])

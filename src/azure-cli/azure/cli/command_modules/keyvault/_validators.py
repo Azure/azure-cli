@@ -37,6 +37,12 @@ def _extract_version(item_id):
     return item_id.split('/')[-1]
 
 
+def _get_vaults_list_client(cli_ctx):
+    # vaults.list() calls ARM's /resources API, which only accepts 2015-11-01. azure-mgmt-keyvault 14.1.0
+    # sends the client's api-version on next-link pages, so pin the client to 2015-11-01 for this call.
+    return get_mgmt_service_client(cli_ctx, ResourceType.MGMT_KEYVAULT, api_version='2015-11-01').vaults
+
+
 def _get_resource_group_from_resource_name(cli_ctx, vault_name, hsm_name=None):
     """
     Fetch resource group from vault name
@@ -48,7 +54,7 @@ def _get_resource_group_from_resource_name(cli_ctx, vault_name, hsm_name=None):
     from azure.mgmt.core.tools import parse_resource_id
 
     if vault_name:
-        client = get_mgmt_service_client(cli_ctx, ResourceType.MGMT_KEYVAULT).vaults
+        client = _get_vaults_list_client(cli_ctx)
         for vault in client.list(filter=f"resourceType eq 'Microsoft.KeyVault/vaults' and name eq '{vault_name}'"):
             id_comps = parse_resource_id(vault.id)
             if id_comps.get('name', None) and id_comps['name'].lower() == vault_name.lower():
@@ -131,14 +137,28 @@ def process_hsm_name(ns):
         ns.hsm_name = ns.identifier
 
 
+def _get_vault_name_options(ns):
+    """Get the option string of the vault name argument registered for the current command,
+    as it can be either --vault-name or --name/-n."""
+    default_options = '--vault-name'
+    cmd = getattr(ns, 'cmd', None)
+    arguments = getattr(cmd, 'arguments', None) or {}
+    argument = arguments.get('vault_name', None)
+    options_list = argument.options_list if argument else None
+    if not options_list:
+        return default_options
+    return '/'.join([str(option) for option in options_list])
+
+
 def validate_vault_name_and_hsm_name(ns):
     vault_name = getattr(ns, 'vault_name', None)
     hsm_name = getattr(ns, 'hsm_name', None)
+    vault_name_options = _get_vault_name_options(ns)
     if vault_name and hsm_name:
-        raise CLIError('--vault-name and --hsm-name are mutually exclusive.')
+        raise CLIError('{} and --hsm-name are mutually exclusive.'.format(vault_name_options))
 
     if not vault_name and not hsm_name:
-        raise CLIError('Please specify --vault-name or --hsm-name.')
+        raise CLIError('Please specify {} or --hsm-name.'.format(vault_name_options))
 
 # PARAMETER NAMESPACE VALIDATORS
 
@@ -217,7 +237,7 @@ def _fetch_default_release_policy(cli_ctx, vault_url, policy_type='cvm'):
         parsed_vault_url = vault_url.removeprefix('https://').split('.')
         if parsed_vault_url[1] == 'vault':
             vault_name_filter = f"resourceType eq 'Microsoft.KeyVault/vaults' and name eq '{parsed_vault_url[0]}'"
-            for vault in mgmt_client.vaults.list(filter=vault_name_filter):
+            for vault in _get_vaults_list_client(cli_ctx).list(filter=vault_name_filter):
                 location = vault.location
                 break
         elif parsed_vault_url[1] == 'managedhsm':
@@ -426,7 +446,7 @@ def validate_deleted_vault_or_hsm_name(cmd, ns):
     hsm_name = getattr(ns, 'hsm_name', None)
 
     if not vault_name and not hsm_name:
-        raise CLIError('Please specify --vault-name or --hsm-name.')
+        raise CLIError('Please specify {} or --hsm-name.'.format(_get_vault_name_options(ns)))
 
     if vault_name:
         resource_name = vault_name
@@ -536,6 +556,68 @@ def get_vault_base_url_type(cli_ctx):
 
 def get_hsm_base_url_type(cli_ctx):
     return _get_base_url_type(cli_ctx, service='hsm')
+
+
+def _get_cloud_vault_dns_suffixes(cli_ctx):
+    from azure.cli.core.cloud import CloudSuffixNotSetException
+
+    suffixes = []
+    for suffix_name in ('keyvault_dns', 'mhsm_dns'):
+        try:
+            suffix = getattr(cli_ctx.cloud.suffixes, suffix_name)
+        except CloudSuffixNotSetException:  # Not every cloud publishes both suffixes
+            continue
+        suffix = (suffix or '').strip().rstrip('.').lower()
+        if suffix:
+            suffixes.append(suffix if suffix.startswith('.') else '.' + suffix)
+    return tuple(suffixes)
+
+
+def validate_vault_uri(cli_ctx, uri):
+    """Validate a vault URI before it is used as an authentication target, and return its origin.
+
+    Azure CLI builds its data-plane clients with `verify_challenge_resource=False`, so the SDK will
+    mint a token for whatever resource the contacted host asks for. Validating the host here is the
+    compensating control required by https://aka.ms/azsdk/blog/vault-uri.
+    """
+    from urllib.parse import urlparse
+
+    def _invalid(reason):
+        return InvalidArgumentValueError('Invalid Key Vault or Managed HSM URI: {}.'.format(reason))
+
+    if not uri or not isinstance(uri, str):
+        raise _invalid('a value is required')
+
+    try:
+        parsed = urlparse(uri)
+        hostname = parsed.hostname
+        port = parsed.port  # raises ValueError on a malformed port
+    except ValueError:
+        raise _invalid('it is not a well-formed absolute URI')  # pylint: disable=raise-missing-from
+
+    if parsed.scheme.lower() != 'https':
+        raise _invalid('the scheme must be https')
+    if not hostname:
+        raise _invalid('it is not a well-formed absolute URI')
+    if parsed.username is not None or parsed.password is not None:
+        raise _invalid('it must not contain credentials')
+
+    # Compare against the suffixes with a leading '.' so that look-alikes such as
+    # 'maliciousvault.azure.net' don't match '.vault.azure.net'.
+    hostname = hostname[:-1] if hostname.endswith('.') else hostname  # drop a single DNS root terminator
+    hostname = hostname.lower()
+    # urlparse and the HTTP transport disagree on characters such as '\', which urlparse keeps in the
+    # host but the transport treats as a path separator. Requiring well-formed DNS labels keeps the
+    # name validated here identical to the one actually dialled.
+    if not all(re.fullmatch(r'[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?', label) for label in hostname.split('.')):
+        raise _invalid('the host is not a valid DNS name')
+    if not hostname.endswith(_get_cloud_vault_dns_suffixes(cli_ctx)):
+        raise InvalidArgumentValueError(
+            f"Vault host '{hostname}' does not match the Key Vault or Managed HSM DNS suffixes for "
+            f"cloud '{cli_ctx.cloud.name}'. Check the vault URL and the active cloud with 'az cloud show'.")
+
+    # Rebuild from the validated host so that nothing else in the authority survives into the URL.
+    return 'https://{}{}'.format(hostname, ':{}'.format(port) if port is not None else '')
 
 
 def _construct_vnet(cmd, resource_group_name, vnet_name, subnet_name):
@@ -807,6 +889,21 @@ def _normalize_ekm_host(host: str):
     return f'{hostname}:{port}'
 
 
+def _validate_ekm_private_endpoint_name(name):
+    if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,22}[A-Za-z0-9])?', name):
+        raise InvalidArgumentValueError('The EKM private endpoint name must be 1-24 letters, digits or hyphens, '
+                                        'and start and end with a letter or digit.')
+    return name
+
+
+def _normalize_ekm_connection_host(host, connectivity_mode=None):
+    if connectivity_mode == 'PrivateEndpoint':
+        return _validate_ekm_private_endpoint_name(host)
+    if connectivity_mode not in (None, 'Public'):
+        raise InvalidArgumentValueError('--connectivity-mode must be Public or PrivateEndpoint.')
+    return _normalize_ekm_host(host)
+
+
 def _flatten_list(value):
     if value is None:
         return None
@@ -872,7 +969,7 @@ def validate_ekm_connection_base(cmd, ns):  # pylint: disable=unused-argument
 
 def validate_ekm_connection_create(cmd, ns):
     validate_ekm_connection_base(cmd, ns)
-    ns.host = _normalize_ekm_host(ns.host)
+    ns.host = _normalize_ekm_connection_host(ns.host, getattr(ns, 'connectivity_mode', None))
     _validate_ekm_path_prefix(getattr(ns, 'path_prefix', None))
     server_ca_certificates = _load_certificates_as_der_bytes(getattr(ns, 'server_ca_certificates', None))
     if not server_ca_certificates:
@@ -882,11 +979,17 @@ def validate_ekm_connection_create(cmd, ns):
 
 def validate_ekm_connection_update(cmd, ns):
     validate_ekm_connection_base(cmd, ns)
-    if getattr(ns, 'host', None):
-        ns.host = _normalize_ekm_host(ns.host)
+    if getattr(ns, 'host', None) is not None and getattr(ns, 'connectivity_mode', None) is not None:
+        ns.host = _normalize_ekm_connection_host(ns.host, ns.connectivity_mode)
     _validate_ekm_path_prefix(getattr(ns, 'path_prefix', None))
     if getattr(ns, 'server_ca_certificates', None):
         ns.server_ca_certificates = _load_certificates_as_der_bytes(ns.server_ca_certificates)
+
+
+def validate_ekm_private_endpoint(cmd, ns):
+    validate_ekm_connection_base(cmd, ns)
+    if getattr(ns, 'private_endpoint_name', None) is not None:
+        _validate_ekm_private_endpoint_name(ns.private_endpoint_name)
 
 
 # pylint: disable=line-too-long, too-many-locals

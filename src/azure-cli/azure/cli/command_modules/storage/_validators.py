@@ -43,6 +43,34 @@ def _query_account_key(cli_ctx, account_name):
     return scf.storage_accounts.list_keys(rg, account_name, logging_enable=False).keys_property[0].value  # pylint: disable=no-member
 
 
+def _is_valid_storage_account_name(account_name):
+    import re
+    return bool(account_name and re.fullmatch(r'[a-z0-9]{3,24}', account_name))
+
+
+def _validate_storage_url_recognized(cmd, identifier, arg_name, service, resource, path, endpoint_option):
+    """Reject URLs that are not account endpoint URLs for the active cloud, instead of guessing the account."""
+    from azure.cli.core.azclierror import InvalidArgumentValueError
+    if identifier.is_url() and identifier.account_name is None:
+        # the URL is not echoed, since it may contain a SAS token
+        raise InvalidArgumentValueError(
+            'The {} URL is not a recognized Azure Storage {} URL for the current cloud.'.format(arg_name, resource),
+            recommendation='Use a URL of the form https://<account>.{}.{}/{}, or pass the {} name and specify '
+                           'the endpoint with --connection-string or {}.'.format(
+                               service, cmd.cli_ctx.cloud.suffixes.storage_endpoint, path, resource,
+                               endpoint_option))
+
+
+def _validate_source_account_name(account_name):
+    """Ensure a source account name cannot change the host of the copy source URL built from it."""
+    from azure.cli.core.azclierror import InvalidArgumentValueError
+    from .storage_url_helpers import is_valid_hostname_label
+    if account_name is not None and not is_valid_hostname_label(account_name):
+        # the value is not echoed, since a mistyped value may be a URL or connection string containing credentials
+        raise InvalidArgumentValueError(
+            "Invalid source storage account name. The account name may only contain letters, numbers and hyphens.")
+
+
 def _query_account_rg(cli_ctx, account_name):
     """Query the storage account's resource group, which the mgmt sdk requires."""
     scf = storage_client_factory(cli_ctx)
@@ -127,7 +155,8 @@ def validate_client_parameters(cmd, namespace):
         if not n.account_name:
             if hasattr(n, 'account_url') and not n.account_url:
                 n.account_name = get_config_value(cmd, 'storage', 'account', None)
-                n.account_url = get_config_value(cmd, 'storage', 'account_url', None)
+                n.account_url = (get_config_value(cmd, 'storage', 'service_endpoint', None) or
+                                 get_config_value(cmd, 'storage', 'account_url', None))
             else:
                 n.account_name = get_config_value(cmd, 'storage', 'account', None)
         if auth_mode == 'login':
@@ -163,7 +192,8 @@ def validate_client_parameters(cmd, namespace):
     if not n.account_name:
         if hasattr(n, 'account_url') and not n.account_url:
             n.account_name = get_config_value(cmd, 'storage', 'account', None)
-            n.account_url = get_config_value(cmd, 'storage', 'account_url', None)
+            n.account_url = (get_config_value(cmd, 'storage', 'service_endpoint', None) or
+                             get_config_value(cmd, 'storage', 'account_url', None))
         else:
             n.account_name = get_config_value(cmd, 'storage', 'account', None)
     if not n.account_key and not n.sas_token:
@@ -182,7 +212,16 @@ def validate_client_parameters(cmd, namespace):
         n.account_name = n.account_name[:-10]
 
     # if account name is specified but no key, attempt to query
-    if n.account_name and not n.account_key and not n.sas_token:
+    from .storage_url_helpers import is_valid_hostname_label
+    if n.account_name and not n.account_key and not n.sas_token and not is_valid_hostname_label(n.account_name) \
+            and not getattr(n, 'account_url', None):
+        # Azure account names are always valid labels, so the lookup below could not succeed, and its failure
+        # warning would echo the value, which may be a URL or connection string containing credentials.
+        # With a custom endpoint the name is not part of the host, so leave it to the checks further down.
+        from azure.cli.core.azclierror import InvalidArgumentValueError
+        raise InvalidArgumentValueError(
+            "Invalid storage account name. The account name may only contain letters, numbers and hyphens.")
+    if n.account_name and not n.account_key and not n.sas_token and is_valid_hostname_label(n.account_name):
         message = """
 There are no credentials provided in your command and environment, we will query for account key for your storage account.
 It is recommended to provide --connection-string, --account-key or --sas-token in your command as credentials.
@@ -259,6 +298,7 @@ def process_blob_source_uri(cmd, namespace):
         return
 
     validate_client_parameters(cmd, namespace)  # must run first to resolve storage account
+    _validate_source_account_name(source_account_name or ns.get('account_name', None))
 
     # determine if the copy will happen in the same storage account
     if not source_account_name and source_account_key:
@@ -353,6 +393,7 @@ def validate_source_uri(cmd, namespace):  # pylint: disable=too-many-statements
                                              'specified'))
 
     validate_client_parameters(cmd, namespace)  # must run first to resolve storage account
+    _validate_source_account_name(source_account_name or ns.get('account_name', None))
 
     if not source_account_name:
         if source_account_key:
@@ -422,6 +463,7 @@ def validate_source_url(cmd, namespace):  # pylint: disable=too-many-statements,
         '\n\tOR --source-share --source-path [--source-account-name & key]'
 
     ns = vars(namespace)
+    ns['source_is_validated_same_account'] = False
 
     # source as blob
     container = ns.pop('source_container', None)
@@ -464,6 +506,7 @@ def validate_source_url(cmd, namespace):  # pylint: disable=too-many-statements,
             'Ambiguous parameters, both blob and file sources are specified'))
 
     validate_client_parameters(cmd, namespace)  # must run first to resolve storage account
+    _validate_source_account_name(source_account_name or ns.get('account_name', None))
 
     if not source_account_name:
         if source_account_key:
@@ -486,6 +529,9 @@ def validate_source_url(cmd, namespace):  # pylint: disable=too-many-statements,
                 source_account_key = _query_account_key(cmd.cli_ctx, source_account_name)
             except ValueError:
                 raise RequiredArgumentMissingError('Source storage account {} not found.'.format(source_account_name))
+
+    ns['source_is_validated_same_account'] = bool(
+        valid_blob_source and same_account and _is_valid_storage_account_name(source_account_name))
 
     # if oauth, use user delegation key to generate sas
     source_user_delegation_key = None
@@ -969,6 +1015,7 @@ def get_source_file_or_blob_service_client_track2(cmd, namespace):
         if not (source_key or source_sas):
             # when neither storage account key nor SAS is given, try to fetch the key in the current
             # subscription
+            _validate_source_account_name(source_account)
             source_key = _query_account_key(cmd.cli_ctx, source_account)
 
     elif source_uri and not is_oauth:
@@ -982,6 +1029,8 @@ def get_source_file_or_blob_service_client_track2(cmd, namespace):
         nor_container_or_share = not identifier.container and not identifier.share
         if not identifier.is_url():
             raise ValueError('incorrect usage: --source-uri expects a URI')
+        _validate_storage_url_recognized(cmd, identifier, '--source-uri', '<blob|file>', 'container or file share',
+                                         '<container|share>', '--blob-endpoint/--file-endpoint')
         if identifier.blob or identifier.directory or identifier.filename or nor_container_or_share:
             raise ValueError('incorrect usage: --source-uri has to be blob container or file share')
 
@@ -1147,6 +1196,8 @@ def _process_blob_batch_container_parameters(cmd, namespace, source=True):
     from .storage_url_helpers import StorageResourceIdentifier
     container_arg_val = getattr(namespace, container_arg)  # either a url or name
     identifier = StorageResourceIdentifier(cmd.cli_ctx.cloud, container_arg_val)
+    _validate_storage_url_recognized(cmd, identifier, '--' + container_arg, 'blob', 'container', '<container>',
+                                     '--blob-endpoint')
 
     if not identifier.is_url():
         setattr(namespace, container_name_arg, container_arg_val)
@@ -1180,6 +1231,8 @@ def process_file_upload_batch_parameters(cmd, namespace):
     # 2. try to extract account name and container name from destination string
     from .storage_url_helpers import StorageResourceIdentifier
     identifier = StorageResourceIdentifier(cmd.cli_ctx.cloud, namespace.destination)
+    _validate_storage_url_recognized(cmd, identifier, '--destination', 'file', 'file share', '<share>',
+                                     '--file-endpoint')
     if identifier.is_url():
         if identifier.filename or identifier.directory:
             raise ValueError('incorrect usage: destination must be a file share url')
@@ -1208,6 +1261,7 @@ def process_file_download_batch_parameters(cmd, namespace):
 def process_file_batch_source_parameters(cmd, namespace):
     from .storage_url_helpers import StorageResourceIdentifier
     identifier = StorageResourceIdentifier(cmd.cli_ctx.cloud, namespace.source)
+    _validate_storage_url_recognized(cmd, identifier, '--source', 'file', 'file share', '<share>', '--file-endpoint')
     if identifier.is_url():
         if identifier.filename or identifier.directory:
             raise ValueError('incorrect usage: source should be either share URL or name')
@@ -1793,6 +1847,66 @@ def validate_or_policy(cmd, namespace):
             name=namespace.destination_account)
 
 
+def _storage_url_origin(url):
+    from urllib.parse import urlsplit
+    from azure.cli.core.azclierror import InvalidArgumentValueError
+    from .storage_url_helpers import normalize_url_origin
+
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme not in ('https', 'http') or not parsed.hostname or parsed.fragment:
+            raise ValueError()
+        if (parsed.username is not None or parsed.password is not None or
+                '\\' in url or any(ord(char) < 32 for char in url)):
+            raise ValueError()
+        if url.startswith(' ') or ' ' in parsed.netloc:
+            raise ValueError()
+        origin = normalize_url_origin(url)
+        if origin is None:
+            raise ValueError()
+        return origin
+    except ValueError:
+        raise InvalidArgumentValueError(
+            'Invalid storage endpoint URL. Use an account endpoint without user information or a fragment.') from None
+
+
+def _storage_account_urls(cmd, account_name, service, connection_string=None):
+    from azure.cli.core.azclierror import InvalidArgumentValueError
+    from ._client_factory import get_account_url
+
+    services = ('blob', 'dfs') if service == 'blob' else ('file',)
+    if connection_string:
+        try:
+            settings = {key.upper(): value for key, value in validate_key_value_pairs(connection_string).items()}
+        except ValueError:
+            raise InvalidArgumentValueError('Invalid storage connection string.') from None
+        client_types = {
+            'blob': (ResourceType.DATA_STORAGE_BLOB, '_blob_service_client#BlobServiceClient'),
+            'dfs': (ResourceType.DATA_STORAGE_FILEDATALAKE, '_data_lake_service_client#DataLakeServiceClient'),
+            'file': (ResourceType.DATA_STORAGE_FILESHARE, '_share_service_client#ShareServiceClient')
+        }
+        urls = []
+        for endpoint_service in services:
+            endpoint_key = 'BLOBENDPOINT' if endpoint_service == 'dfs' else endpoint_service.upper() + 'ENDPOINT'
+            if not any(settings.get(key) for key in ('ACCOUNTNAME', 'USEDEVELOPMENTSTORAGE', endpoint_key)):
+                continue
+            client_type = get_sdk(cmd.cli_ctx, *client_types[endpoint_service])
+            try:
+                with client_type.from_connection_string(connection_string) as client:
+                    urls.append(client.primary_endpoint)
+                    if client.secondary_hostname:
+                        urls.append(client.secondary_endpoint)
+            except ValueError:
+                raise InvalidArgumentValueError('Invalid storage connection string.') from None
+        return urls
+
+    if not _is_valid_storage_account_name(account_name):
+        raise InvalidArgumentValueError('Provide a valid storage account name for the storage credentials.')
+    return [get_account_url(cmd.cli_ctx, account, endpoint_service)
+            for endpoint_service in services
+            for account in (account_name, account_name + '-secondary')]
+
+
 def get_url_with_sas(cmd, namespace, url=None, container=None, blob=None, share=None, file_path=None):
     import re
 
@@ -1813,20 +1927,28 @@ def get_url_with_sas(cmd, namespace, url=None, container=None, blob=None, share=
     storage_endpoint = cmd.cli_ctx.cloud.suffixes.storage_endpoint
     service = None
     if url is not None:
-        # validate source is uri or local path
-        storage_pattern = re.compile(r'https://(.*?)\.(blob|dfs|file).%s' % storage_endpoint)
-        result = re.findall(storage_pattern, url)
-        if result:  # source is URL
-            storage_info = result[0]
-            namespace.account_name = storage_info[0]
-            if storage_info[1] in ['blob', 'dfs']:
-                service = 'blob'
-            elif storage_info[1] in ['file']:
-                service = 'file'
-            else:
-                raise ValueError('{} is not valid storage endpoint.'.format(url))
-        else:
-            logger.info("%s is not Azure storage url.", url)
+        if '://' not in url:
+            return service, url
+        origin = _storage_url_origin(url)
+        storage_info = re.fullmatch(
+            r'([a-z0-9]{3,24})(-secondary)?\.(blob|dfs|file)\.' + re.escape(storage_endpoint.lower()),
+            origin[1])
+        if storage_info:
+            if not namespace.account_name:
+                namespace.account_name = get_config_value(cmd, 'storage', 'account', None) or storage_info[1]
+            service = 'file' if storage_info[3] == 'file' else 'blob'
+        connection_string = namespace.connection_string
+        if not connection_string and not namespace.account_key and not namespace.sas_token:
+            connection_string = get_config_value(cmd, 'storage', 'connection_string', None)
+        if connection_string:
+            for candidate_service in ('blob', 'file'):
+                if origin in [_storage_url_origin(endpoint) for endpoint in
+                              _storage_account_urls(cmd, namespace.account_name, candidate_service, connection_string)]:
+                    service = candidate_service
+                    namespace.connection_string = connection_string
+                    break
+        if service is None:
+            logger.info("The copy URL is not a configured Azure storage endpoint; no storage SAS will be attached.")
             return service, url
     # validate credential
     if container:
@@ -1885,15 +2007,243 @@ def _is_valid_uri(uri):
     return False
 
 
-def _add_sas_for_url(cmd, url, account_name, account_key, sas_token, service, resource_types, permissions):
+_AZCOPY_TRUE_VALUES = ('1', 't', 'T', 'TRUE', 'true', 'True')
+_AZCOPY_FALSE_VALUES = ('0', 'f', 'F', 'FALSE', 'false', 'False')
+# options of `azcopy copy` (including the global ones) that take a value, as registered in AzCopy 10.34.2
+_AZCOPY_COPY_VALUE_OPTIONS = frozenset((
+    'include-before', 'include-after', 'include-pattern', 'include-path', 'exclude-path', 'include-regex',
+    'exclude-regex', 'exclude-pattern', 'overwrite', 'from-to', 'exclude-blob-type', 'block-size-mb',
+    'put-blob-size-mb', 'blob-type', 'block-blob-tier', 'page-blob-tier', 'metadata', 'content-type',
+    'content-encoding', 'content-disposition', 'content-language', 'cache-control', 'posix-properties-style',
+    'check-md5', 'include-attributes', 'exclude-attributes', 'exclude-container', 's2s-handle-invalid-metadata',
+    'list-of-versions', 'blob-tags', 'trailing-dot', 'cpk-by-name', 'include', 'exclude', 'list-of-files',
+    'flush-threshold', 'hardlinks', 'request-priority', 'cap-mbps', 'output-type', 'output-level', 'log-level',
+    'trusted-microsoft-suffixes', 'debug-skip-files', 'retry-status-codes', 'memory-profile'))
+_AZCOPY_COPY_BOOL_OPTIONS = frozenset((
+    'follow-symlinks', 'decompress', 'recursive', 'no-guess-mime-type', 'preserve-last-modified-time',
+    'as-subdir', 'preserve-owner', 'preserve-info', 'preserve-posix-properties', 'preserve-symlinks',
+    'force-if-read-only', 'backup', 'put-md5', 'check-length', 's2s-preserve-properties',
+    's2s-preserve-access-tier', 's2s-detect-source-changed', 's2s-preserve-blob-tags', 'include-directory-stub',
+    'disable-auto-decoding', 'dry-run', 'cpk-by-value', 'preserve-permissions', 'preserve-smb-info',
+    'preserve-smb-permissions', 'delete-destination-file', 's2s-get-properties-in-backend', 'skip-version-check',
+    'cancel-from-stdin', 'await-continue', 'await-open', 'await-enumeration', 'display-dev', 'check-version',
+    'disable-telemetry', 'help'))
+_AZCOPY_COPY_SOURCE_OPTIONS = ('recursive', 'include-path', 'list-of-files', 'preserve-permissions',
+                               'preserve-smb-permissions')
+
+
+def _azcopy_copy_source_flags(namespace):
+    """Return how AzCopy will read the copy source, from the exact options storage_copy passes to AzCopy.
+    Options are read the way AzCopy's flag parser does: the last value of a repeated option wins, an option
+    that takes a value consumes the next argument when written without '=', and '--' ends the options.
+    When an option AzCopy doesn't register here is written without '=', both readings are considered and the
+    wider scope is used, so the copy keeps working."""
+    from .operations.azcopy import storage_copy_flags
+    args = [str(arg) for arg in storage_copy_flags(**{
+        name: getattr(namespace, name, None) for name in (
+            'recursive', 'put_md5', 'blob_type', 'preserve_s2s_access_tier', 'include_pattern', 'exclude_pattern',
+            'include_path', 'exclude_path', 'content_type', 'follow_symlinks', 'cap_mbps', 'extra_options')})]
+
+    results = []
+    pending = [(0, (False, '', '', False, False))]
+    seen = set()
+    while pending:
+        index, values = pending.pop()
+        if (index, values) in seen:
+            continue
+        seen.add((index, values))
+        state = dict(zip(_AZCOPY_COPY_SOURCE_OPTIONS, values))
+        while index < len(args):
+            arg = args[index]
+            index += 1
+            if arg == '--':
+                break
+            if not arg.startswith('--'):
+                continue
+            name, has_value, value = arg[2:].partition('=')
+            if name in _AZCOPY_COPY_BOOL_OPTIONS:
+                # a boolean option only takes a value in the --name=value form
+                if not has_value or value in _AZCOPY_TRUE_VALUES:
+                    value = True
+                elif value in _AZCOPY_FALSE_VALUES:
+                    value = False
+                else:  # AzCopy rejects the command
+                    continue
+            elif name in _AZCOPY_COPY_VALUE_OPTIONS:
+                if not has_value:
+                    if index == len(args):
+                        continue
+                    value = args[index]
+                    index += 1
+            else:
+                if not has_value and index < len(args):
+                    pending.append((index + 1, tuple(state[option] for option in _AZCOPY_COPY_SOURCE_OPTIONS)))
+                continue
+            if name in state:
+                state[name] = value
+        results.append(state)
+
+    def needs_listing(state):
+        # AzCopy splits include-path on ';' and ignores empty entries; list-of-files is a file path
+        return state['recursive'] or any(state['include-path'].split(';')) or bool(state['list-of-files'])
+    return {'needs_listing': any(needs_listing(state) for state in results),
+            'preserve_permissions': any(state['preserve-permissions'] or state['preserve-smb-permissions']
+                                        for state in results)}
+
+
+def _copy_source_sas_protocol(url):
+    from urllib.parse import urlsplit
+    return 'https,http' if urlsplit(url).scheme.lower() == 'http' else 'https'
+
+
+def _copy_source_resource(url, account_name, endpoints, selection=None):
+    """Return (container/share, blob/file path, is_account_level) for the copy source URL, read the way AzCopy
+    reads it, or None when no SAS should be attached. is_account_level is True for the whole account or a search
+    over container/share names. selection is the (container/share, blob/file path) named with the source
+    parameters; a URL that doesn't match it gets no SAS, and it is never treated as the whole account."""
+    source = _parse_copy_source_url(url, account_name, endpoints)
+    if source is not None and selection is not None:
+        resource, item_path, is_account_level = source
+        if is_account_level:
+            # a '*' in the named container/share is a search across the account, as in the URL form
+            matches = '*' in selection[0] and not selection[1] and resource == selection[0]
+        else:
+            # create_file_url adds a '/' to a directory URL that ends with the share name, so one trailing '/' is
+            # accepted; the share and directory stay the same
+            matches = (resource, item_path) in (selection, (selection[0], selection[1] + '/'))
+        if not matches:
+            logger.info("The copy source URL doesn't match the source parameters; no storage SAS will be attached.")
+            return None
+    return source
+
+
+def _parse_copy_source_url(url, account_name, endpoints):
+    from ipaddress import ip_address
+    from urllib.parse import urlsplit, unquote
+
+    parsed = urlsplit(url)
+    # AzCopy decodes the path once and then splits it, so an encoded '/' separates names
+    path = unquote(parsed.path)
+    origin = _storage_url_origin(url)
+    base_paths = [unquote(urlsplit(endpoint).path).rstrip('/') for endpoint in endpoints
+                  if _storage_url_origin(endpoint) == origin]
+    base_paths = [base for base in base_paths if path == base or path.startswith(base + '/')]
+    if not account_name or not base_paths:
+        logger.info("The copy source is not under the configured account endpoint; no storage SAS will be attached.")
+        return None
+
+    accounts = (account_name, account_name + '-secondary')
+    try:  # like AzCopy, take the first path segment as the account name when the host is an IP address
+        path_style = '%' not in parsed.hostname and bool(ip_address(parsed.hostname))
+    except ValueError:
+        path_style = False
+    # the storage emulator also reads the account from the path for a localhost endpoint configured with it,
+    # although AzCopy reads that segment as the container
+    emulator_name_host = (not path_style and parsed.hostname.rstrip('.') == 'localhost' and
+                          any(base[1:] in accounts for base in base_paths))
+    path = path[1:] if path.startswith('/') else path
+    if path_style or emulator_name_host:
+        url_account, _, path = path.partition('/')
+        if url_account not in accounts:
+            logger.info("The copy source is for another account; no storage SAS will be attached.")
+            return None
+
+    resource, _, item_path = path.partition('/')
+    # AzCopy treats any '*' in the container/share name as a search across the account, and rejects it together
+    # with a blob/file path; with a localhost emulator endpoint AzCopy reads the account segment as a container
+    is_account_level = not item_path and (not resource or '*' in resource)
+    if (is_account_level and emulator_name_host) or (not is_account_level and (not resource or '*' in resource)):
+        return None
+    return (resource, '', True) if is_account_level else (resource, item_path, False)
+
+
+def _copy_source_selection(namespace):
+    """Return (container/share, blob/file path) named with the copy source parameters, or None for a URL source.
+    The path is put together the way get_url_with_sas puts it in the URL."""
+    if namespace.source_container:
+        return namespace.source_container, namespace.source_blob or ''
+    if namespace.source_share:
+        file_path = namespace.source_file_path or ''
+        if '*' not in file_path:
+            directory_name, file_name = os.path.split(file_path)
+            if directory_name.startswith('./'):
+                directory_name = directory_name[2:]
+            if directory_name in ('', '.'):
+                directory_name = ''
+            # a path ending in '/' names the directory, whose URL has no trailing '/'
+            file_path = directory_name + '/' + file_name if directory_name and file_name else \
+                directory_name or file_name
+        return namespace.source_share, file_path
+    return None
+
+
+def _generate_copy_source_sas(cmd, url, account_name, account_key, service, endpoints, source_flags):
+    """Generate a SAS limited to the container/share, blob or file in the copy source URL, reading the URL
+    the way AzCopy does. Return (sas_token, is_account_level): is_account_level is True only for a source that
+    is the whole account or a search over container/share names, which needs an account SAS. A source that
+    can't be matched to the configured endpoint, or that doesn't match the container/share, blob or file named
+    with the source parameters, gets no SAS."""
+    from urllib.parse import urlsplit
+    from .util import (create_short_lived_blob_sas_v2, create_short_lived_container_sas_track2,
+                       create_short_lived_file_sas_v2, create_short_lived_share_sas_track2)
+
+    source = _copy_source_resource(url, account_name, endpoints, source_flags.get('selection'))
+    if source is None:
+        return None, False
+    resource, item_path, is_account_level = source
+    if is_account_level:
+        return None, True
+    # in the blob/file path only an unencoded '*' is a wildcard; '%2A' is a literal asterisk
+    is_single_item = (bool(item_path) and not item_path.endswith('/') and '*' not in urlsplit(url).path and
+                      not source_flags['needs_listing'])
+    protocol = _copy_source_sas_protocol(url)
+
+    if service == 'file':
+        # copying SMB permissions reads them from the share (Get Permission), which a file SAS can't authorize
+        if is_single_item and not source_flags['preserve_permissions']:
+            directory_name, _, file_name = item_path.rpartition('/')
+            return create_short_lived_file_sas_v2(cmd, account_name, account_key, resource, directory_name or None,
+                                                  file_name, protocol=protocol), False
+        return create_short_lived_share_sas_track2(cmd, account_name, account_key, resource, permission='rl',
+                                                   protocol=protocol), False
+    if is_single_item:
+        return create_short_lived_blob_sas_v2(cmd, account_name, resource, item_path, account_key=account_key,
+                                              protocol=protocol), False
+    return create_short_lived_container_sas_track2(cmd, account_name, account_key, resource, permission='rl',
+                                                   protocol=protocol), False
+
+
+def _add_sas_for_url(cmd, url, account_name, account_key, sas_token, service, resource_types, permissions,
+                     connection_string=None, copy_source_flags=None):
+    """When copy_source_flags is given, url is a copy source and the generated SAS is scoped to it;
+    copy_source_flags comes from _azcopy_copy_source_flags."""
     from azure.cli.command_modules.storage.azcopy.util import _generate_sas_token
+    from azure.cli.core.azclierror import InvalidArgumentValueError
+
+    if service is None:
+        return url
+    origin = _storage_url_origin(url)
+    endpoints = _storage_account_urls(cmd, account_name, service, connection_string)
+    if origin not in [_storage_url_origin(endpoint) for endpoint in endpoints]:
+        raise InvalidArgumentValueError(
+            'Cannot attach storage credentials to a URL outside the configured account endpoints.',
+            recommendation='Use the account endpoint or configure the endpoint in a trusted connection string.')
 
     if sas_token:
         sas_token = sas_token.lstrip('?')
     else:
         try:
-            sas_token = _generate_sas_token(cmd, account_name, account_key, service,
-                                            resource_types=resource_types, permissions=permissions)
+            if copy_source_flags is not None:
+                sas_token, is_account_level = _generate_copy_source_sas(
+                    cmd, url, account_name, account_key, service,
+                    endpoints + _configured_secondary_endpoints(connection_string, service), copy_source_flags)
+                if is_account_level:
+                    sas_token = _generate_sas_token(cmd, account_name, account_key, service,
+                                                    resource_types=resource_types, permissions=permissions,
+                                                    protocol=_copy_source_sas_protocol(url))
+            else:
+                sas_token = _generate_sas_token(cmd, account_name, account_key, service,
+                                                resource_types=resource_types, permissions=permissions)
         except Exception as ex:  # pylint: disable=broad-except
             logger.info("Cannot generate sas token. %s", ex)
             sas_token = None
@@ -1921,7 +2271,8 @@ def validate_azcopy_credential(cmd, namespace):
             namespace.destination = _add_sas_for_url(cmd, url=namespace.destination,
                                                      account_name=namespace.account_name,
                                                      account_key=namespace.account_key, sas_token=namespace.sas_token,
-                                                     service=service, resource_types='co', permissions='wac')
+                                                     service=service, resource_types='co', permissions='wac',
+                                                     connection_string=namespace.connection_string)
 
     if not _is_valid_uri(namespace.source):
         # determine if source account is same with destination
@@ -1942,9 +2293,64 @@ def validate_azcopy_credential(cmd, namespace):
             container=namespace.source_container, blob=namespace.source_blob,
             share=namespace.source_share, file_path=namespace.source_file_path)
         if not auth_mode_login:
-            namespace.source = _add_sas_for_url(cmd, url=namespace.source, account_name=namespace.account_name,
-                                                account_key=namespace.account_key, sas_token=namespace.sas_token,
-                                                service=service, resource_types='sco', permissions='rl')
+            copy_source_flags = _azcopy_copy_source_flags(namespace)
+            copy_source_flags['selection'] = _copy_source_selection(namespace)
+            credentials = (namespace.account_name, namespace.account_key, namespace.sas_token)
+            if namespace.connection_string:
+                credentials = _copy_source_connection_string_credentials(namespace)
+            if credentials is None:
+                logger.info("The source credentials can't be resolved from the source connection string; "
+                            "no storage SAS will be attached.")
+            else:
+                account_name, account_key, sas_token = credentials
+                namespace.source = _add_sas_for_url(cmd, url=namespace.source, account_name=account_name,
+                                                    account_key=account_key, sas_token=sas_token,
+                                                    service=service, resource_types='sco', permissions='rl',
+                                                    connection_string=namespace.connection_string,
+                                                    copy_source_flags=copy_source_flags)
+
+
+def _copy_source_connection_string_credentials(namespace):
+    """Return (account_name, account_key, sas_token) for signing the copy source, taken from its connection string
+    only, or None when they can't be resolved consistently from it. The keys are read case-insensitively, as the
+    storage SDK reads them. A SAS from the environment or config is ignored, and an account name or key from there
+    that differs from the connection string's means no SAS is attached."""
+    try:
+        settings = {key.upper(): value for key, value in validate_key_value_pairs(namespace.connection_string).items()}
+    except ValueError:
+        return None
+    account_name = settings.get('ACCOUNTNAME') or ''
+    if account_name.endswith('-secondary'):
+        account_name = account_name[:-len('-secondary')]
+    if account_name and namespace.account_name and namespace.account_name != account_name:
+        return None
+    account_name = account_name or namespace.account_name
+    sas_token = (settings.get('SHAREDACCESSSIGNATURE') or '').lstrip('?')
+    if sas_token:
+        return account_name, None, sas_token
+    account_key = settings.get('ACCOUNTKEY')
+    if not account_name or not account_key or (namespace.account_key and namespace.account_key != account_key):
+        return None
+    return account_name, account_key, None
+
+
+def _configured_secondary_endpoints(connection_string, service):
+    """Return the secondary endpoints given as absolute URLs in the connection string. The storage SDK expects a
+    secondary endpoint without a scheme and doesn't produce a usable URL for these."""
+    if not connection_string:
+        return []
+    try:
+        settings = {key.upper(): value for key, value in validate_key_value_pairs(connection_string).items()}
+    except ValueError:
+        return []
+    endpoint = settings.get(('FILE' if service == 'file' else 'BLOB') + 'SECONDARYENDPOINT') or ''
+    if not endpoint.lower().startswith(('https://', 'http://')):
+        return []
+    try:
+        _storage_url_origin(endpoint)
+    except CLIError:
+        return []
+    return [endpoint]
 
 
 def is_directory(props):
@@ -1979,7 +2385,8 @@ def validate_fs_directory_upload_destination_url(cmd, namespace):
     else:
         namespace.destination = _add_sas_for_url(cmd, url=url, account_name=namespace.account_name,
                                                  account_key=namespace.account_key, sas_token=namespace.sas_token,
-                                                 service='blob', resource_types='co', permissions='rwdlac')
+                                                 service='blob', resource_types='co', permissions='rwdlac',
+                                                 connection_string=namespace.connection_string)
     del namespace.destination_fs
     del namespace.destination_path
 
@@ -2000,7 +2407,8 @@ def validate_fs_directory_download_source_url(cmd, namespace):
     else:
         namespace.source = _add_sas_for_url(cmd, url=url, account_name=namespace.account_name,
                                             account_key=namespace.account_key, sas_token=namespace.sas_token,
-                                            service='blob', resource_types='co', permissions='rl')
+                                            service='blob', resource_types='co', permissions='rl',
+                                            connection_string=namespace.connection_string)
     del namespace.source_fs
     del namespace.source_path
 

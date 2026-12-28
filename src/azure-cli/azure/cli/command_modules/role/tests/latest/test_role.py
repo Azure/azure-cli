@@ -78,7 +78,7 @@ class CreateForRbacScenarioTest(RoleScenarioTestBase):
             os.remove(result['fileWithCertAndPrivateKey'])
 
     @ResourceGroupPreparer(name_prefix='cli_test_sp_with_kv_new_cert')
-    @KeyVaultPreparer(name_prefix='test-rbac-new-kv')
+    @KeyVaultPreparer(name_prefix='test-rbac-new-kv', additional_params='--enable-rbac-authorization false')
     def test_create_for_rbac_create_cert_keyvault(self, resource_group, key_vault):
         from azure.core.exceptions import HttpResponseError
         subscription_id = self.get_subscription_id()
@@ -106,6 +106,15 @@ class CreateForRbacScenarioTest(RoleScenarioTestBase):
             self.cmd('ad app credential reset --id {app_id} --create-cert --keyvault {kv} --cert {cert}')
             cer2 = self.cmd('keyvault certificate show --vault-name {kv} -n {cert}').get_output_in_json()['cer']
             self.assertTrue(cer1 != cer2)
+            self.assertNotEqual(self._public_key_bytes(cer1), self._public_key_bytes(cer2))
+
+    @staticmethod
+    def _public_key_bytes(cer):
+        import base64
+        from cryptography import x509
+        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+        cert = x509.load_der_x509_certificate(base64.b64decode(cer))
+        return cert.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
 
     @ResourceGroupPreparer(name_prefix='cli_test_sp_with_kv_existing_cert')
     @KeyVaultPreparer(name_prefix='test-rbac-exist-kv')

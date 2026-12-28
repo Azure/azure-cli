@@ -345,7 +345,7 @@ def acr_show_endpoints(cmd,
 def acr_login(cmd,
               registry_name,
               resource_group_name=None,
-              tenant_suffix=None,
+              suffix=None,
               username=None,
               password=None,
               expose_token=False,
@@ -360,7 +360,7 @@ def acr_login(cmd,
         login_server, _, password = get_login_credentials(
             cmd=cmd,
             registry_name=registry_name,
-            tenant_suffix=tenant_suffix,
+            suffix=suffix,
             username=username,
             password=password,
             resource_group_name=resource_group_name)
@@ -383,6 +383,13 @@ def acr_login(cmd,
 
         return token_info
 
+    return _acr_login(cmd, registry_name, resource_group_name=resource_group_name,
+                      suffix=suffix, username=username, password=password, endpoint=endpoint)
+
+
+def _acr_login(cmd, registry_name, resource_group_name=None, suffix=None, username=None,
+               password=None, endpoint=None, *, docker_command=None):
+    """Log in using a previously resolved Docker executable when one is supplied."""
     tips = "You may want to use 'az acr login -n {} --expose-token' to get a refresh token, " \
            "which does not require Docker to be installed.".format(registry_name)
 
@@ -391,16 +398,17 @@ def acr_login(cmd,
         raise CLIError("This command requires running the docker daemon, "
                        "which is not supported in Azure Cloud Shell. " + tips)
 
-    try:
-        docker_command, _ = get_docker_command()
-    except CLIError as e:
-        logger.warning(tips)
-        raise e
+    if docker_command is None:
+        try:
+            docker_command, _ = get_docker_command()
+        except CLIError as e:
+            logger.warning(tips)
+            raise e
 
     login_server, username, password = get_login_credentials(
         cmd=cmd,
         registry_name=registry_name,
-        tenant_suffix=tenant_suffix,
+        suffix=suffix,
         username=username,
         password=password,
         resource_group_name=resource_group_name)
@@ -436,8 +444,6 @@ def acr_login(cmd,
             )
     else:
         _perform_registry_login(login_server, docker_command, username, password)
-
-    return None
 
 
 def _perform_registry_login(login_server, docker_command, username, password):

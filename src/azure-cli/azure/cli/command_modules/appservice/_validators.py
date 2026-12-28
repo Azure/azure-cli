@@ -22,7 +22,7 @@ from .utils import (_normalize_sku, get_sku_tier, get_resource_name_and_group,
 
 from .aaz.latest.network import ListServiceTags
 from .aaz.latest.network.vnet import List as VNetList, Show as VNetShow
-from ._constants import ACR_IMAGE_SUFFIX
+from ._constants import ACR_IMAGE_SUFFIX, ISOLATED_V4_SKUS
 
 logger = get_logger(__name__)
 
@@ -93,30 +93,38 @@ def validate_ase_create(cmd, namespace):
 
 
 def _validate_asp_sku(sku, app_service_environment, zone_redundant):
-    supported_skus = ['PREMIUMV2', 'PREMIUMV3', 'PREMIUMMV3', 'PREMIUM0V3', 'PREMIUMV4', 'PREMIUMMV4', 'ISOLATEDV2', 'ISOLATEDMV2', 'ELASTICPREMIUM']  # pylint: disable=line-too-long
+    supported_skus = ['PREMIUMV2', 'PREMIUMV3', 'PREMIUMMV3', 'PREMIUM0V3', 'PREMIUMV4', 'PREMIUMMV4', 'ISOLATEDV2', 'ISOLATEDMV2', 'ISOLATEDV4', 'ELASTICPREMIUM']  # pylint: disable=line-too-long
     if zone_redundant and get_sku_tier(sku).upper() not in supported_skus:
         raise ValidationError("Zone redundancy cannot be enabled for sku {}".format(sku))
     # Isolated SKU is supported only for ASE
-    if sku.upper() in ['I1V2', 'I2V2', 'I3V2', 'I4V2', 'I5V2', 'I6V2', 'I1MV2', 'I2MV2', 'I3MV2', 'I4MV2', 'I5MV2']:
+    if sku.upper() in ['I1V2', 'I2V2', 'I3V2', 'I4V2', 'I5V2', 'I6V2',
+                       'I1MV2', 'I2MV2', 'I3MV2', 'I4MV2', 'I5MV2'] + ISOLATED_V4_SKUS:
         if not app_service_environment:
             raise ValidationError("The pricing tier 'Isolated' is not allowed for this app service plan. "
                                   "Use this link to learn more: "
                                   "https://learn.microsoft.com/azure/app-service/overview-hosting-plans")
     else:
         if app_service_environment:
-            raise ValidationError("Only pricing tier 'IsolatedV2' and 'IsolatedMV2' is allowed in this "
-                                  "app service plan. Use this link to "
+            raise ValidationError("Only pricing tiers 'IsolatedV2', 'IsolatedMV2', and 'IsolatedV4' are allowed "
+                                  "in this app service plan. Use this link to "
                                   "learn more: https://learn.microsoft.com/azure/app-service/overview-hosting-plans")
 
 
 def validate_asp_create(namespace):
     validate_tags(namespace)
     # is_linux is None when not explicitly provided by the user (default).
-    # Resolve the default: Linux unless --hyper-v is specified.
+    # Resolve the default: Linux unless a Windows-only plan type is specified.
+    if namespace.hyper_v and namespace.is_managed_instance:
+        raise MutuallyExclusiveArgumentError(
+            '--hyper-v and --is-managed-instance cannot be used together because Windows Containers '
+            'are not supported in Managed Instance on Azure App Service.')
     if namespace.is_linux is None:
-        namespace.is_linux = not namespace.hyper_v
-    elif namespace.is_linux and namespace.hyper_v:
-        raise MutuallyExclusiveArgumentError('Usage error: --is-linux true and --hyper-v cannot be used together.')
+        namespace.is_linux = not (namespace.hyper_v or namespace.is_managed_instance)
+    elif namespace.is_linux and (namespace.hyper_v or namespace.is_managed_instance):
+        windows_plan_argument = '--hyper-v' if namespace.hyper_v else '--is-managed-instance'
+        raise MutuallyExclusiveArgumentError(
+            '{} creates a Windows plan and cannot be combined with --is-linux true. '
+            'Omit --is-linux or use "--is-linux false".'.format(windows_plan_argument))
     if namespace.sku is None:
         if namespace.is_linux:
             namespace.sku = 'P0V3'
@@ -618,6 +626,12 @@ def _validate_ase_is_v3(ase):
 def _validate_ase_not_ilb(ase):
     if (ase.internal_load_balancing_mode != 0) and (ase.internal_load_balancing_mode != "None"):
         raise ValidationError("Internal Load Balancer (ILB) App Service Environments not supported")
+
+
+def validate_webapp_up_disabled():
+    raise ValidationError(
+        "The 'az webapp up' command is deprecated and no longer supported for Azure App Service. "
+        "Use 'webapp create and webapp deploy' instead.")
 
 
 def validate_webapp_up(cmd, namespace):

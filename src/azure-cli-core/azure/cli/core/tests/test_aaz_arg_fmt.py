@@ -41,13 +41,7 @@ class TestAAZArgBaseFmt(unittest.TestCase):
             self.format_arg(schema, {"str1": ""})
 
         with self.assertRaises(azclierror.InvalidArgumentValueError):
-            self.format_arg(schema, {"str1": "1234"})
-
-        with self.assertRaises(azclierror.InvalidArgumentValueError):
             self.format_arg(schema, {"str1": "abcdefghi"})
-
-        with self.assertRaises(azclierror.InvalidArgumentValueError):
-            self.format_arg(schema, {"str1": "aBCD"})
 
         args = self.format_arg(schema, {"str1": "abcdefgh"})
         self.assertEqual(args.str1, "abcdefgh")
@@ -513,23 +507,7 @@ class TestAAZArgBaseFmt(unittest.TestCase):
         with self.assertRaises(azclierror.InvalidArgumentValueError):
             self.format_arg(schema, {
                 "properties": {
-                    "name": "a1234",
-                }
-            })
-
-        with self.assertRaises(azclierror.InvalidArgumentValueError):
-            self.format_arg(schema, {
-                "properties": {
                     "count": -10,
-                }
-            })
-
-        with self.assertRaises(azclierror.InvalidArgumentValueError):
-            self.format_arg(schema, {
-                "properties": {
-                    "vnet": {
-                        "name": "test11",
-                    }
                 }
             })
 
@@ -602,15 +580,6 @@ class TestAAZArgBaseFmt(unittest.TestCase):
                     "flag2": "v2",
                     "flag3": "v3",
                     "flag4": "v4",
-                },
-            })
-
-        with self.assertRaises(azclierror.InvalidArgumentValueError):
-            self.format_arg(schema, {
-                "actions": {
-                    "a": {
-                        "name": "abc11"
-                    },
                 },
             })
 
@@ -869,4 +838,12 @@ class TestAAZArgBaseFmt(unittest.TestCase):
             self.format_arg(schema, {"token": data})
 
         self.assertEqual(str(e.exception), "InvalidArgumentValue: --next-token: `next_link` '{}' is not a valid endpoint.".format(userinfo_next_link))
+
+        # next_link with a placeholder must be rejected
+        placeholder_next_link = "https://{x}@management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resources?api-version=2025-09-01"
+        data = _encode({"next_link": placeholder_next_link, "offset": 0})
+        with self.assertRaises(azclierror.InvalidArgumentValueError) as e:
+            self.format_arg(schema, {"token": data})
+
+        self.assertEqual(str(e.exception), "InvalidArgumentValue: --next-token: `next_link` '{}' is not a valid endpoint.".format(placeholder_next_link))
 

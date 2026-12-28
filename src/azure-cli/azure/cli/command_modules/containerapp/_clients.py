@@ -10,13 +10,13 @@ import time
 import sys
 
 from azure.cli.core.azclierror import AzureResponseError, ResourceNotFoundError
-from azure.cli.core.util import send_raw_request
+from azure.cli.core.util import is_same_origin, send_raw_request
 from azure.cli.core.commands.client_factory import get_subscription_id
 from knack.log import get_logger
 
 logger = get_logger(__name__)
 
-CURRENT_API_VERSION = "2025-07-01"
+CURRENT_API_VERSION = "2026-07-01"
 POLLING_TIMEOUT = 1200  # how many seconds before exiting
 POLLING_SECONDS = 2  # how many seconds between requests
 POLLING_TIMEOUT_FOR_MANAGED_CERTIFICATE = 1500  # how many seconds before exiting
@@ -79,6 +79,7 @@ def poll_status(cmd, request_url):  # pylint: disable=inconsistent-return-statem
 
 
 def poll_results(cmd, request_url):  # pylint: disable=inconsistent-return-statements
+    """Poll until the result is ready, raising an error if the operation times out."""
     if not request_url:
         raise AzureResponseError(f"Http response lack of necessary header: '{HEADER_LOCATION}'")
 
@@ -96,6 +97,8 @@ def poll_results(cmd, request_url):  # pylint: disable=inconsistent-return-state
         start = time.time()
 
     animation.flush()
+    if r.status_code == 202:
+        raise AzureResponseError(f"Operation did not complete within {POLLING_TIMEOUT} seconds.")
     if r.text:
         return json.loads(r.text)
 
@@ -1055,7 +1058,18 @@ class ContainerAppsJobClient():
             cls.api_version)
 
         r = send_raw_request(cmd.cli_ctx, "GET", request_url)
-        return r.json()
+        response = r.json()
+        page = response
+        while page.get("nextLink"):
+            request_url = page["nextLink"]
+            if not is_same_origin(request_url, management_hostname):
+                raise AzureResponseError(
+                    "Invalid nextLink in job executions response: expected the active cloud's ARM endpoint.")
+            page = send_raw_request(cmd.cli_ctx, "GET", request_url).json()
+            response["value"].extend(page["value"])
+            response["nextLink"] = page.get("nextLink")
+
+        return response
 
     @classmethod
     def get_single_execution(cls, cmd, resource_group_name, name, job_execution_name):

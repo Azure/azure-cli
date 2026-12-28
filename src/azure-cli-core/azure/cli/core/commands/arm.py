@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
-
+# pylint: disable=line-too-long
 # pylint: disable=too-many-lines
 
 import argparse
@@ -75,7 +75,7 @@ class ArmTemplateBuilder:
                    output_type='string', path=None):
 
         if provider and property_type:
-            value = "[reference(resourceId('{provider}/{type}', '{property}'),providers('{provider}', '{type}').apiVersions[0])".format(  # pylint: disable=line-too-long
+            value = "[reference(resourceId('{provider}/{type}', '{property}'),providers('{provider}', '{type}').apiVersions[0])".format(
                 provider=provider, type=property_type, property=property_name)
         else:
             value = "[reference('{}')".format(property_name)
@@ -109,7 +109,13 @@ def handle_template_based_exception(ex):
         raise CLIError(ex.inner_exception.error.message)
     except AttributeError:
         if hasattr(ex, 'response'):
-            raise_subdivision_deployment_error(ex.response.internal_response.text, ex.error.code if ex.error else None)
+            try:
+                # Read the body via the azure-core response, which caches it once loaded. The SDK may have already
+                # consumed the underlying `internal_response` stream, so reading from it raises RuntimeError.
+                error_message = ex.response.text()
+            except Exception:  # pylint: disable=broad-except
+                error_message = str(ex)
+            raise_subdivision_deployment_error(error_message, ex.error.code if ex.error else None)
         else:
             raise CLIError(ex)
 
@@ -175,8 +181,7 @@ class ResourceId(str):
         return str.__new__(cls, val)
 
 
-def resource_exists(cli_ctx, subscription, resource_group, name, namespace, type,
-                    **_):  # pylint: disable=redefined-builtin
+def resource_exists(cli_ctx, subscription, resource_group, name, namespace, type, **_):  # pylint: disable=redefined-builtin
     ''' Checks if the given resource exists. '''
     odata_filter = "resourceGroup eq '{}' and name eq '{}'" \
         " and resourceType eq '{}/{}'".format(resource_group, name, namespace, type)

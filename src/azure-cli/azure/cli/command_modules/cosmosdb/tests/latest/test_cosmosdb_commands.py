@@ -22,7 +22,7 @@ class CosmosDBTests(ScenarioTest):
         })
 
         schemaType = "FullFidelity"
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --analytical-storage-schema-type ' + schemaType)
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true --analytical-storage-schema-type ' + schemaType)
         self.cmd('az cosmosdb show -n {acc} -g {rg}', checks=[
             self.check('analyticalStorageConfiguration.schemaType', schemaType)
         ])
@@ -33,7 +33,7 @@ class CosmosDBTests(ScenarioTest):
             'acc': self.create_random_name(prefix='cli', length=40)
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --analytical-storage-schema-type FullFidelity')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true --analytical-storage-schema-type FullFidelity')
         schemaType = "WellDefined"
         self.cmd('az cosmosdb update -n {acc} -g {rg} --analytical-storage-schema-type ' + schemaType)
         self.cmd('az cosmosdb show -n {acc} -g {rg}', checks=[
@@ -49,7 +49,7 @@ class CosmosDBTests(ScenarioTest):
             'network_acl_bypass_resource_id': network_acl_bypass_resource_id
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --enable-automatic-failover --default-consistency-level ConsistentPrefix --network-acl-bypass AzureServices --network-acl-bypass-resource-ids {network_acl_bypass_resource_id} --backup-interval 480 --backup-retention 8')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true --enable-automatic-failover --default-consistency-level ConsistentPrefix --network-acl-bypass AzureServices --network-acl-bypass-resource-ids {network_acl_bypass_resource_id} --backup-interval 480 --backup-retention 8')
         self.cmd('az cosmosdb show -n {acc} -g {rg}', checks=[
             self.check('enableAutomaticFailover', True),
             self.check('consistencyPolicy.defaultConsistencyLevel', 'ConsistentPrefix'),
@@ -148,7 +148,7 @@ class CosmosDBTests(ScenarioTest):
             'acc': self.create_random_name(prefix='cli', length=40)
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true')
         self.cmd('az cosmosdb delete -n {acc} -g {rg} --yes')
 
     @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_account')
@@ -160,7 +160,7 @@ class CosmosDBTests(ScenarioTest):
 
         result = self.cmd('az cosmosdb check-name-exists -n {acc}').get_output_in_json()
         assert not result
-        self.cmd('az cosmosdb create -n {acc} -g {rg}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true')
         result = self.cmd('az cosmosdb check-name-exists -n {acc}').get_output_in_json()
         assert result
 
@@ -212,8 +212,8 @@ class CosmosDBTests(ScenarioTest):
             'acc2': self.create_random_name(prefix='cli', length=40)
         })
 
-        self.cmd('az cosmosdb create -n {acc1} -g {rg}')
-        self.cmd('az cosmosdb create -n {acc2} -g {rg}')
+        self.cmd('az cosmosdb create -n {acc1} -g {rg} --disable-local-auth true')
+        self.cmd('az cosmosdb create -n {acc2} -g {rg} --disable-local-auth true')
         accounts_list = self.cmd('az cosmosdb list -g {rg}').get_output_in_json()
         assert next(acc for acc in accounts_list if acc['name'] == self.kwargs['acc1'])
         assert next(acc for acc in accounts_list if acc['name'] == self.kwargs['acc2'])
@@ -230,7 +230,7 @@ class CosmosDBTests(ScenarioTest):
             'read_location': read_location
         })
 
-        account1 = self.cmd('az cosmosdb create -n {acc} -g {rg} --locations regionName={write_location} failoverPriority=0 --locations regionName={read_location} failoverPriority=1').get_output_in_json()
+        account1 = self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true --locations regionName={write_location} failoverPriority=0 --locations regionName={read_location} failoverPriority=1').get_output_in_json()
         assert len(account1['writeLocations']) == 1
         assert len(account1['readLocations']) == 2
         assert account1['writeLocations'][0]['failoverPriority'] == 0
@@ -266,7 +266,7 @@ class CosmosDBTests(ScenarioTest):
             'read_location': read_location
         })
 
-        account_pre_offline = self.cmd('az cosmosdb create -n {acc} -g {rg} --enable-automatic-failover --locations regionName={write_location} failoverPriority=0 --locations regionName={read_location} failoverPriority=1').get_output_in_json()
+        account_pre_offline = self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true --enable-automatic-failover --locations regionName={write_location} failoverPriority=0 --locations regionName={read_location} failoverPriority=1').get_output_in_json()
 
         assert account_pre_offline['writeLocations'][0]['locationName'] == "East US"
 
@@ -296,7 +296,7 @@ class CosmosDBTests(ScenarioTest):
             'read_location': read_location
         })
 
-        account1 = self.cmd('az cosmosdb create -n {acc} -g {rg} --locations {write_location}=0 --locations regionName={read_location} failoverPriority=1 isZoneRedundant=false').get_output_in_json()
+        account1 = self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true --locations {write_location}=0 --locations regionName={read_location} failoverPriority=1 isZoneRedundant=false').get_output_in_json()
         assert len(account1['writeLocations']) == 1
         assert len(account1['readLocations']) == 2
         assert account1['writeLocations'][0]['failoverPriority'] == 0
@@ -311,7 +311,7 @@ class CosmosDBTests(ScenarioTest):
             'acc': self.create_random_name(prefix='cli', length=40)
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --enable-multiple-write-locations --default-consistency-level ConsistentPrefix')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true --enable-multiple-write-locations --default-consistency-level ConsistentPrefix')
         self.cmd('az cosmosdb show -n {acc} -g {rg}', checks=[
             self.check('enableMultipleWriteLocations', True),
             self.check('consistencyPolicy.defaultConsistencyLevel', 'ConsistentPrefix'),
@@ -354,7 +354,7 @@ class CosmosDBTests(ScenarioTest):
             'subnet_id': vnet_output["newVNet"]["subnets"][0]["id"]
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --enable-virtual-network --virtual-network-rule {subnet_id}').get_output_in_json()
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true --enable-virtual-network --virtual-network-rule {subnet_id}').get_output_in_json()
 
         vnet_rules = self.cmd('az cosmosdb network-rule list -n {acc} -g {rg}').get_output_in_json()
 
@@ -376,7 +376,7 @@ class CosmosDBTests(ScenarioTest):
             'subnet_id': vnet_output["newVNet"]["subnets"][0]["id"]
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --enable-virtual-network')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true --enable-virtual-network')
 
         with self.assertRaisesRegex(CLIError, "usage error: --subnet ID | --subnet NAME --vnet-name NAME"):
             self.cmd('az cosmosdb network-rule add -n {acc} -g {rg} --subnet {vnet}')
@@ -404,7 +404,7 @@ class CosmosDBTests(ScenarioTest):
             'subnet_id': vnet_output["newVNet"]["subnets"][0]["id"]
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --enable-virtual-network')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true --enable-virtual-network')
 
         vnet_rule = self.cmd('az cosmosdb network-rule add -n {acc} -g {rg} --subnet {subnet_id} --ignore-missing-vnet-service-endpoint').get_output_in_json()
 
@@ -424,7 +424,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': 'centraluseuap'
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true')
 
         self.cmd('cosmosdb private-link-resource list --account-name {acc} --resource-group {rg}',
                  checks=[self.check('length(@)', 1), self.check('[0].groupId', 'Sql')])
@@ -441,7 +441,7 @@ class CosmosDBTests(ScenarioTest):
         })
 
         # Prepare cosmos db account and network
-        account = self.cmd('az cosmosdb create -n {acc} -g {rg}').get_output_in_json()
+        account = self.cmd('az cosmosdb create -n {acc} -g {rg} --locations regionName={loc} failoverPriority=0 isZoneRedundant=False --disable-local-auth true').get_output_in_json()
         self.kwargs['acc_id'] = account['id']
         self.cmd('network vnet create -n {vnet} -g {rg} -l {loc} --subnet-name {subnet}',
                  checks=self.check('length(newVNet.subnets)', 1))
@@ -600,7 +600,7 @@ class CosmosDBTests(ScenarioTest):
             'db_name': db_name,
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true')
 
         assert not self.cmd('az cosmosdb sql database exists -g {rg} -a {acc} -n {db_name}').get_output_in_json()
 
@@ -621,6 +621,11 @@ class CosmosDBTests(ScenarioTest):
 
     @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_sql_container')
     def test_cosmosdb_sql_container(self, resource_group):
+        import json
+        import shlex
+        from azure.cli.command_modules.cosmosdb._client_factory import cf_cosmosdb
+        from azure.mgmt.cosmosdb.models import ComputedProperty, SqlContainerResource, SqlContainerCreateUpdateParameters
+
         db_name = self.create_random_name(prefix='cli', length=15)
         ctn_name = self.create_random_name(prefix='cli', length=15)
         partition_key = "/thePartitionKey"
@@ -646,7 +651,7 @@ class CosmosDBTests(ScenarioTest):
             "full_text_policy": full_text_policy
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --capabilities EnableNoSQLVectorSearch')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --capabilities EnableNoSQLVectorSearch --disable-local-auth true')
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name}')
 
         assert not self.cmd('az cosmosdb sql container exists -g {rg} -a {acc} -d {db_name} -n {ctn_name}').get_output_in_json()
@@ -662,12 +667,55 @@ class CosmosDBTests(ScenarioTest):
         assert container_create["resource"]["vectorEmbeddingPolicy"]["vectorEmbeddings"][0]["path"] == "/vector1"
         assert container_create["resource"]["indexingPolicy"]["vectorIndexes"][0]["path"] == "/vector1"
         assert container_create["resource"]["fullTextPolicy"]["fullTextPaths"][0]["path"] == "/ftPath1"
-        
-        container_update = self.cmd('az cosmosdb sql container update -g {rg} -a {acc} -d {db_name} -n {ctn_name} --ttl {nttl}').get_output_in_json()
-        assert container_update["resource"]["defaultTtl"] == new_default_ttl
+        computed_properties = [
+            {'name': 'normalizedName', 'query': 'SELECT VALUE UPPER(c.name) FROM c'},
+            {'name': 'nameLength', 'query': 'SELECT VALUE LENGTH(c.name) FROM c'},
+        ]
+        # Core container create has no computed-properties option; seed the fixture through the generated SDK.
+        client = cf_cosmosdb(self.cli_ctx).sql_resources
+        existing = client.get_sql_container(resource_group, self.kwargs['acc'], db_name, ctn_name).resource
+        resource = SqlContainerResource(
+            id=ctn_name,
+            partition_key=existing.partition_key,
+            indexing_policy=existing.indexing_policy,
+            default_ttl=existing.default_ttl,
+            unique_key_policy=existing.unique_key_policy,
+            conflict_resolution_policy=existing.conflict_resolution_policy,
+            vector_embedding_policy=existing.vector_embedding_policy,
+            full_text_policy=existing.full_text_policy,
+            computed_properties=[ComputedProperty(**prop) for prop in computed_properties],
+        )
+        client.begin_create_update_sql_container(
+            resource_group, self.kwargs['acc'], db_name, ctn_name,
+            SqlContainerCreateUpdateParameters(resource=resource, options={}),
+        ).result()
 
         container_show = self.cmd('az cosmosdb sql container show -g {rg} -a {acc} -d {db_name} -n {ctn_name}').get_output_in_json()
-        assert container_show["name"] == ctn_name
+        self.assertCountEqual(container_show['resource']['computedProperties'], computed_properties)
+        computed_paths = [{'path': '/normalizedName/?'}, {'path': '/nameLength/?'}]
+        updated_indexing = {
+            'indexingMode': 'consistent',
+            'automatic': True,
+            'includedPaths': [{'path': '/*'}] + computed_paths,
+            'excludedPaths': [{'path': '/headquarters/employees/?'}],
+            'vectorIndexes': [{'path': '/vector1', 'type': 'flat'}],
+        }
+        self.kwargs['updated_indexing'] = shlex.quote(json.dumps(updated_indexing))
+
+        for operation, expected_ttl in [
+                ('update --idx {updated_indexing}', default_ttl),
+                ('show', default_ttl),
+                ('update --ttl {nttl}', new_default_ttl),
+                ('show', new_default_ttl)]:
+            container = self.cmd('az cosmosdb sql container ' + operation +
+                                 ' -g {rg} -a {acc} -d {db_name} -n {ctn_name}').get_output_in_json()
+            self.assertEqual(container['name'], ctn_name)
+            self.assertCountEqual(container['resource']['computedProperties'], computed_properties)
+            self.assertEqual(container['resource']['defaultTtl'], expected_ttl)
+            self.assertCountEqual(
+                [path['path'] for path in container['resource']['indexingPolicy']['includedPaths']],
+                [path['path'] for path in updated_indexing['includedPaths']])
+            self.assertEqual(container['resource']['indexingPolicy']['indexingMode'], 'consistent')
 
         container_list = self.cmd('az cosmosdb sql container list -g {rg} -a {acc} -d {db_name}').get_output_in_json()
         assert len(container_list) == 1
@@ -678,6 +726,7 @@ class CosmosDBTests(ScenarioTest):
         container_list = self.cmd('az cosmosdb sql container list -g {rg} -a {acc} -d {db_name}').get_output_in_json()
         assert len(container_list) == 0
 
+    @unittest.skip('Enabling Analytical Storage during account creation is no longer supported by the service (deprecated). Will undergo formal deprecation in next PR.')
     @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_sql_container')
     def test_cosmosdb_sql_container_analytical_ttl(self, resource_group):
         db_name = self.create_random_name(prefix='cli', length=15)
@@ -693,7 +742,7 @@ class CosmosDBTests(ScenarioTest):
             'ttl': ttl
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --enable-analytical-storage true')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --enable-analytical-storage true --disable-local-auth true')
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name}')
 
         container_create = self.cmd('az cosmosdb sql container create -g {rg} -a {acc} -d {db_name} -n {ctn_name} -p {part} --analytical-storage-ttl {ttl}').get_output_in_json()
@@ -704,6 +753,7 @@ class CosmosDBTests(ScenarioTest):
         container_list = self.cmd('az cosmosdb sql container list -g {rg} -a {acc} -d {db_name}').get_output_in_json()
         assert len(container_list) == 0
 
+    @unittest.skip('Enabling Analytical Storage during account creation is no longer supported by the service (deprecated). Will undergo formal deprecation in next PR.')
     @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_sql_container_update_analyticalStorageTtl')
     def test_cosmosdb_sql_container_update_analytical_ttl(self, resource_group):
         db_name = self.create_random_name(prefix='cli', length=15)
@@ -719,7 +769,7 @@ class CosmosDBTests(ScenarioTest):
             'analyticalStorageTtlOnCollectionCreate': analyticalStorageTtlOnCollectionCreate,
             'analyticalStorageTtlOnCollectionUpdate': analyticalStorageTtlOnCollectionUpdate})
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --enable-analytical-storage true')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --enable-analytical-storage true --disable-local-auth true')
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name}')
 
         container_create = self.cmd('az cosmosdb sql container create -g {rg} -a {acc} -d {db_name} -n {ctn_name} -p {part} --analytical-storage-ttl {analyticalStorageTtlOnCollectionCreate}').get_output_in_json()
@@ -765,6 +815,7 @@ class CosmosDBTests(ScenarioTest):
         container_list = self.cmd('az cosmosdb sql container list -g {rg} -a {acc} -d {db_name}').get_output_in_json()
         assert len(container_list) == 0
 
+    @unittest.skip('Enabling Analytical Storage during account creation is no longer supported by the service (deprecated). Will undergo formal deprecation in next PR.')
     @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_sql_container_update_analytical_store_migration')
     def test_cosmosdb_sql_container_update_analytical_store_migration(self, resource_group):
         db_name = self.create_random_name(prefix='cli', length=15)
@@ -780,7 +831,7 @@ class CosmosDBTests(ScenarioTest):
             'analyticalStorageTtlOnCollectionCreate': analyticalStorageTtlOnCollectionCreate,
             'analyticalStorageTtlOnCollectionUpdate': analyticalStorageTtlOnCollectionUpdate})
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --enable-analytical-storage true')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --enable-analytical-storage true --disable-local-auth true')
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name}')
 
         container_create = self.cmd('az cosmosdb sql container create -g {rg} -a {acc} -d {db_name} -n {ctn_name} -p {part}').get_output_in_json()
@@ -814,7 +865,7 @@ class CosmosDBTests(ScenarioTest):
             'nbody': nbody
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true')
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name}')
         self.cmd('az cosmosdb sql container create -g {rg} -a {acc} -d {db_name} -n {ctn_name} -p {part} ').get_output_in_json()
         sproc_create = self.cmd('az cosmosdb sql stored-procedure create --resource-group {rg} -a {acc} -d {db_name} -c {ctn_name} -n {sproc_name} -b {body}').get_output_in_json()
@@ -854,7 +905,7 @@ class CosmosDBTests(ScenarioTest):
             'nbody': nbody
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true')
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name}')
         self.cmd('az cosmosdb sql container create -g {rg} -a {acc} -d {db_name} -n {ctn_name} -p {part} ').get_output_in_json()
         udf_create = self.cmd('az cosmosdb sql user-defined-function create --resource-group {rg} -a {acc} -d {db_name} -c {ctn_name} -n {udf_name} -b {body}').get_output_in_json()
@@ -898,7 +949,7 @@ class CosmosDBTests(ScenarioTest):
             'nbody': nbody
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true')
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name}')
         self.cmd('az cosmosdb sql container create -g {rg} -a {acc} -d {db_name} -n {ctn_name} -p {part} ').get_output_in_json()
         trigger_create = self.cmd('az cosmosdb sql trigger create --resource-group {rg} -a {acc} -d {db_name} -c {ctn_name} -n {trigger_name} -b {body}').get_output_in_json()
@@ -930,7 +981,7 @@ class CosmosDBTests(ScenarioTest):
             'db_name': db_name,
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --kind MongoDB')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --kind MongoDB --disable-local-auth true')
 
         assert not self.cmd('az cosmosdb mongodb database exists -g {rg} -a {acc} -n {db_name}').get_output_in_json()
 
@@ -958,12 +1009,12 @@ class CosmosDBTests(ScenarioTest):
             'db_name': self.create_random_name(prefix='cli', length=15),
             'col_name': col_name,
             'shard_key': "theShardKey",
-            'indexes': '"[{\\"key\\": {\\"keys\\": [\\"_ts\\"]},\\"options\\": {\\"expireAfterSeconds\\": 1000}}]"',
+            'indexes': '"[{\\"key\\": {\\"keys\\": [\\"_id\\"]}},{\\"key\\": {\\"keys\\": [\\"_ts\\"]},\\"options\\": {\\"expireAfterSeconds\\": 1000}}]"',
             'ttl': "3000",
             'new_ttl': "6000"
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --kind MongoDB --enable-analytical-storage true --server-version 3.2')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --kind MongoDB --enable-analytical-storage true --server-version 3.2 --disable-local-auth true')
         self.cmd('az cosmosdb mongodb database create -g {rg} -a {acc} -n {db_name}')
 
         assert not self.cmd('az cosmosdb mongodb collection exists -g {rg} -a {acc} -d {db_name} -n {col_name}').get_output_in_json()
@@ -1159,7 +1210,7 @@ class CosmosDBTests(ScenarioTest):
             'table_name': table_name,
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --capabilities EnableTable')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --capabilities EnableTable --disable-local-auth true')
 
         assert not self.cmd('az cosmosdb table exists -g {rg} -a {acc} -n {table_name}').get_output_in_json()
 
@@ -1192,7 +1243,7 @@ class CosmosDBTests(ScenarioTest):
             'tp2': tp2,
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true')
 
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name} --throughput {tp1}')
         db_throughput_show = self.cmd('az cosmosdb sql database throughput show -g {rg} -a {acc} -n {db_name}').get_output_in_json()
@@ -1228,7 +1279,7 @@ class CosmosDBTests(ScenarioTest):
             'manual': "manual"
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true')
 
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name} --throughput {tp1}')
         db_throughput_show = self.cmd('az cosmosdb sql database throughput show -g {rg} -a {acc} -n {db_name}').get_output_in_json()
@@ -1275,7 +1326,7 @@ class CosmosDBTests(ScenarioTest):
             'manual': "manual"
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --kind MongoDB')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --kind MongoDB --disable-local-auth true')
 
         self.cmd('az cosmosdb mongodb database create -g {rg} -a {acc} -n {db_name} --throughput {tp1}')
         db_throughput_show = self.cmd('az cosmosdb mongodb database throughput show -g {rg} -a {acc} -n {db_name}').get_output_in_json()
@@ -1410,7 +1461,7 @@ class CosmosDBTests(ScenarioTest):
             'autoscale': "autoscale"
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --capabilities EnableTable')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --capabilities EnableTable --disable-local-auth true')
 
         self.cmd('az cosmosdb table create -g {rg} -a {acc} -n {table_name} --throughput {tp1}')
         table_throughput_show = self.cmd('az cosmosdb table throughput show -g {rg} -a {acc} -n {table_name}').get_output_in_json()
@@ -1440,7 +1491,7 @@ class CosmosDBTests(ScenarioTest):
             'tp2': tp2,
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true')
 
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name} --max-throughput {tp1}')
         db_throughput_show = self.cmd('az cosmosdb sql database throughput show -g {rg} -a {acc} -n {db_name}').get_output_in_json()
@@ -1470,7 +1521,7 @@ class CosmosDBTests(ScenarioTest):
             'tp2': tp2,
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --kind MongoDB')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --kind MongoDB --disable-local-auth true')
 
         self.cmd('az cosmosdb mongodb database create -g {rg} -a {acc} -n {db_name} --throughput {tp1}')
         db_throughput_show = self.cmd('az cosmosdb mongodb database throughput show -g {rg} -a {acc} -n {db_name}').get_output_in_json()
@@ -1562,7 +1613,7 @@ class CosmosDBTests(ScenarioTest):
             'tp2': tp2,
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --capabilities EnableTable')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --capabilities EnableTable --disable-local-auth true')
 
         self.cmd('az cosmosdb table create -g {rg} -a {acc} -n {tb_name} --throughput {tp1}')
         db_throughput_show = self.cmd('az cosmosdb table throughput show -g {rg} -a {acc} -n {tb_name}').get_output_in_json()
@@ -1797,7 +1848,7 @@ class CosmosDBTests(ScenarioTest):
         })
 
         self.cmd(
-            'az cosmosdb create -n {acc} -g {rg} --kind MongoDB --capabilities EnableMongoRoleBasedAccessControl')
+            'az cosmosdb create -n {acc} -g {rg} --kind MongoDB --capabilities EnableMongoRoleBasedAccessControl --disable-local-auth true')
         self.cmd(
             'az cosmosdb mongodb database create -g {rg} -a {acc} -n {db_name}')
 
@@ -1953,7 +2004,7 @@ class CosmosDBTests(ScenarioTest):
             'principal_id': principal_id
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --locations regionName=eastus2')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --locations regionName=eastus2 --disable-local-auth true')
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name}')
         self.cmd('az cosmosdb sql role definition create -g {rg} -a {acc} -b "{create_body}"', checks=[
             self.check('id', fully_qualified_role_def_id),
@@ -2042,7 +2093,7 @@ class CosmosDBTests(ScenarioTest):
             'acc': self.create_random_name(prefix='cli', length=40)
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --disable-local-auth true')
         self.cmd('az cosmosdb show -n {acc} -g {rg}', checks=[
             self.check('backupPolicy.type', 'Periodic')
         ])
@@ -2070,7 +2121,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': location
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --disable-local-auth true')
         account = self.cmd('az cosmosdb show -n {acc} -g {rg}').get_output_in_json()
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name}')
         self.cmd('az cosmosdb sql container create -g {rg} -a {acc} -d {db_name} -n {col} -p /pk ').get_output_in_json()
@@ -2091,7 +2142,7 @@ class CosmosDBTests(ScenarioTest):
             'rts': restore_ts_string
         })
 
-        self.cmd('az cosmosdb create -n {restored_acc} -g {rg} --is-restore-request true --restore-source {db_id} --restore-timestamp {rts}')
+        self.cmd('az cosmosdb create -n {restored_acc} -g {rg} --is-restore-request true --restore-source {db_id} --restore-timestamp {rts} --disable-local-auth true')
         restored_account = self.cmd('az cosmosdb show -n {restored_acc} -g {rg}', checks=[
             self.check('restoreParameters.restoreMode', 'PointInTime')
         ]).get_output_in_json()
@@ -2112,7 +2163,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': location
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --disable-local-auth true')
         account = self.cmd('az cosmosdb show -n {acc} -g {rg}').get_output_in_json()
         self.kwargs.update({
             'ins_id': account['instanceId']
@@ -2171,7 +2222,7 @@ class CosmosDBTests(ScenarioTest):
 
         time.sleep(300)
 
-        self.cmd('az cosmosdb restore --account-name {acc} -g {rg} --restore-timestamp {rts} --location {loc} --target-database-account-name {restored_acc}')
+        self.cmd('az cosmosdb restore --account-name {acc} -g {rg} --restore-timestamp {rts} --location {loc} --target-database-account-name {restored_acc} --disable-local-auth true')
         self.cmd('az cosmosdb show -n {restored_acc} -g {rg}', checks=[
             self.check('restoreParameters.restoreMode', 'PointInTime'),
             self.check('restoreParameters.restoreSource', restorable_database_account['id']),
@@ -2191,7 +2242,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': location
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --disable-local-auth true')
         account = self.cmd('az cosmosdb show -n {acc} -g {rg}').get_output_in_json()
         self.kwargs.update({
             'ins_id': account['instanceId']
@@ -2220,7 +2271,7 @@ class CosmosDBTests(ScenarioTest):
         time.sleep(300)
         self.cmd('az cosmosdb delete -n {acc} -g {rg} --yes')
 
-        self.cmd('az cosmosdb restore --account-name {acc} -g {rg} --restore-timestamp {rts} --location {loc} --target-database-account-name {restored_acc}')
+        self.cmd('az cosmosdb restore --account-name {acc} -g {rg} --restore-timestamp {rts} --location {loc} --target-database-account-name {restored_acc} --disable-local-auth true')
         self.cmd('az cosmosdb show -n {restored_acc} -g {rg}', checks=[
             self.check('restoreParameters.restoreMode', 'PointInTime'),
             self.check('restoreParameters.restoreSource', restorable_database_account['id']),
@@ -2240,7 +2291,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': location
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --disable-local-auth true')
         account = self.cmd('az cosmosdb show -n {acc} -g {rg}').get_output_in_json()
         self.kwargs.update({
             'ins_id': account['instanceId']
@@ -2293,7 +2344,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': location
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --kind MongoDB')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --kind MongoDB --disable-local-auth true')
         account = self.cmd('az cosmosdb show -n {acc} -g {rg}').get_output_in_json()
 
         self.kwargs.update({
@@ -2357,7 +2408,7 @@ class CosmosDBTests(ScenarioTest):
         # This should fail as account doesn't exist
         self.assertRaises(Exception, lambda: self.cmd('az cosmosdb sql retrieve-latest-backup-time -g {rg} -a {acc} -d {db_name} -c {col} -l {loc}'))
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --kind GlobalDocumentDB')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --kind GlobalDocumentDB --disable-local-auth true')
         account = self.cmd('az cosmosdb show -n {acc} -g {rg}').get_output_in_json()
 
         # This should fail as database doesn't exist
@@ -2429,7 +2480,7 @@ class CosmosDBTests(ScenarioTest):
         # This should fail as account doesn't exist
         self.assertRaises(Exception, lambda: self.cmd('az cosmosdb mongodb retrieve-latest-backup-time -g {rg} -a {acc} -d {db_name} -c {col} -l {loc}'))
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --kind MongoDB')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --kind MongoDB --disable-local-auth true')
         account = self.cmd('az cosmosdb show -n {acc} -g {rg}').get_output_in_json()
 
         # This should fail as database doesn't exist
@@ -2511,7 +2562,7 @@ class CosmosDBTests(ScenarioTest):
             'rts': restore_ts_string
         })
 
-        self.cmd('az cosmosdb create -n {restored_acc} -g {rg} --is-restore-request true --restore-source {db_id} --restore-timestamp {rts}')
+        self.cmd('az cosmosdb create -n {restored_acc} -g {rg} --is-restore-request true --restore-source {db_id} --restore-timestamp {rts} --disable-local-auth true')
         restored_account = self.cmd('az cosmosdb show -n {restored_acc} -g {rg}', checks=[
             self.check('restoreParameters.restoreMode', 'PointInTime')
         ]).get_output_in_json()
@@ -2552,7 +2603,7 @@ class CosmosDBTests(ScenarioTest):
             'rts': restore_ts_string
         })
 
-        self.cmd('az cosmosdb restore -n {restored_acc} -g {rg} -a {acc} --restore-timestamp {rts} --location {loc}')
+        self.cmd('az cosmosdb restore -n {restored_acc} -g {rg} -a {acc} --restore-timestamp {rts} --location {loc} --disable-local-auth true')
         restored_account = self.cmd('az cosmosdb show -n {restored_acc} -g {rg}', checks=[
             self.check('restoreParameters.restoreMode', 'PointInTime')
         ]).get_output_in_json()
@@ -2624,7 +2675,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': 'eastus2'
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --capabilities EnableTable')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --capabilities EnableTable --disable-local-auth true')
         account = self.cmd('az cosmosdb show -n {acc} -g {rg}').get_output_in_json()
         self.cmd('az cosmosdb table create -g {rg} -a {acc} -n {table}').get_output_in_json()
 
@@ -2642,7 +2693,7 @@ class CosmosDBTests(ScenarioTest):
             'rts': restore_ts_string
         })
 
-        self.cmd('az cosmosdb create -n {restored_acc} -g {rg} --is-restore-request true --restore-source {db_id} --restore-timestamp {rts}')
+        self.cmd('az cosmosdb create -n {restored_acc} -g {rg} --is-restore-request true --restore-source {db_id} --restore-timestamp {rts} --disable-local-auth true')
         restored_account = self.cmd('az cosmosdb show -n {restored_acc} -g {rg}', checks=[
             self.check('restoreParameters.restoreMode', 'PointInTime')
         ]).get_output_in_json()
@@ -2662,7 +2713,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': 'eastus2'
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --capabilities EnableTable')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --capabilities EnableTable --disable-local-auth true')
         account = self.cmd('az cosmosdb show -n {acc} -g {rg}').get_output_in_json()
         self.kwargs.update({
             'ins_id': account['instanceId']
@@ -2682,7 +2733,7 @@ class CosmosDBTests(ScenarioTest):
             'dt': True
         })
 
-        self.cmd('az cosmosdb restore -n {restored_acc} -g {rg} -a {acc} --restore-timestamp {rts} --location {loc} --disable-ttl {dt}')
+        self.cmd('az cosmosdb restore -n {restored_acc} -g {rg} -a {acc} --restore-timestamp {rts} --location {loc} --disable-ttl {dt} --disable-local-auth true')
         restored_account = self.cmd('az cosmosdb show -n {restored_acc} -g {rg}', checks=[
             self.check('restoreParameters.restoreMode', 'PointInTime')
         ]).get_output_in_json()
@@ -2702,7 +2753,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': 'eastus2'
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --capabilities EnableTable')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --capabilities EnableTable --disable-local-auth true')
         account = self.cmd('az cosmosdb show -n {acc} -g {rg}').get_output_in_json()
         print(account)
         self.kwargs.update({
@@ -2812,7 +2863,7 @@ class CosmosDBTests(ScenarioTest):
         # This should fail as account doesn't exist
         self.assertRaises(Exception, lambda: self.cmd('az cosmosdb table retrieve-latest-backup-time -g {rg} -a {acc} -n {table} -l {loc}'))
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --kind GlobalDocumentDB --capabilities EnableTable')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --kind GlobalDocumentDB --capabilities EnableTable --disable-local-auth true')
         account = self.cmd('az cosmosdb show -n {acc} -g {rg}').get_output_in_json()
 
         # This should fail as collection doesn't exist
@@ -2892,7 +2943,7 @@ class CosmosDBTests(ScenarioTest):
             'acc': self.create_random_name(prefix='cli', length=15)
         })
 
-        acc_create = self.cmd('az cosmosdb create -n {acc} -g {rg} --locations regionName=eastus2 failoverPriority=0 isZoneRedundant=False')
+        acc_create = self.cmd('az cosmosdb create -n {acc} -g {rg} --locations regionName=eastus2 failoverPriority=0 isZoneRedundant=False --disable-local-auth true')
 
         service_create = self.cmd('az cosmosdb service create -a {acc} -g {rg} --name "sqlDedicatedGateway" --count 1 --size "Cosmos.D4s" --gateway-type IntegratedCache').get_output_in_json()
         assert service_create["name"] == "sqlDedicatedGateway"
@@ -2918,7 +2969,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': location
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --disable-local-auth true')
 
         assert not self.cmd('az cosmosdb sql database exists -g {rg} -a {acc} -n {db_name}').get_output_in_json()
 
@@ -2996,7 +3047,7 @@ class CosmosDBTests(ScenarioTest):
             'ttl': ttl
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --disable-local-auth true')
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name} --throughput {tp1}')
 
         assert not self.cmd('az cosmosdb sql container exists -g {rg} -a {acc} -d {db_name} -n {ctn_name}').get_output_in_json()
@@ -3101,7 +3152,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': location
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --disable-local-auth true')
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name}')
 
         assert not self.cmd('az cosmosdb sql container exists -g {rg} -a {acc} -d {db_name} -n {ctn_name}').get_output_in_json()
@@ -3185,7 +3236,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': location
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --disable-local-auth true')
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name}')
 
         assert not self.cmd('az cosmosdb sql container exists -g {rg} -a {acc} -d {db_name} -n {ctn_name}').get_output_in_json()
@@ -3277,7 +3328,7 @@ class CosmosDBTests(ScenarioTest):
             'tp1': tp1
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --disable-local-auth true')
         self.cmd('az cosmosdb sql database create -g {rg} -a {acc} -n {db_name} --throughput {tp1}')
 
         assert not self.cmd('az cosmosdb sql container exists -g {rg} -a {acc} -d {db_name} -n {ctn_name}').get_output_in_json()
@@ -3354,7 +3405,7 @@ class CosmosDBTests(ScenarioTest):
         })
 
         # Create normal database + prov collection
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --kind MongoDB --server-version 3.6 --backup-policy-type Continuous --locations regionName={loc}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --kind MongoDB --server-version 3.6 --backup-policy-type Continuous --locations regionName={loc} --disable-local-auth true')
         self.cmd('az cosmosdb mongodb database create -g {rg} -a {acc} -n {db_name}')
 
         assert not self.cmd('az cosmosdb mongodb collection exists -g {rg} -a {acc} -d {db_name} -n {col_name}').get_output_in_json()
@@ -3477,7 +3528,7 @@ class CosmosDBTests(ScenarioTest):
         })
 
         # create mongodb shared database + shared collection + prov collection
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --kind MongoDB --server-version 3.6 --backup-policy-type Continuous --locations regionName={loc}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --kind MongoDB --server-version 3.6 --backup-policy-type Continuous --locations regionName={loc} --disable-local-auth true')
         self.cmd('az cosmosdb mongodb database create -g {rg} -a {acc} -n {db_name} --throughput {tp1}')
 
         assert not self.cmd('az cosmosdb mongodb collection exists -g {rg} -a {acc} -d {db_name} -n {col_name}').get_output_in_json()
@@ -3552,6 +3603,7 @@ class CosmosDBTests(ScenarioTest):
         database_list = self.cmd('az cosmosdb mongodb database list -g {rg} -a {acc}').get_output_in_json()
         assert len(database_list) == 0
         
+    @unittest.skip('Service availability being upgraded in the background; will be re-enabled in the next version.')
     @AllowLargeResponse()
     @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_gremlin_database_graph_restore')
     def test_cosmosdb_gremlin_database_graph_restore(self, resource_group):
@@ -3576,7 +3628,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': location
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --capabilities EnableGremlin --backup-policy-type Continuous --locations regionName={loc}')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --capabilities EnableGremlin --backup-policy-type Continuous --locations regionName={loc} --disable-local-auth true')
         self.cmd('az cosmosdb gremlin database create -g {rg} -a {acc} -n {db_name}')
 
         assert not self.cmd('az cosmosdb gremlin graph exists -g {rg} -a {acc} -d {db_name} -n {gp_name}').get_output_in_json()
@@ -3707,7 +3759,7 @@ class CosmosDBTests(ScenarioTest):
             'loc': 'eastus2'
         })
 
-        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --capabilities EnableTable')
+        self.cmd('az cosmosdb create -n {acc} -g {rg} --backup-policy-type Continuous --locations regionName={loc} --capabilities EnableTable --disable-local-auth true')
 
         assert not self.cmd('az cosmosdb table exists -g {rg} -a {acc} -n {table_name}').get_output_in_json()
 

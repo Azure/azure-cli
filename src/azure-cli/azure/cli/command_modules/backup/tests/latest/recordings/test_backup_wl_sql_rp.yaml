@@ -7,27 +7,27 @@ interactions:
       Accept-Encoding:
       - gzip, deflate
       CommandName:
-      - backup container show
+      - backup container list
       Connection:
       - keep-alive
       ParameterSetName:
-      - --backup-management-type -g -v -n
+      - --backup-management-type -g -v
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupProtectionContainers?api-version=2025-02-01&%24filter=backupManagementType+eq+%27AzureWorkload%27+and+status+eq+%27Registered%27
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupProtectionContainers?api-version=2026-10-01&$filter=backupManagementType%20eq%20%27AzureWorkload%27%20and%20status%20eq%20%27Registered%27
   response:
     body:
-      string: '{"value":[{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer;Compute;sql-clitest-rg;sql-clitestvm-donotuse2","name":"VMAppContainer;Compute;sql-clitest-rg;sql-clitestvm-donotuse2","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers","properties":{"sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.Compute/virtualMachines/sql-clitestvm-donotuse2","lastUpdatedTime":"2025-05-15T10:58:17.8387326Z","extendedInfo":{"hostServerName":"sql-clitestvm-d","inquiryInfo":{"status":"Success","errorDetail":{"code":"Success","message":"","recommendations":[""]},"inquiryDetails":[{"type":"SQL","itemCount":4,"inquiryValidation":{"status":"Success","errorDetail":{"code":"Success","message":"","recommendations":[""]},"additionalDetail":"","protectableItemCount":{"SQLInstance":1,"SQLDataBase":4}}}]}},"friendlyName":"sql-clitestvm-donotuse2","backupManagementType":"AzureWorkload","registrationStatus":"Registered","healthStatus":"Healthy","containerType":"VMAppContainer","protectableObjectType":"VMAppContainer"}}]}'
+      string: '{"value":[{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;Compute;utk-rereg-tst;utk-vm-bkt","name":"VMAppContainer;Compute;utk-rereg-tst;utk-vm-bkt","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers","properties":{"sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.Compute/virtualMachines/utk-vm-bkt","lastUpdatedTime":"2026-10-24T13:11:04.6742672Z","extendedInfo":{"hostServerName":"utk-vm-bkt","inquiryInfo":{"status":"Success","errorDetail":{"code":"Success","message":"","recommendations":[""]},"inquiryDetails":[{"type":"SQL","itemCount":14,"inquiryValidation":{"status":"Success","errorDetail":{"code":"Success","message":"","recommendations":[""]},"additionalDetail":"","protectableItemCount":{"SQLInstance":1,"SQLDataBase":14}}}]}},"friendlyName":"utk-vm-bkt","backupManagementType":"AzureWorkload","registrationStatus":"Registered","healthStatus":"Healthy","containerType":"VMAppContainer","protectableObjectType":"VMAppContainer","sourceLocation":"eastasia"}}]}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '1265'
+      - '1217'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:03 GMT
+      - Sat, 24 Oct 2026 15:04:33 GMT
       expires:
       - '-1'
       pragma:
@@ -39,11 +39,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/westindia/5651a0ff-14d2-41a7-a81e-c2c2049b2208
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/45b59a5f-287d-4c50-933c-4d9f17714807
       x-ms-ratelimit-remaining-subscription-resource-requests:
       - '249'
       x-msedge-ref:
-      - 'Ref A: E95328E9A32F43F4BD0CA60577C85559 Ref B: SIN221080715047 Ref C: 2025-05-16T07:50:03Z'
+      - 'Ref A: DA8FB63E5EC3458BAAA9410C92450940 Ref B: SG2AA1040517040 Ref C: 2026-10-24T15:04:33Z'
     status:
       code: 200
       message: OK
@@ -61,21 +61,21 @@ interactions:
       ParameterSetName:
       - -v -g --backup-management-type
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupProtectionContainers?api-version=2025-02-01&%24filter=backupManagementType+eq+%27AzureWorkload%27+and+status+eq+%27Registered%27
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupProtectionContainers?api-version=2026-10-01&$filter=backupManagementType%20eq%20%27AzureWorkload%27%20and%20status%20eq%20%27Registered%27
   response:
     body:
-      string: '{"value":[{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer;Compute;sql-clitest-rg;sql-clitestvm-donotuse2","name":"VMAppContainer;Compute;sql-clitest-rg;sql-clitestvm-donotuse2","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers","properties":{"sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.Compute/virtualMachines/sql-clitestvm-donotuse2","lastUpdatedTime":"2025-05-15T10:58:17.8387326Z","extendedInfo":{"hostServerName":"sql-clitestvm-d","inquiryInfo":{"status":"Success","errorDetail":{"code":"Success","message":"","recommendations":[""]},"inquiryDetails":[{"type":"SQL","itemCount":4,"inquiryValidation":{"status":"Success","errorDetail":{"code":"Success","message":"","recommendations":[""]},"additionalDetail":"","protectableItemCount":{"SQLInstance":1,"SQLDataBase":4}}}]}},"friendlyName":"sql-clitestvm-donotuse2","backupManagementType":"AzureWorkload","registrationStatus":"Registered","healthStatus":"Healthy","containerType":"VMAppContainer","protectableObjectType":"VMAppContainer"}}]}'
+      string: '{"value":[{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;Compute;utk-rereg-tst;utk-vm-bkt","name":"VMAppContainer;Compute;utk-rereg-tst;utk-vm-bkt","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers","properties":{"sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.Compute/virtualMachines/utk-vm-bkt","lastUpdatedTime":"2026-10-24T13:11:04.6742672Z","extendedInfo":{"hostServerName":"utk-vm-bkt","inquiryInfo":{"status":"Success","errorDetail":{"code":"Success","message":"","recommendations":[""]},"inquiryDetails":[{"type":"SQL","itemCount":14,"inquiryValidation":{"status":"Success","errorDetail":{"code":"Success","message":"","recommendations":[""]},"additionalDetail":"","protectableItemCount":{"SQLInstance":1,"SQLDataBase":14}}}]}},"friendlyName":"utk-vm-bkt","backupManagementType":"AzureWorkload","registrationStatus":"Registered","healthStatus":"Healthy","containerType":"VMAppContainer","protectableObjectType":"VMAppContainer","sourceLocation":"eastasia"}}]}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '1265'
+      - '1217'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:04 GMT
+      - Sat, 24 Oct 2026 15:04:35 GMT
       expires:
       - '-1'
       pragma:
@@ -87,11 +87,59 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/westindia/500dafb7-c563-4592-bea8-5f994c17525d
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/66dc606f-1e3a-4230-829b-00ba181ae065
       x-ms-ratelimit-remaining-subscription-resource-requests:
       - '249'
       x-msedge-ref:
-      - 'Ref A: F24EAA057F2A42A6A302AA1AD02FB770 Ref B: SIN221080715039 Ref C: 2025-05-16T07:50:04Z'
+      - 'Ref A: 669BB869C37445868A0C25DF0DCA015B Ref B: SG2AA1040520031 Ref C: 2026-10-24T15:04:35Z'
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Accept-Encoding:
+      - gzip, deflate
+      CommandName:
+      - backup item list
+      Connection:
+      - keep-alive
+      ParameterSetName:
+      - --backup-management-type --workload-type -g -v -c
+      User-Agent:
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
+    method: GET
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupProtectedItems?api-version=2026-10-01&$filter=backupManagementType%20eq%20%27AzureWorkload%27%20and%20itemType%20eq%20%27SQLDataBase%27
+  response:
+    body:
+      string: '{"value":[{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024","name":"SQLDataBase;mssqlserver;cli_rerecord_20261024","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems","properties":{"friendlyName":"cli_rerecord_20261024","serverName":"utk-vm-bkt","parentName":"MSSQLSERVER","parentType":"AzureVmWorkloadSQLInstance","protectionStatus":"Healthy","protectionState":"Protected","lastBackupStatus":"Healthy","lastBackupTime":"2026-10-24T15:01:56.3344499Z","protectedItemDataSourceId":"2266330960337469917","protectedItemHealthStatus":"Healthy","protectedItemType":"AzureVmWorkloadSQLDatabase","backupManagementType":"AzureWorkload","workloadType":"SQLDataBase","containerName":"VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt","sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.Compute/virtualMachines/utk-vm-bkt","policyId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupPolicies/HourlyLogBackup","vaultId":"https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3","isArchiveEnabled":false,"softDeleteRetentionPeriod":0,"sourceLocation":"eastasia"}},{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024_restored","name":"SQLDataBase;mssqlserver;cli_rerecord_20261024_restored","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems","properties":{"friendlyName":"cli_rerecord_20261024_restored","serverName":"utk-vm-bkt","parentName":"MSSQLSERVER","parentType":"AzureVmWorkloadSQLInstance","protectionStatus":"Healthy","protectionState":"ProtectionStopped","lastBackupStatus":"IRPending","lastBackupErrorDetail":{"code":"Success","message":""},"protectedItemDataSourceId":"2266330960586132601","protectedItemHealthStatus":"IRPending","protectedItemType":"AzureVmWorkloadSQLDatabase","backupManagementType":"AzureWorkload","workloadType":"SQLDataBase","containerName":"VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt","sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.Compute/virtualMachines/utk-vm-bkt","vaultId":"https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3","deferredDeleteTimeInUTC":"2026-10-24T14:36:09.6913658Z","isScheduledForDeferredDelete":true,"deferredDeleteTimeRemaining":"13.23:31:32.2140732","isArchiveEnabled":false,"softDeleteRetentionPeriod":14,"sourceLocation":"eastasia"}}]}'
+    headers:
+      cache-control:
+      - no-cache
+      content-length:
+      - '3204'
+      content-type:
+      - application/json; charset=utf-8
+      date:
+      - Sat, 24 Oct 2026 15:04:37 GMT
+      expires:
+      - '-1'
+      pragma:
+      - no-cache
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains
+      x-cache:
+      - CONFIG_NOCACHE
+      x-content-type-options:
+      - nosniff
+      x-ms-operation-identifier:
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/367b1137-22c5-4361-8904-ff05f1f520ff
+      x-ms-ratelimit-remaining-subscription-resource-requests:
+      - '249'
+      x-msedge-ref:
+      - 'Ref A: AA3B7313F0AC41798449401D02D1EFEC Ref B: SG2AA1070305031 Ref C: 2026-10-24T15:04:37Z'
     status:
       code: 200
       message: OK
@@ -109,24 +157,21 @@ interactions:
       ParameterSetName:
       - --backup-management-type -g -v -c -n
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer%3BCompute%3Bsql-clitest-rg%3Bsql-clitestvm-donotuse2/protectedItems/SQLDataBase%3Bmssqlserver%3Bmsdb?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer%3BCompute%3Butk-rereg-tst%3Butk-vm-bkt/protectedItems/SQLDataBase%3Bmssqlserver%3Bcli_rerecord_20261024?api-version=2026-10-01
   response:
     body:
-      string: '{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2/protectedItems/SQLDataBase;mssqlserver;msdb","name":"SQLDataBase;mssqlserver;msdb","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems","properties":{"friendlyName":"msdb","serverName":"sql-clitestvm-d","parentName":"MSSQLSERVER","parentType":"AzureVmWorkloadSQLInstance","protectionStatus":"Healthy","protectionState":"IRPending","lastBackupStatus":"IRPending","lastBackupTime":"2025-05-16T07:30:53.1872863Z","lastBackupErrorDetail":{"code":"CloudInternalError","message":"Microsoft
-        Azure Backup encountered an internal error.","recommendations":["Wait for
-        a few minutes and then try the operation again. If the issue persists, please
-        contact Microsoft support."]},"protectedItemDataSourceId":"70370369587634","protectedItemHealthStatus":"IRPending","extendedInfo":{"recoveryPointCount":0,"policyState":"Consistent","recoveryModel":"SIMPLE"},"protectedItemType":"AzureVmWorkloadSQLDatabase","backupManagementType":"AzureWorkload","workloadType":"SQLDataBase","containerName":"VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2","sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.Compute/virtualMachines/sql-clitestvm-donotuse2","policyId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupPolicies/HourlyLogBackup","vaultId":"https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse","isArchiveEnabled":false,"softDeleteRetentionPeriod":0}}'
+      string: '{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024","name":"SQLDataBase;mssqlserver;cli_rerecord_20261024","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems","properties":{"friendlyName":"cli_rerecord_20261024","serverName":"utk-vm-bkt","parentName":"MSSQLSERVER","parentType":"AzureVmWorkloadSQLInstance","protectionStatus":"Healthy","protectionState":"Protected","lastBackupStatus":"Healthy","lastBackupTime":"2026-10-24T15:01:56.3344499Z","protectedItemDataSourceId":"2266330960337469917","protectedItemHealthStatus":"Healthy","extendedInfo":{"oldestRecoveryPoint":"2026-10-24T13:55:48Z","recoveryPointCount":5,"policyState":"Consistent","recoveryModel":"FULL"},"protectedItemType":"AzureVmWorkloadSQLDatabase","backupManagementType":"AzureWorkload","workloadType":"SQLDataBase","containerName":"VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt","sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.Compute/virtualMachines/utk-vm-bkt","policyId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupPolicies/HourlyLogBackup","lastRecoveryPoint":"2026-10-24T15:02:21Z","vaultId":"https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3","isArchiveEnabled":false,"softDeleteRetentionPeriod":0,"sourceLocation":"eastasia"}}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '1957'
+      - '1766'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:06 GMT
+      - Sat, 24 Oct 2026 15:04:39 GMT
       expires:
       - '-1'
       pragma:
@@ -138,62 +183,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/westindia/a923b207-6a30-4a7e-bc40-cbdf80821114
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/835dc7dd-a409-42bb-afb2-f75408cf0f35
       x-ms-ratelimit-remaining-subscription-resource-requests:
       - '249'
       x-msedge-ref:
-      - 'Ref A: 317207C2A6B5443890C50A378C339B0E Ref B: SIN221080719003 Ref C: 2025-05-16T07:50:06Z'
-    status:
-      code: 200
-      message: OK
-- request:
-    body: null
-    headers:
-      Accept:
-      - application/json
-      Accept-Encoding:
-      - gzip, deflate
-      CommandName:
-      - backup item show
-      Connection:
-      - keep-alive
-      ParameterSetName:
-      - --backup-management-type -g -v -c -n
-      User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
-    method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer%3BCompute%3Bsql-clitest-rg%3Bsql-clitestvm-donotuse2/protectedItems/SQLDataBase%3Bmssqlserver%3Bmsdb?api-version=2025-02-01
-  response:
-    body:
-      string: '{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2/protectedItems/SQLDataBase;mssqlserver;msdb","name":"SQLDataBase;mssqlserver;msdb","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems","properties":{"friendlyName":"msdb","serverName":"sql-clitestvm-d","parentName":"MSSQLSERVER","parentType":"AzureVmWorkloadSQLInstance","protectionStatus":"Healthy","protectionState":"IRPending","lastBackupStatus":"IRPending","lastBackupTime":"2025-05-16T07:30:53.1872863Z","lastBackupErrorDetail":{"code":"CloudInternalError","message":"Microsoft
-        Azure Backup encountered an internal error.","recommendations":["Wait for
-        a few minutes and then try the operation again. If the issue persists, please
-        contact Microsoft support."]},"protectedItemDataSourceId":"70370369587634","protectedItemHealthStatus":"IRPending","extendedInfo":{"recoveryPointCount":0,"policyState":"Consistent","recoveryModel":"SIMPLE"},"protectedItemType":"AzureVmWorkloadSQLDatabase","backupManagementType":"AzureWorkload","workloadType":"SQLDataBase","containerName":"VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2","sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.Compute/virtualMachines/sql-clitestvm-donotuse2","policyId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupPolicies/HourlyLogBackup","vaultId":"https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse","isArchiveEnabled":false,"softDeleteRetentionPeriod":0}}'
-    headers:
-      cache-control:
-      - no-cache
-      content-length:
-      - '1957'
-      content-type:
-      - application/json; charset=utf-8
-      date:
-      - Fri, 16 May 2025 07:50:07 GMT
-      expires:
-      - '-1'
-      pragma:
-      - no-cache
-      strict-transport-security:
-      - max-age=31536000; includeSubDomains
-      x-cache:
-      - CONFIG_NOCACHE
-      x-content-type-options:
-      - nosniff
-      x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/westindia/1ee96996-2f96-4718-ab39-1e465aede67b
-      x-ms-ratelimit-remaining-subscription-resource-requests:
-      - '249'
-      x-msedge-ref:
-      - 'Ref A: DEA58B51195D4CF0A7E1BE4F9E0E5EC5 Ref B: SIN221080711029 Ref C: 2025-05-16T07:50:07Z'
+      - 'Ref A: 7AD01EB501A7437381333A9335F91E59 Ref B: SG2AA1070302034 Ref C: 2026-10-24T15:04:38Z'
     status:
       code: 200
       message: OK
@@ -211,21 +205,21 @@ interactions:
       ParameterSetName:
       - -n -v -g --backup-management-type --query
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupProtectionContainers?api-version=2025-02-01&%24filter=backupManagementType+eq+%27AzureWorkload%27+and+status+eq+%27Registered%27
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupProtectionContainers?api-version=2026-10-01&$filter=backupManagementType%20eq%20%27AzureWorkload%27%20and%20status%20eq%20%27Registered%27
   response:
     body:
-      string: '{"value":[{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer;Compute;sql-clitest-rg;sql-clitestvm-donotuse2","name":"VMAppContainer;Compute;sql-clitest-rg;sql-clitestvm-donotuse2","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers","properties":{"sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.Compute/virtualMachines/sql-clitestvm-donotuse2","lastUpdatedTime":"2025-05-15T10:58:17.8387326Z","extendedInfo":{"hostServerName":"sql-clitestvm-d","inquiryInfo":{"status":"Success","errorDetail":{"code":"Success","message":"","recommendations":[""]},"inquiryDetails":[{"type":"SQL","itemCount":4,"inquiryValidation":{"status":"Success","errorDetail":{"code":"Success","message":"","recommendations":[""]},"additionalDetail":"","protectableItemCount":{"SQLInstance":1,"SQLDataBase":4}}}]}},"friendlyName":"sql-clitestvm-donotuse2","backupManagementType":"AzureWorkload","registrationStatus":"Registered","healthStatus":"Healthy","containerType":"VMAppContainer","protectableObjectType":"VMAppContainer"}}]}'
+      string: '{"value":[{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;Compute;utk-rereg-tst;utk-vm-bkt","name":"VMAppContainer;Compute;utk-rereg-tst;utk-vm-bkt","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers","properties":{"sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.Compute/virtualMachines/utk-vm-bkt","lastUpdatedTime":"2026-10-24T13:11:04.6742672Z","extendedInfo":{"hostServerName":"utk-vm-bkt","inquiryInfo":{"status":"Success","errorDetail":{"code":"Success","message":"","recommendations":[""]},"inquiryDetails":[{"type":"SQL","itemCount":14,"inquiryValidation":{"status":"Success","errorDetail":{"code":"Success","message":"","recommendations":[""]},"additionalDetail":"","protectableItemCount":{"SQLInstance":1,"SQLDataBase":14}}}]}},"friendlyName":"utk-vm-bkt","backupManagementType":"AzureWorkload","registrationStatus":"Registered","healthStatus":"Healthy","containerType":"VMAppContainer","protectableObjectType":"VMAppContainer","sourceLocation":"eastasia"}}]}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '1265'
+      - '1217'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:09 GMT
+      - Sat, 24 Oct 2026 15:04:40 GMT
       expires:
       - '-1'
       pragma:
@@ -237,11 +231,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/westindia/15d63dd1-59d2-49b7-be4a-60f2db72a919
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/17b69d45-67c7-42fc-9a38-c58eb293cb00
       x-ms-ratelimit-remaining-subscription-resource-requests:
       - '249'
       x-msedge-ref:
-      - 'Ref A: 5AEE0769517343A182808D8F517811A9 Ref B: SIN221080719049 Ref C: 2025-05-16T07:50:08Z'
+      - 'Ref A: D9DAEA2E8AF94845BFB064BC994DA261 Ref B: SG2AA1040515052 Ref C: 2026-10-24T15:04:40Z'
     status:
       code: 200
       message: OK
@@ -259,24 +253,21 @@ interactions:
       ParameterSetName:
       - -g -v -c -i --workload-type --query
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer%3BCompute%3Bsql-clitest-rg%3Bsql-clitestvm-donotuse2/protectedItems/SQLDataBase%3Bmssqlserver%3Bmsdb?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer%3BCompute%3Butk-rereg-tst%3Butk-vm-bkt/protectedItems/SQLDataBase%3Bmssqlserver%3Bcli_rerecord_20261024?api-version=2026-10-01
   response:
     body:
-      string: '{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2/protectedItems/SQLDataBase;mssqlserver;msdb","name":"SQLDataBase;mssqlserver;msdb","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems","properties":{"friendlyName":"msdb","serverName":"sql-clitestvm-d","parentName":"MSSQLSERVER","parentType":"AzureVmWorkloadSQLInstance","protectionStatus":"Healthy","protectionState":"IRPending","lastBackupStatus":"IRPending","lastBackupTime":"2025-05-16T07:30:53.1872863Z","lastBackupErrorDetail":{"code":"CloudInternalError","message":"Microsoft
-        Azure Backup encountered an internal error.","recommendations":["Wait for
-        a few minutes and then try the operation again. If the issue persists, please
-        contact Microsoft support."]},"protectedItemDataSourceId":"70370369587634","protectedItemHealthStatus":"IRPending","extendedInfo":{"recoveryPointCount":0,"policyState":"Consistent","recoveryModel":"SIMPLE"},"protectedItemType":"AzureVmWorkloadSQLDatabase","backupManagementType":"AzureWorkload","workloadType":"SQLDataBase","containerName":"VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2","sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.Compute/virtualMachines/sql-clitestvm-donotuse2","policyId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupPolicies/HourlyLogBackup","vaultId":"https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse","isArchiveEnabled":false,"softDeleteRetentionPeriod":0}}'
+      string: '{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024","name":"SQLDataBase;mssqlserver;cli_rerecord_20261024","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems","properties":{"friendlyName":"cli_rerecord_20261024","serverName":"utk-vm-bkt","parentName":"MSSQLSERVER","parentType":"AzureVmWorkloadSQLInstance","protectionStatus":"Healthy","protectionState":"Protected","lastBackupStatus":"Healthy","lastBackupTime":"2026-10-24T15:01:56.3344499Z","protectedItemDataSourceId":"2266330960337469917","protectedItemHealthStatus":"Healthy","extendedInfo":{"oldestRecoveryPoint":"2026-10-24T13:55:48Z","recoveryPointCount":5,"policyState":"Consistent","recoveryModel":"FULL"},"protectedItemType":"AzureVmWorkloadSQLDatabase","backupManagementType":"AzureWorkload","workloadType":"SQLDataBase","containerName":"VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt","sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.Compute/virtualMachines/utk-vm-bkt","policyId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupPolicies/HourlyLogBackup","lastRecoveryPoint":"2026-10-24T15:02:21Z","vaultId":"https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3","isArchiveEnabled":false,"softDeleteRetentionPeriod":0,"sourceLocation":"eastasia"}}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '1957'
+      - '1766'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:10 GMT
+      - Sat, 24 Oct 2026 15:04:41 GMT
       expires:
       - '-1'
       pragma:
@@ -288,11 +279,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/westindia/a3b77b90-5939-46d2-b9f0-eaf50f479515
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/635acfce-4fac-4cd2-adb2-92264bcb40a6
       x-ms-ratelimit-remaining-subscription-resource-requests:
       - '249'
       x-msedge-ref:
-      - 'Ref A: 719E057F3A344F058DFDCB634CC8EE26 Ref B: SIN221080715023 Ref C: 2025-05-16T07:50:09Z'
+      - 'Ref A: 6A78591F69914BE089612A7E00C4A680 Ref B: SG2AA1040519042 Ref C: 2026-10-24T15:04:42Z'
     status:
       code: 200
       message: OK
@@ -310,21 +301,26 @@ interactions:
       ParameterSetName:
       - -g -v -c -i --workload-type --query
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer%3Bcompute%3Bsql-clitest-rg%3Bsql-clitestvm-donotuse2/protectedItems/SQLDataBase%3Bmssqlserver%3Bmsdb/recoveryPoints?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer%3Bcompute%3Butk-rereg-tst%3Butk-vm-bkt/protectedItems/SQLDataBase%3Bmssqlserver%3Bcli_rerecord_20261024/recoveryPoints?api-version=2026-10-01
   response:
     body:
-      string: '{"value":[{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2/protectedItems/SQLDataBase;mssqlserver;msdb/recoveryPoints/DefaultRangeRecoveryPoint","name":"DefaultRangeRecoveryPoint","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints","properties":{"objectType":"AzureWorkloadSQLPointInTimeRecoveryPoint","timeRanges":[],"type":"Log"}}]}'
+      string: '{"value":[{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024/recoveryPoints/2266370460077056035","name":"2266370460077056035","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints","properties":{"objectType":"AzureWorkloadSQLRecoveryPoint","recoveryPointTimeInUTC":"2026-10-24T14:59:03Z","type":"Full","recoveryPointTierDetails":[{"type":"HardenedRP","status":"Valid"}],"recoveryPointMoveReadinessInfo":{"ArchivedRP":{"isReadyForMove":false,"additionalInfo":"We''re
+        still determining if this Recovery Point can be moved.. Please check again
+        after some time."}},"recoveryPointProperties":{"isSoftDeleted":false}}},{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024/recoveryPoints/2266376485702963112","name":"2266376485702963112","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints","properties":{"objectType":"AzureWorkloadSQLRecoveryPoint","recoveryPointTimeInUTC":"2026-10-24T14:44:31Z","type":"Full","recoveryPointTierDetails":[{"type":"HardenedRP","status":"Valid"}],"recoveryPointMoveReadinessInfo":{"ArchivedRP":{"isReadyForMove":false,"additionalInfo":"Recovery-Point
+        having active dependencies for restore is not eligible for Archive Move. "}},"recoveryPointProperties":{"isSoftDeleted":false}}},{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024/recoveryPoints/2266383476455392116","name":"2266383476455392116","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints","properties":{"objectType":"AzureWorkloadSQLRecoveryPoint","recoveryPointTimeInUTC":"2026-10-24T14:13:54Z","type":"Full","recoveryPointTierDetails":[{"type":"HardenedRP","status":"Valid"}],"recoveryPointMoveReadinessInfo":{"ArchivedRP":{"isReadyForMove":false,"additionalInfo":"Recovery-Point
+        having active dependencies for restore is not eligible for Archive Move. "}},"recoveryPointProperties":{"isSoftDeleted":false}}},{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024/recoveryPoints/2266375843744587014","name":"2266375843744587014","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints","properties":{"objectType":"AzureWorkloadSQLRecoveryPoint","recoveryPointTimeInUTC":"2026-10-24T13:55:48Z","type":"Full","recoveryPointTierDetails":[{"type":"HardenedRP","status":"Valid"}],"recoveryPointMoveReadinessInfo":{"ArchivedRP":{"isReadyForMove":false,"additionalInfo":"Recovery-Point
+        having active dependencies for restore is not eligible for Archive Move. "}},"recoveryPointProperties":{"isSoftDeleted":false}}},{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024/recoveryPoints/DefaultRangeRecoveryPoint","name":"DefaultRangeRecoveryPoint","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints","properties":{"objectType":"AzureWorkloadSQLPointInTimeRecoveryPoint","timeRanges":[{"startTime":"2026-10-24T14:59:03Z","endTime":"2026-10-24T15:02:21Z"}],"type":"Log"}}]}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '603'
+      - '4210'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:11 GMT
+      - Sat, 24 Oct 2026 15:04:43 GMT
       expires:
       - '-1'
       pragma:
@@ -336,11 +332,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/westindia/5fae0bba-f4ad-4f00-922c-e449f8dd22ec
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/c3d79714-2525-4443-81dc-5b95a323424a
       x-ms-ratelimit-remaining-subscription-resource-requests:
       - '249'
       x-msedge-ref:
-      - 'Ref A: FF1259AEBC0347ED88BB1B0B60A2E6EB Ref B: SIN221080712035 Ref C: 2025-05-16T07:50:10Z'
+      - 'Ref A: A116DF396E424F4CA331A5D45540F37D Ref B: SG2AA1040512025 Ref C: 2026-10-24T15:04:43Z'
     status:
       code: 200
       message: OK
@@ -358,24 +354,21 @@ interactions:
       ParameterSetName:
       - -g -v -c -i --workload-type
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer%3BCompute%3Bsql-clitest-rg%3Bsql-clitestvm-donotuse2/protectedItems/SQLDataBase%3Bmssqlserver%3Bmsdb?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer%3BCompute%3Butk-rereg-tst%3Butk-vm-bkt/protectedItems/SQLDataBase%3Bmssqlserver%3Bcli_rerecord_20261024?api-version=2026-10-01
   response:
     body:
-      string: '{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2/protectedItems/SQLDataBase;mssqlserver;msdb","name":"SQLDataBase;mssqlserver;msdb","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems","properties":{"friendlyName":"msdb","serverName":"sql-clitestvm-d","parentName":"MSSQLSERVER","parentType":"AzureVmWorkloadSQLInstance","protectionStatus":"Healthy","protectionState":"IRPending","lastBackupStatus":"IRPending","lastBackupTime":"2025-05-16T07:30:53.1872863Z","lastBackupErrorDetail":{"code":"CloudInternalError","message":"Microsoft
-        Azure Backup encountered an internal error.","recommendations":["Wait for
-        a few minutes and then try the operation again. If the issue persists, please
-        contact Microsoft support."]},"protectedItemDataSourceId":"70370369587634","protectedItemHealthStatus":"IRPending","extendedInfo":{"recoveryPointCount":0,"policyState":"Consistent","recoveryModel":"SIMPLE"},"protectedItemType":"AzureVmWorkloadSQLDatabase","backupManagementType":"AzureWorkload","workloadType":"SQLDataBase","containerName":"VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2","sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.Compute/virtualMachines/sql-clitestvm-donotuse2","policyId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupPolicies/HourlyLogBackup","vaultId":"https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse","isArchiveEnabled":false,"softDeleteRetentionPeriod":0}}'
+      string: '{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024","name":"SQLDataBase;mssqlserver;cli_rerecord_20261024","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems","properties":{"friendlyName":"cli_rerecord_20261024","serverName":"utk-vm-bkt","parentName":"MSSQLSERVER","parentType":"AzureVmWorkloadSQLInstance","protectionStatus":"Healthy","protectionState":"Protected","lastBackupStatus":"Healthy","lastBackupTime":"2026-10-24T15:01:56.3344499Z","protectedItemDataSourceId":"2266330960337469917","protectedItemHealthStatus":"Healthy","extendedInfo":{"oldestRecoveryPoint":"2026-10-24T13:55:48Z","recoveryPointCount":5,"policyState":"Consistent","recoveryModel":"FULL"},"protectedItemType":"AzureVmWorkloadSQLDatabase","backupManagementType":"AzureWorkload","workloadType":"SQLDataBase","containerName":"VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt","sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.Compute/virtualMachines/utk-vm-bkt","policyId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupPolicies/HourlyLogBackup","lastRecoveryPoint":"2026-10-24T15:02:21Z","vaultId":"https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3","isArchiveEnabled":false,"softDeleteRetentionPeriod":0,"sourceLocation":"eastasia"}}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '1957'
+      - '1766'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:13 GMT
+      - Sat, 24 Oct 2026 15:04:45 GMT
       expires:
       - '-1'
       pragma:
@@ -387,11 +380,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/westindia/6e071cfa-b8c8-4386-ba9d-fdf15e3951e1
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/6c06a404-9124-4de6-bc9c-7d34e6708529
       x-ms-ratelimit-remaining-subscription-resource-requests:
       - '249'
       x-msedge-ref:
-      - 'Ref A: B4D8345F9C2C49D4BCE2762EA534F4F7 Ref B: SIN221080715025 Ref C: 2025-05-16T07:50:12Z'
+      - 'Ref A: 040CFA1031D340E2B350629E88317E60 Ref B: SG2AA1040512042 Ref C: 2026-10-24T15:04:45Z'
     status:
       code: 200
       message: OK
@@ -409,21 +402,21 @@ interactions:
       ParameterSetName:
       - -g -v -c -i --workload-type
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer%3Bcompute%3Bsql-clitest-rg%3Bsql-clitestvm-donotuse2/protectedItems/SQLDataBase%3Bmssqlserver%3Bmsdb/recoveryPoints?api-version=2025-02-01&%24filter=restorePointQueryType+eq+%27Log%27
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer%3Bcompute%3Butk-rereg-tst%3Butk-vm-bkt/protectedItems/SQLDataBase%3Bmssqlserver%3Bcli_rerecord_20261024/recoveryPoints?$filter=restorePointQueryType%20eq%20%27Log%27&api-version=2026-10-01
   response:
     body:
-      string: '{"value":[{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2/protectedItems/SQLDataBase;mssqlserver;msdb/recoveryPoints/DefaultRangeRecoveryPoint","name":"DefaultRangeRecoveryPoint","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints","properties":{"objectType":"AzureWorkloadSQLPointInTimeRecoveryPoint","timeRanges":[],"type":"Log"}}]}'
+      string: '{"value":[{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024/recoveryPoints/DefaultRangeRecoveryPoint","name":"DefaultRangeRecoveryPoint","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints","properties":{"objectType":"AzureWorkloadSQLPointInTimeRecoveryPoint","timeRanges":[{"startTime":"2026-10-24T14:59:03Z","endTime":"2026-10-24T15:02:21Z"}],"type":"Log"}}]}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '603'
+      - '657'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:14 GMT
+      - Sat, 24 Oct 2026 15:04:47 GMT
       expires:
       - '-1'
       pragma:
@@ -435,11 +428,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/westindia/37d2a98a-a05d-4ced-910f-b865fdc934eb
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/31f8edb1-79e6-4721-a57f-aced699e8547
       x-ms-ratelimit-remaining-subscription-resource-requests:
       - '249'
       x-msedge-ref:
-      - 'Ref A: 8F81DA2812474B89AC2FDCCD71D2B10C Ref B: SIN221080712009 Ref C: 2025-05-16T07:50:13Z'
+      - 'Ref A: D9E023AA7C874560A62CDB7923478AFD Ref B: SG2AA1070302029 Ref C: 2026-10-24T15:04:47Z'
     status:
       code: 200
       message: OK
@@ -457,24 +450,21 @@ interactions:
       ParameterSetName:
       - -g -v -c -i --workload-type
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer%3BCompute%3Bsql-clitest-rg%3Bsql-clitestvm-donotuse2/protectedItems/SQLDataBase%3Bmssqlserver%3Bmsdb?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer%3BCompute%3Butk-rereg-tst%3Butk-vm-bkt/protectedItems/SQLDataBase%3Bmssqlserver%3Bcli_rerecord_20261024?api-version=2026-10-01
   response:
     body:
-      string: '{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2/protectedItems/SQLDataBase;mssqlserver;msdb","name":"SQLDataBase;mssqlserver;msdb","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems","properties":{"friendlyName":"msdb","serverName":"sql-clitestvm-d","parentName":"MSSQLSERVER","parentType":"AzureVmWorkloadSQLInstance","protectionStatus":"Healthy","protectionState":"IRPending","lastBackupStatus":"IRPending","lastBackupTime":"2025-05-16T07:30:53.1872863Z","lastBackupErrorDetail":{"code":"CloudInternalError","message":"Microsoft
-        Azure Backup encountered an internal error.","recommendations":["Wait for
-        a few minutes and then try the operation again. If the issue persists, please
-        contact Microsoft support."]},"protectedItemDataSourceId":"70370369587634","protectedItemHealthStatus":"IRPending","extendedInfo":{"recoveryPointCount":0,"policyState":"Consistent","recoveryModel":"SIMPLE"},"protectedItemType":"AzureVmWorkloadSQLDatabase","backupManagementType":"AzureWorkload","workloadType":"SQLDataBase","containerName":"VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2","sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.Compute/virtualMachines/sql-clitestvm-donotuse2","policyId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupPolicies/HourlyLogBackup","vaultId":"https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse","isArchiveEnabled":false,"softDeleteRetentionPeriod":0}}'
+      string: '{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024","name":"SQLDataBase;mssqlserver;cli_rerecord_20261024","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems","properties":{"friendlyName":"cli_rerecord_20261024","serverName":"utk-vm-bkt","parentName":"MSSQLSERVER","parentType":"AzureVmWorkloadSQLInstance","protectionStatus":"Healthy","protectionState":"Protected","lastBackupStatus":"Healthy","lastBackupTime":"2026-10-24T15:01:56.3344499Z","protectedItemDataSourceId":"2266330960337469917","protectedItemHealthStatus":"Healthy","extendedInfo":{"oldestRecoveryPoint":"2026-10-24T13:55:48Z","recoveryPointCount":5,"policyState":"Consistent","recoveryModel":"FULL"},"protectedItemType":"AzureVmWorkloadSQLDatabase","backupManagementType":"AzureWorkload","workloadType":"SQLDataBase","containerName":"VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt","sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.Compute/virtualMachines/utk-vm-bkt","policyId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupPolicies/HourlyLogBackup","lastRecoveryPoint":"2026-10-24T15:02:21Z","vaultId":"https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3","isArchiveEnabled":false,"softDeleteRetentionPeriod":0,"sourceLocation":"eastasia"}}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '1957'
+      - '1766'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:16 GMT
+      - Sat, 24 Oct 2026 15:04:49 GMT
       expires:
       - '-1'
       pragma:
@@ -486,11 +476,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/westindia/20f7beea-20dd-47d1-ac21-76cf53066947
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/ffcdafd4-0bc0-499b-8606-ab7dc7db9121
       x-ms-ratelimit-remaining-subscription-resource-requests:
       - '249'
       x-msedge-ref:
-      - 'Ref A: 18252034DBF54BE1BF711FA19E0FB158 Ref B: SIN221080719037 Ref C: 2025-05-16T07:50:15Z'
+      - 'Ref A: 216C8832D8AB4B90A63BA9B156B1CCD2 Ref B: SG2AA1040518042 Ref C: 2026-10-24T15:04:48Z'
     status:
       code: 200
       message: OK
@@ -508,21 +498,21 @@ interactions:
       ParameterSetName:
       - -g -v -c -i --workload-type
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer%3Bcompute%3Bsql-clitest-rg%3Bsql-clitestvm-donotuse2/protectedItems/SQLDataBase%3Bmssqlserver%3Bmsdb/recoveryPoints?api-version=2025-02-01&%24filter=restorePointQueryType+eq+%27Log%27
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer%3Bcompute%3Butk-rereg-tst%3Butk-vm-bkt/protectedItems/SQLDataBase%3Bmssqlserver%3Bcli_rerecord_20261024/recoveryPoints?$filter=restorePointQueryType%20eq%20%27Log%27&api-version=2026-10-01
   response:
     body:
-      string: '{"value":[{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2/protectedItems/SQLDataBase;mssqlserver;msdb/recoveryPoints/DefaultRangeRecoveryPoint","name":"DefaultRangeRecoveryPoint","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints","properties":{"objectType":"AzureWorkloadSQLPointInTimeRecoveryPoint","timeRanges":[],"type":"Log"}}]}'
+      string: '{"value":[{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024/recoveryPoints/DefaultRangeRecoveryPoint","name":"DefaultRangeRecoveryPoint","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints","properties":{"objectType":"AzureWorkloadSQLPointInTimeRecoveryPoint","timeRanges":[{"startTime":"2026-10-24T14:59:03Z","endTime":"2026-10-24T15:02:21Z"}],"type":"Log"}}]}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '603'
+      - '657'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:17 GMT
+      - Sat, 24 Oct 2026 15:04:49 GMT
       expires:
       - '-1'
       pragma:
@@ -534,11 +524,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/westindia/9ee12d73-10ca-4fbe-8fe8-0e0fb6cfa1a2
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/b5f69cce-5182-4d65-8a0c-80fafe531a5f
       x-ms-ratelimit-remaining-subscription-resource-requests:
       - '249'
       x-msedge-ref:
-      - 'Ref A: 20924A47A0674B6A900075DE26213F95 Ref B: SIN221080715017 Ref C: 2025-05-16T07:50:16Z'
+      - 'Ref A: 87E7B827EB6C4844A64305683491AC91 Ref B: SG2AA1070305036 Ref C: 2026-10-24T15:04:50Z'
     status:
       code: 200
       message: OK
@@ -556,24 +546,21 @@ interactions:
       ParameterSetName:
       - -v -g -c --backup-management-type --workload-type -i -y --delete-backup-data
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer%3BCompute%3Bsql-clitest-rg%3Bsql-clitestvm-donotuse2/protectedItems/SQLDataBase%3Bmssqlserver%3Bmsdb?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer%3BCompute%3Butk-rereg-tst%3Butk-vm-bkt/protectedItems/SQLDataBase%3Bmssqlserver%3Bcli_rerecord_20261024?api-version=2026-10-01
   response:
     body:
-      string: '{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2/protectedItems/SQLDataBase;mssqlserver;msdb","name":"SQLDataBase;mssqlserver;msdb","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems","properties":{"friendlyName":"msdb","serverName":"sql-clitestvm-d","parentName":"MSSQLSERVER","parentType":"AzureVmWorkloadSQLInstance","protectionStatus":"Healthy","protectionState":"IRPending","lastBackupStatus":"IRPending","lastBackupTime":"2025-05-16T07:30:53.1872863Z","lastBackupErrorDetail":{"code":"CloudInternalError","message":"Microsoft
-        Azure Backup encountered an internal error.","recommendations":["Wait for
-        a few minutes and then try the operation again. If the issue persists, please
-        contact Microsoft support."]},"protectedItemDataSourceId":"70370369587634","protectedItemHealthStatus":"IRPending","extendedInfo":{"recoveryPointCount":0,"policyState":"Consistent","recoveryModel":"SIMPLE"},"protectedItemType":"AzureVmWorkloadSQLDatabase","backupManagementType":"AzureWorkload","workloadType":"SQLDataBase","containerName":"VMAppContainer;compute;sql-clitest-rg;sql-clitestvm-donotuse2","sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.Compute/virtualMachines/sql-clitestvm-donotuse2","policyId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupPolicies/HourlyLogBackup","vaultId":"https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse","isArchiveEnabled":false,"softDeleteRetentionPeriod":0}}'
+      string: '{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt/protectedItems/SQLDataBase;mssqlserver;cli_rerecord_20261024","name":"SQLDataBase;mssqlserver;cli_rerecord_20261024","type":"Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems","properties":{"friendlyName":"cli_rerecord_20261024","serverName":"utk-vm-bkt","parentName":"MSSQLSERVER","parentType":"AzureVmWorkloadSQLInstance","protectionStatus":"Healthy","protectionState":"Protected","lastBackupStatus":"Healthy","lastBackupTime":"2026-10-24T15:01:56.3344499Z","protectedItemDataSourceId":"2266330960337469917","protectedItemHealthStatus":"Healthy","extendedInfo":{"oldestRecoveryPoint":"2026-10-24T13:55:48Z","recoveryPointCount":5,"policyState":"Consistent","recoveryModel":"FULL"},"protectedItemType":"AzureVmWorkloadSQLDatabase","backupManagementType":"AzureWorkload","workloadType":"SQLDataBase","containerName":"VMAppContainer;compute;utk-rereg-tst;utk-vm-bkt","sourceResourceId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.Compute/virtualMachines/utk-vm-bkt","policyId":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupPolicies/HourlyLogBackup","lastRecoveryPoint":"2026-10-24T15:02:21Z","vaultId":"https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3","isArchiveEnabled":false,"softDeleteRetentionPeriod":0,"sourceLocation":"eastasia"}}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '1957'
+      - '1766'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:19 GMT
+      - Sat, 24 Oct 2026 15:04:51 GMT
       expires:
       - '-1'
       pragma:
@@ -585,11 +572,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/westindia/91269aa0-cd9f-47d3-82a9-081906f6ab02
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/d5758735-dfe6-4a50-8e16-719710e563e9
       x-ms-ratelimit-remaining-subscription-resource-requests:
       - '249'
       x-msedge-ref:
-      - 'Ref A: 8C6AC53A01FD480681264FFB36375597 Ref B: SIN221080711025 Ref C: 2025-05-16T07:50:18Z'
+      - 'Ref A: 0D0900FF71784A47949369F795E1BD8B Ref B: SG2AA1040518031 Ref C: 2026-10-24T15:04:51Z'
     status:
       code: 200
       message: OK
@@ -607,9 +594,9 @@ interactions:
       ParameterSetName:
       - -v -g -c --backup-management-type --workload-type -i -y --delete-backup-data
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupResourceGuardProxies?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupResourceGuardProxies?api-version=2026-10-01
   response:
     body:
       string: '{"value":[]}'
@@ -621,7 +608,7 @@ interactions:
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:20 GMT
+      - Sat, 24 Oct 2026 15:04:53 GMT
       expires:
       - '-1'
       pragma:
@@ -633,11 +620,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/southindia/48f9663b-8e9e-42e8-82e4-5831b83e14a3
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/39d1a8b2-6eb0-4c18-b690-6d487d17188b
       x-ms-ratelimit-remaining-subscription-global-reads:
       - '16499'
       x-msedge-ref:
-      - 'Ref A: 196F5C0280624F30A2CC28286CC13698 Ref B: MAA201060513019 Ref C: 2025-05-16T07:50:19Z'
+      - 'Ref A: ABF674D30EE94D82AF13AC953D8C6CF6 Ref B: SG2AA1040520034 Ref C: 2026-10-24T15:04:53Z'
     status:
       code: 200
       message: OK
@@ -645,7 +632,7 @@ interactions:
     body: null
     headers:
       Accept:
-      - application/json
+      - '*/*'
       Accept-Encoding:
       - gzip, deflate
       CommandName:
@@ -657,25 +644,25 @@ interactions:
       ParameterSetName:
       - -v -g -c --backup-management-type --workload-type -i -y --delete-backup-data
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: DELETE
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupFabrics/Azure/protectionContainers/VMAppContainer%3Bcompute%3Bsql-clitest-rg%3Bsql-clitestvm-donotuse2/protectedItems/SQLDataBase%3Bmssqlserver%3Bmsdb?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupFabrics/Azure/protectionContainers/VMAppContainer%3Bcompute%3Butk-rereg-tst%3Butk-vm-bkt/protectedItems/SQLDataBase%3Bmssqlserver%3Bcli_rerecord_20261024?api-version=2026-10-01
   response:
     body:
       string: ''
     headers:
       azure-asyncoperation:
-      - https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupOperations/a0d2cffd-3f1d-40da-9409-c7e119adb556?api-version=2025-02-01&t=638829786222799658&c=MIIHhzCCBm-gAwIBAgITHgbLpY5CrldwCElOhgAABsuljjANBgkqhkiG9w0BAQsFADBEMRMwEQYKCZImiZPyLGQBGRYDR0JMMRMwEQYKCZImiZPyLGQBGRYDQU1FMRgwFgYDVQQDEw9BTUUgSW5mcmEgQ0EgMDYwHhcNMjUwNDE5MTE1MzU0WhcNMjUxMDE2MTE1MzU0WjBAMT4wPAYDVQQDEzVhc3luY29wZXJhdGlvbnNpZ25pbmdjZXJ0aWZpY2F0ZS5tYW5hZ2VtZW50LmF6dXJlLmNvbTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALpNvED-4jjWd9x4kx_GTi05d5dwOEyeLAbBQgCxpIIQfxMZWKMWgS98VkI5brDtLvFdyuzybnfFHGKXjzX0Tj_kDiX7rHe9Ecp8UcmhtBK-MMBjWeaJBvCR7SK6SCTtvlyaeZ8FB9_gMk6nIHRJcpUpoTRpMEm5Tzfq_qkq5o093Zyt04pRQ8_rII3zDeLTzrJ0E30TItRO5v_bcDpGzVN1kqxAD3qqSwl7E6632VEw3ARXsFSfyEf_oI3rMlWSevpbQjij6GVLSsMeGh2AETpkcpBigizsUpq0TKdogZnKCWhwvc27sB1pMsNS046hLTlK4GGDFvm0Qh05CAQVZbkCAwEAAaOCBHQwggRwMCcGCSsGAQQBgjcVCgQaMBgwCgYIKwYBBQUHAwEwCgYIKwYBBQUHAwIwPQYJKwYBBAGCNxUHBDAwLgYmKwYBBAGCNxUIhpDjDYTVtHiE8Ys-hZvdFs6dEoFghfmRS4WsmTQCAWQCAQcwggHLBggrBgEFBQcBAQSCAb0wggG5MGMGCCsGAQUFBzAChldodHRwOi8vY3JsLm1pY3Jvc29mdC5jb20vcGtpaW5mcmEvQ2VydHMvQkwyUEtJSU5UQ0EwMi5BTUUuR0JMX0FNRSUyMEluZnJhJTIwQ0ElMjAwNi5jcnQwUwYIKwYBBQUHMAKGR2h0dHA6Ly9jcmwxLmFtZS5nYmwvYWlhL0JMMlBLSUlOVENBMDIuQU1FLkdCTF9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3J0MFMGCCsGAQUFBzAChkdodHRwOi8vY3JsMi5hbWUuZ2JsL2FpYS9CTDJQS0lJTlRDQTAyLkFNRS5HQkxfQU1FJTIwSW5mcmElMjBDQSUyMDA2LmNydDBTBggrBgEFBQcwAoZHaHR0cDovL2NybDMuYW1lLmdibC9haWEvQkwyUEtJSU5UQ0EwMi5BTUUuR0JMX0FNRSUyMEluZnJhJTIwQ0ElMjAwNi5jcnQwUwYIKwYBBQUHMAKGR2h0dHA6Ly9jcmw0LmFtZS5nYmwvYWlhL0JMMlBLSUlOVENBMDIuQU1FLkdCTF9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3J0MB0GA1UdDgQWBBSLyDV7hmU843tJz-SpbILF-RdstDAOBgNVHQ8BAf8EBAMCBaAwggEmBgNVHR8EggEdMIIBGTCCARWgggERoIIBDYY_aHR0cDovL2NybC5taWNyb3NvZnQuY29tL3BraWluZnJhL0NSTC9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3JshjFodHRwOi8vY3JsMS5hbWUuZ2JsL2NybC9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3JshjFodHRwOi8vY3JsMi5hbWUuZ2JsL2NybC9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3JshjFodHRwOi8vY3JsMy5hbWUuZ2JsL2NybC9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3JshjFodHRwOi8vY3JsNC5hbWUuZ2JsL2NybC9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3JsMIGdBgNVHSAEgZUwgZIwDAYKKwYBBAGCN3sBATBmBgorBgEEAYI3ewICMFgwVgYIKwYBBQUHAgIwSh5IADMAMwBlADAAMQA5ADIAMQAtADQAZAA2ADQALQA0AGYAOABjAC0AYQAwADUANQAtADUAYgBkAGEAZgBmAGQANQBlADMAMwBkMAwGCisGAQQBgjd7AwIwDAYKKwYBBAGCN3sEAjAfBgNVHSMEGDAWgBTxRmjG8cPwKy19i2rhsvm-NfzRQTAdBgNVHSUEFjAUBggrBgEFBQcDAQYIKwYBBQUHAwIwDQYJKoZIhvcNAQELBQADggEBAJny-giVyoS3RqKgNXSK1U5qjdx9go51dviqdGdycQ30FUQO8CDwSYqO_nnARWj5r3zOn_edK4to4pV3YcoLBcREsliXcmAzyrpOrc65uMnNd2TjLMvpc9lYmdugUhk2dY1aSbA6_khW4SOzpqplSojNWmSth6b9i0BPSfd67s_5Io8ov-ftTODImzzkcramAlGDr1WyyadbidiJbnzESwGoOBjDj7US4P9ZIIEJcgI3NyKsK4QzJb5U8ryYyyjqz4cV5V5AQ2v9OVECxR461ARHqwMAj8sJPeZYx6LgHApSzCtb3ky_y14iQDT5g8_k6w0g68zy-bCLuRbyF_O6Hgo&s=Uip6Q9amlklS5Wzy-8ymZEGUMeItJyO4wnaqoBJSwkH1KhaeahQNHO7R6XmYTbDRWhAe1sidgTN1NesMGpfLqSsCrHqfOXzdGfeYk6HRpzZ8r0gxe3M2rdWVvsIJh9wG6UswLE-Wv4QC5RsyffdZ65OAShpVS2zLaRzx24_mSO0B13oOn3zj69zslQb1uc-vG7n_3u5CniCifqAU3I3hw_xMXtrLsf77cgH9MPyeFEbtUitNIOHojM1iMYDtYYBSmoY_DU9FYpXoyRi_qY0sXgKWkxQoXBsZm_sL9hPGumK1cvr8_LFjZ2pGhlxr2K1Qjgil2aavZ-uAuFLV9VpFNA&h=GxUD5EeABtXotatReFGCFHqs9s30z5ZwWn2oShoBbOg
+      - https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupOperations/83bc158d-e166-4e24-a18d-091bdf6dae1c?api-version=2026-10-01&t=639284510959437411&c=MIIHlDCCBnygAwIBAgIQAyyFFSM2pYNnRQr5Kek0fDANBgkqhkiG9w0BAQsFADA2MTQwMgYDVQQDEytDQ01FIEcxIFRMUyBSU0EgMjA0OCBTSEEyNTYgMjA0OSBXVVMyIENBIDAxMB4XDTI2MDkyMjAyNDYyM1oXDTI2MTIxNzA4NDYyM1owQDE-MDwGA1UEAxM1YXN5bmNvcGVyYXRpb25zaWduaW5nY2VydGlmaWNhdGUubWFuYWdlbWVudC5henVyZS5jb20wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC_DUgZQlXEEcSGgdh5CReShVGzde-hHDEUw29H-ZhkmaCLipBRly4IiaPgwh7gMU7_V74DXS0dRyfacpQo4J-NrnPTiz7tNShFXmiPD8nlOH7dJM7i6ZAufeLJJUB0myJ40JATLexf51BMfCf7DeleHOXp2W0DdN8vCNFU8HN57V7W2MCooScBsVeFmtA2pnZS9YR2x-CQrb0y7eAq3grCr-kw66-uyPcD2wUKFRbqXfDYplTgYFyOhrDyI7KqwNstY2ENZHfdWq0I4T2OZ_VcIh2nst_a3PkLxBTFx3nz-sWGXEy8L7kaFtZR8txYnLCeX8BgVqoRABcROauo4CRJAgMBAAGjggSSMIIEjjCBnQYDVR0gBIGVMIGSMAwGCisGAQQBgjd7AQEwZgYKKwYBBAGCN3sCAjBYMFYGCCsGAQUFBwICMEoeSAAzADMAZQAwADEAOQAyADEALQA0AGQANgA0AC0ANABmADgAYwAtAGEAMAA1ADUALQA1AGIAZABhAGYAZgBkADUAZQAzADMAZDAMBgorBgEEAYI3ewMCMAwGCisGAQQBgjd7BAIwDAYDVR0TAQH_BAIwADAdBgNVHSUEFjAUBggrBgEFBQcDAQYIKwYBBQUHAwIwDgYDVR0PAQH_BAQDAgWgMB0GA1UdDgQWBBTELuOMHHlu_iOAB1LoRzxj0xAySzAfBgNVHSMEGDAWgBSs43L6A7Jznj2VyO-HW67dG6HtaDCCAbIGA1UdHwSCAakwggGlMGmgZ6BlhmNodHRwOi8vcHJpbWFyeS1jZG4ucGtpLmNvcmUud2luZG93cy5uZXQvd2VzdHVzMi9jcmxzL2NjbWV3ZXN0dXMycGtpL2NjbWV3ZXN0dXMyaWNhMDEvNzAvY3VycmVudC5jcmwwa6BpoGeGZWh0dHA6Ly9zZWNvbmRhcnktY2RuLnBraS5jb3JlLndpbmRvd3MubmV0L3dlc3R1czIvY3Jscy9jY21ld2VzdHVzMnBraS9jY21ld2VzdHVzMmljYTAxLzcwL2N1cnJlbnQuY3JsMFqgWKBWhlRodHRwOi8vY3JsLm1pY3Jvc29mdC5jb20vd2VzdHVzMi9jcmxzL2NjbWV3ZXN0dXMycGtpL2NjbWV3ZXN0dXMyaWNhMDEvNzAvY3VycmVudC5jcmwwb6BtoGuGaWh0dHA6Ly9jY21ld2VzdHVzMnBraS53ZXN0dXMyLnBraS5jb3JlLndpbmRvd3MubmV0L2NlcnRpZmljYXRlQXV0aG9yaXRpZXMvY2NtZXdlc3R1czJpY2EwMS83MC9jdXJyZW50LmNybDCCAbcGCCsGAQUFBwEBBIIBqTCCAaUwbAYIKwYBBQUHMAKGYGh0dHA6Ly9wcmltYXJ5LWNkbi5wa2kuY29yZS53aW5kb3dzLm5ldC93ZXN0dXMyL2NhY2VydHMvY2NtZXdlc3R1czJwa2kvY2NtZXdlc3R1czJpY2EwMS9jZXJ0LmNlcjBuBggrBgEFBQcwAoZiaHR0cDovL3NlY29uZGFyeS1jZG4ucGtpLmNvcmUud2luZG93cy5uZXQvd2VzdHVzMi9jYWNlcnRzL2NjbWV3ZXN0dXMycGtpL2NjbWV3ZXN0dXMyaWNhMDEvY2VydC5jZXIwXQYIKwYBBQUHMAKGUWh0dHA6Ly9jcmwubWljcm9zb2Z0LmNvbS93ZXN0dXMyL2NhY2VydHMvY2NtZXdlc3R1czJwa2kvY2NtZXdlc3R1czJpY2EwMS9jZXJ0LmNlcjBmBggrBgEFBQcwAoZaaHR0cDovL2NjbWV3ZXN0dXMycGtpLndlc3R1czIucGtpLmNvcmUud2luZG93cy5uZXQvY2VydGlmaWNhdGVBdXRob3JpdGllcy9jY21ld2VzdHVzMmljYTAxMA0GCSqGSIb3DQEBCwUAA4IBAQBAJgkuOxxIbj4IXpp2XZ_AlCRJb0pmOW7HKGmJkqZjNurtf3q-FnxsQrgIIOXF75JOR2KQsMb6XaeGlk1cvbBtCEJTeJrwSp0AXfFRRJ7AQEXIPqqa2YYSJoemgVeybChZWAZ8z4KF8n3rv0BhxR57lP_MrufaHPkq_E11c9mHnsfeS5bMNTq1I4d_26PjuxFSxupmj-fa_L9aq2Jl6j4Ib3hUbZyRXtXgUSKSFTHLy_xx-wpplBgyrCorI91GVFGAZmFq8d_MhL61-ox2qhqsh6x5b3GC3PxIv-pQgNB07TiWy7elV4n1EJbduICOoqR7Iw-cybQQc8uaDc_r5MER&s=YR3EBNgBK7quB13uIl2PYiRM17GRQdpP8ogmH-C-3rFuVcadfCYx0WIkLDcvn79fp8t5pSkFTn8cJYlLpJny0mIlU4nspYLPT71tF3nm21WIhoIgCEfCVxFBXDNWlRdOLlGzdy4pLT0sUdI5j0Kwd4BM3iKXU6W4yfRO4VStaxtnrRJvPfHFkia0_DCTIBIznFerLoirZVnSHfAnbWguuVE2jdErW9qKAc7ty3wy3YHzdMGkhZSBv4h6TGVw4l-S_U9AyLlJiM534UaJD-8E8mtZsvsIrsExLZS1cUer0WE8OJVzPAzQ3xuy_Z6OPOLcxBNCjw7vrnrA4DhoIQMZtg&h=Of3UOQfM2v_fiLOHHSa0kWfyAFv8YYUT6TtLAuUXLeI
       cache-control:
       - no-cache
       content-length:
       - '0'
       date:
-      - Fri, 16 May 2025 07:50:22 GMT
+      - Sat, 24 Oct 2026 15:04:55 GMT
       expires:
       - '-1'
       location:
-      - https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupOperationResults/a0d2cffd-3f1d-40da-9409-c7e119adb556?api-version=2025-02-01&t=638829786222956026&c=MIIHhzCCBm-gAwIBAgITHgbLpY5CrldwCElOhgAABsuljjANBgkqhkiG9w0BAQsFADBEMRMwEQYKCZImiZPyLGQBGRYDR0JMMRMwEQYKCZImiZPyLGQBGRYDQU1FMRgwFgYDVQQDEw9BTUUgSW5mcmEgQ0EgMDYwHhcNMjUwNDE5MTE1MzU0WhcNMjUxMDE2MTE1MzU0WjBAMT4wPAYDVQQDEzVhc3luY29wZXJhdGlvbnNpZ25pbmdjZXJ0aWZpY2F0ZS5tYW5hZ2VtZW50LmF6dXJlLmNvbTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALpNvED-4jjWd9x4kx_GTi05d5dwOEyeLAbBQgCxpIIQfxMZWKMWgS98VkI5brDtLvFdyuzybnfFHGKXjzX0Tj_kDiX7rHe9Ecp8UcmhtBK-MMBjWeaJBvCR7SK6SCTtvlyaeZ8FB9_gMk6nIHRJcpUpoTRpMEm5Tzfq_qkq5o093Zyt04pRQ8_rII3zDeLTzrJ0E30TItRO5v_bcDpGzVN1kqxAD3qqSwl7E6632VEw3ARXsFSfyEf_oI3rMlWSevpbQjij6GVLSsMeGh2AETpkcpBigizsUpq0TKdogZnKCWhwvc27sB1pMsNS046hLTlK4GGDFvm0Qh05CAQVZbkCAwEAAaOCBHQwggRwMCcGCSsGAQQBgjcVCgQaMBgwCgYIKwYBBQUHAwEwCgYIKwYBBQUHAwIwPQYJKwYBBAGCNxUHBDAwLgYmKwYBBAGCNxUIhpDjDYTVtHiE8Ys-hZvdFs6dEoFghfmRS4WsmTQCAWQCAQcwggHLBggrBgEFBQcBAQSCAb0wggG5MGMGCCsGAQUFBzAChldodHRwOi8vY3JsLm1pY3Jvc29mdC5jb20vcGtpaW5mcmEvQ2VydHMvQkwyUEtJSU5UQ0EwMi5BTUUuR0JMX0FNRSUyMEluZnJhJTIwQ0ElMjAwNi5jcnQwUwYIKwYBBQUHMAKGR2h0dHA6Ly9jcmwxLmFtZS5nYmwvYWlhL0JMMlBLSUlOVENBMDIuQU1FLkdCTF9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3J0MFMGCCsGAQUFBzAChkdodHRwOi8vY3JsMi5hbWUuZ2JsL2FpYS9CTDJQS0lJTlRDQTAyLkFNRS5HQkxfQU1FJTIwSW5mcmElMjBDQSUyMDA2LmNydDBTBggrBgEFBQcwAoZHaHR0cDovL2NybDMuYW1lLmdibC9haWEvQkwyUEtJSU5UQ0EwMi5BTUUuR0JMX0FNRSUyMEluZnJhJTIwQ0ElMjAwNi5jcnQwUwYIKwYBBQUHMAKGR2h0dHA6Ly9jcmw0LmFtZS5nYmwvYWlhL0JMMlBLSUlOVENBMDIuQU1FLkdCTF9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3J0MB0GA1UdDgQWBBSLyDV7hmU843tJz-SpbILF-RdstDAOBgNVHQ8BAf8EBAMCBaAwggEmBgNVHR8EggEdMIIBGTCCARWgggERoIIBDYY_aHR0cDovL2NybC5taWNyb3NvZnQuY29tL3BraWluZnJhL0NSTC9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3JshjFodHRwOi8vY3JsMS5hbWUuZ2JsL2NybC9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3JshjFodHRwOi8vY3JsMi5hbWUuZ2JsL2NybC9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3JshjFodHRwOi8vY3JsMy5hbWUuZ2JsL2NybC9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3JshjFodHRwOi8vY3JsNC5hbWUuZ2JsL2NybC9BTUUlMjBJbmZyYSUyMENBJTIwMDYuY3JsMIGdBgNVHSAEgZUwgZIwDAYKKwYBBAGCN3sBATBmBgorBgEEAYI3ewICMFgwVgYIKwYBBQUHAgIwSh5IADMAMwBlADAAMQA5ADIAMQAtADQAZAA2ADQALQA0AGYAOABjAC0AYQAwADUANQAtADUAYgBkAGEAZgBmAGQANQBlADMAMwBkMAwGCisGAQQBgjd7AwIwDAYKKwYBBAGCN3sEAjAfBgNVHSMEGDAWgBTxRmjG8cPwKy19i2rhsvm-NfzRQTAdBgNVHSUEFjAUBggrBgEFBQcDAQYIKwYBBQUHAwIwDQYJKoZIhvcNAQELBQADggEBAJny-giVyoS3RqKgNXSK1U5qjdx9go51dviqdGdycQ30FUQO8CDwSYqO_nnARWj5r3zOn_edK4to4pV3YcoLBcREsliXcmAzyrpOrc65uMnNd2TjLMvpc9lYmdugUhk2dY1aSbA6_khW4SOzpqplSojNWmSth6b9i0BPSfd67s_5Io8ov-ftTODImzzkcramAlGDr1WyyadbidiJbnzESwGoOBjDj7US4P9ZIIEJcgI3NyKsK4QzJb5U8ryYyyjqz4cV5V5AQ2v9OVECxR461ARHqwMAj8sJPeZYx6LgHApSzCtb3ky_y14iQDT5g8_k6w0g68zy-bCLuRbyF_O6Hgo&s=bQW3UwkyA2y9ElU51VvWeJ3PDq_AoXFMZDCJz_AU-CRwbNEUL5NnRDtWnA_RYXj2XvMEkA_3lJOe_PtxMBsLort4EMsM7CEUVmL3gX1OlSNIolvfGNkpfbZU6Y7zFhZcK1040n6xNEVM3x4yBrIwmLSYPmDZp_nmawtH-JGXuaR3P1FPPNIDW4rQVXqIaxpK9xXo59IYwSJzHn0A2iSVpQLPHE00rFIKVJFbc4p3dmnXjTlWYNOd8KKM58-I3KmdDx654lN5HfRMQkp3B4emP8yKYAA0uSw9uDC_MRSc3m1MMVHNU-h8g-uCTbqEwG9KwDpLXrqPxUqdSKIdQBTsjA&h=fmmq8NEygAqzdnfwdp81sZZmOkmRSNzOmrw2RVFA4Bs
+      - https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupOperationResults/83bc158d-e166-4e24-a18d-091bdf6dae1c?api-version=2026-10-01&t=639284510959593622&c=MIIHlDCCBnygAwIBAgIQAyyFFSM2pYNnRQr5Kek0fDANBgkqhkiG9w0BAQsFADA2MTQwMgYDVQQDEytDQ01FIEcxIFRMUyBSU0EgMjA0OCBTSEEyNTYgMjA0OSBXVVMyIENBIDAxMB4XDTI2MDkyMjAyNDYyM1oXDTI2MTIxNzA4NDYyM1owQDE-MDwGA1UEAxM1YXN5bmNvcGVyYXRpb25zaWduaW5nY2VydGlmaWNhdGUubWFuYWdlbWVudC5henVyZS5jb20wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC_DUgZQlXEEcSGgdh5CReShVGzde-hHDEUw29H-ZhkmaCLipBRly4IiaPgwh7gMU7_V74DXS0dRyfacpQo4J-NrnPTiz7tNShFXmiPD8nlOH7dJM7i6ZAufeLJJUB0myJ40JATLexf51BMfCf7DeleHOXp2W0DdN8vCNFU8HN57V7W2MCooScBsVeFmtA2pnZS9YR2x-CQrb0y7eAq3grCr-kw66-uyPcD2wUKFRbqXfDYplTgYFyOhrDyI7KqwNstY2ENZHfdWq0I4T2OZ_VcIh2nst_a3PkLxBTFx3nz-sWGXEy8L7kaFtZR8txYnLCeX8BgVqoRABcROauo4CRJAgMBAAGjggSSMIIEjjCBnQYDVR0gBIGVMIGSMAwGCisGAQQBgjd7AQEwZgYKKwYBBAGCN3sCAjBYMFYGCCsGAQUFBwICMEoeSAAzADMAZQAwADEAOQAyADEALQA0AGQANgA0AC0ANABmADgAYwAtAGEAMAA1ADUALQA1AGIAZABhAGYAZgBkADUAZQAzADMAZDAMBgorBgEEAYI3ewMCMAwGCisGAQQBgjd7BAIwDAYDVR0TAQH_BAIwADAdBgNVHSUEFjAUBggrBgEFBQcDAQYIKwYBBQUHAwIwDgYDVR0PAQH_BAQDAgWgMB0GA1UdDgQWBBTELuOMHHlu_iOAB1LoRzxj0xAySzAfBgNVHSMEGDAWgBSs43L6A7Jznj2VyO-HW67dG6HtaDCCAbIGA1UdHwSCAakwggGlMGmgZ6BlhmNodHRwOi8vcHJpbWFyeS1jZG4ucGtpLmNvcmUud2luZG93cy5uZXQvd2VzdHVzMi9jcmxzL2NjbWV3ZXN0dXMycGtpL2NjbWV3ZXN0dXMyaWNhMDEvNzAvY3VycmVudC5jcmwwa6BpoGeGZWh0dHA6Ly9zZWNvbmRhcnktY2RuLnBraS5jb3JlLndpbmRvd3MubmV0L3dlc3R1czIvY3Jscy9jY21ld2VzdHVzMnBraS9jY21ld2VzdHVzMmljYTAxLzcwL2N1cnJlbnQuY3JsMFqgWKBWhlRodHRwOi8vY3JsLm1pY3Jvc29mdC5jb20vd2VzdHVzMi9jcmxzL2NjbWV3ZXN0dXMycGtpL2NjbWV3ZXN0dXMyaWNhMDEvNzAvY3VycmVudC5jcmwwb6BtoGuGaWh0dHA6Ly9jY21ld2VzdHVzMnBraS53ZXN0dXMyLnBraS5jb3JlLndpbmRvd3MubmV0L2NlcnRpZmljYXRlQXV0aG9yaXRpZXMvY2NtZXdlc3R1czJpY2EwMS83MC9jdXJyZW50LmNybDCCAbcGCCsGAQUFBwEBBIIBqTCCAaUwbAYIKwYBBQUHMAKGYGh0dHA6Ly9wcmltYXJ5LWNkbi5wa2kuY29yZS53aW5kb3dzLm5ldC93ZXN0dXMyL2NhY2VydHMvY2NtZXdlc3R1czJwa2kvY2NtZXdlc3R1czJpY2EwMS9jZXJ0LmNlcjBuBggrBgEFBQcwAoZiaHR0cDovL3NlY29uZGFyeS1jZG4ucGtpLmNvcmUud2luZG93cy5uZXQvd2VzdHVzMi9jYWNlcnRzL2NjbWV3ZXN0dXMycGtpL2NjbWV3ZXN0dXMyaWNhMDEvY2VydC5jZXIwXQYIKwYBBQUHMAKGUWh0dHA6Ly9jcmwubWljcm9zb2Z0LmNvbS93ZXN0dXMyL2NhY2VydHMvY2NtZXdlc3R1czJwa2kvY2NtZXdlc3R1czJpY2EwMS9jZXJ0LmNlcjBmBggrBgEFBQcwAoZaaHR0cDovL2NjbWV3ZXN0dXMycGtpLndlc3R1czIucGtpLmNvcmUud2luZG93cy5uZXQvY2VydGlmaWNhdGVBdXRob3JpdGllcy9jY21ld2VzdHVzMmljYTAxMA0GCSqGSIb3DQEBCwUAA4IBAQBAJgkuOxxIbj4IXpp2XZ_AlCRJb0pmOW7HKGmJkqZjNurtf3q-FnxsQrgIIOXF75JOR2KQsMb6XaeGlk1cvbBtCEJTeJrwSp0AXfFRRJ7AQEXIPqqa2YYSJoemgVeybChZWAZ8z4KF8n3rv0BhxR57lP_MrufaHPkq_E11c9mHnsfeS5bMNTq1I4d_26PjuxFSxupmj-fa_L9aq2Jl6j4Ib3hUbZyRXtXgUSKSFTHLy_xx-wpplBgyrCorI91GVFGAZmFq8d_MhL61-ox2qhqsh6x5b3GC3PxIv-pQgNB07TiWy7elV4n1EJbduICOoqR7Iw-cybQQc8uaDc_r5MER&s=aDprm8OXBjseC_hfE7U3hX3jbY8THCQHezjJLgJXd5k7nNEMlZTRQSn-RQTfO7-Sovt90rD5LiME1hdkxmSgeOlegleYanzrlmhFp66L_sbyaI7e9tY-AaMKW4n8RJTueMJUpFHvgDJNOik483c44WokuMrZs4orCBwkivZcvwJ4DOsQalNPKjpRsfGF8ResUjnnOaGKW9AMXVheQ-ISav8imSmhNT6oSeg6Oi_QZFI2yjVuBXAloAovTeS9HUHYxnpj-387dJSQiNPRyBch64PhcxHX1Bg9W55U9pI9NnRyqwzINiBrnmYTBSaEVKIj_zebhki6ciDDOLG-ozRjhA&h=ubS1oGXzBMiSN-nPLDe1R0IJ12N9FjJZaaBbSSr-LPE
       pragma:
       - no-cache
       strict-transport-security:
@@ -685,13 +672,13 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/southindia/62d94a67-3aba-4fb4-b38d-561caae0c3f1
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/2504921a-dde4-4dae-a4ec-6fbf87e6975b
       x-ms-ratelimit-remaining-subscription-deletes:
       - '799'
       x-ms-ratelimit-remaining-subscription-global-deletes:
       - '11999'
       x-msedge-ref:
-      - 'Ref A: DD0CFC03803343A3905B8EB60611225B Ref B: MAA201060515037 Ref C: 2025-05-16T07:50:20Z'
+      - 'Ref A: C27A5C6203BA45F69525E25A8D47F566 Ref B: SG2AA1070304040 Ref C: 2026-10-24T15:04:55Z'
     status:
       code: 202
       message: Accepted
@@ -709,12 +696,12 @@ interactions:
       ParameterSetName:
       - -v -g -c --backup-management-type --workload-type -i -y --delete-backup-data
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupOperations/a0d2cffd-3f1d-40da-9409-c7e119adb556?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupOperations/83bc158d-e166-4e24-a18d-091bdf6dae1c?api-version=2026-10-01
   response:
     body:
-      string: '{"id":"a0d2cffd-3f1d-40da-9409-c7e119adb556","name":"a0d2cffd-3f1d-40da-9409-c7e119adb556","status":"InProgress","startTime":"2025-05-16T07:50:21.9943295Z","endTime":"0001-01-01T00:00:00"}'
+      string: '{"id":"83bc158d-e166-4e24-a18d-091bdf6dae1c","name":"83bc158d-e166-4e24-a18d-091bdf6dae1c","status":"InProgress","startTime":"2026-10-24T15:04:55.7113285Z","endTime":"0001-01-01T00:00:00"}'
     headers:
       cache-control:
       - no-cache
@@ -723,7 +710,7 @@ interactions:
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:22 GMT
+      - Sat, 24 Oct 2026 15:04:56 GMT
       expires:
       - '-1'
       pragma:
@@ -735,11 +722,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/southindia/06b33104-c129-4bc2-a63a-532ac8a47f86
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/e6f004eb-dbb0-4b22-ab9f-abf9e80db043
       x-ms-ratelimit-remaining-subscription-resource-requests:
-      - '299'
+      - '249'
       x-msedge-ref:
-      - 'Ref A: C6ED1AC8260D4E33A8F8BB2FF413EF7A Ref B: MAA201060514029 Ref C: 2025-05-16T07:50:22Z'
+      - 'Ref A: 140FBEC874F8403594D2A26C194049BD Ref B: SG2AA1070301036 Ref C: 2026-10-24T15:04:57Z'
     status:
       code: 200
       message: OK
@@ -757,12 +744,12 @@ interactions:
       ParameterSetName:
       - -v -g -c --backup-management-type --workload-type -i -y --delete-backup-data
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupOperations/a0d2cffd-3f1d-40da-9409-c7e119adb556?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupOperations/83bc158d-e166-4e24-a18d-091bdf6dae1c?api-version=2026-10-01
   response:
     body:
-      string: '{"id":"a0d2cffd-3f1d-40da-9409-c7e119adb556","name":"a0d2cffd-3f1d-40da-9409-c7e119adb556","status":"InProgress","startTime":"2025-05-16T07:50:21.9943295Z","endTime":"0001-01-01T00:00:00"}'
+      string: '{"id":"83bc158d-e166-4e24-a18d-091bdf6dae1c","name":"83bc158d-e166-4e24-a18d-091bdf6dae1c","status":"InProgress","startTime":"2026-10-24T15:04:55.7113285Z","endTime":"0001-01-01T00:00:00"}'
     headers:
       cache-control:
       - no-cache
@@ -771,7 +758,7 @@ interactions:
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:28 GMT
+      - Sat, 24 Oct 2026 15:05:03 GMT
       expires:
       - '-1'
       pragma:
@@ -783,11 +770,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/southindia/1e6625fb-6fa0-4fe6-be73-b34fad385b84
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/1f5061d5-4e47-469c-ad2d-de144cadb8ba
       x-ms-ratelimit-remaining-subscription-resource-requests:
-      - '299'
+      - '249'
       x-msedge-ref:
-      - 'Ref A: 37CF969EAC06450EB815B5E465689234 Ref B: MAA201060514029 Ref C: 2025-05-16T07:50:28Z'
+      - 'Ref A: 684C5F79D9514245862F1F5D50AA1EE6 Ref B: SG2AA1040518054 Ref C: 2026-10-24T15:05:03Z'
     status:
       code: 200
       message: OK
@@ -805,12 +792,12 @@ interactions:
       ParameterSetName:
       - -v -g -c --backup-management-type --workload-type -i -y --delete-backup-data
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupOperations/a0d2cffd-3f1d-40da-9409-c7e119adb556?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupOperations/83bc158d-e166-4e24-a18d-091bdf6dae1c?api-version=2026-10-01
   response:
     body:
-      string: '{"id":"a0d2cffd-3f1d-40da-9409-c7e119adb556","name":"a0d2cffd-3f1d-40da-9409-c7e119adb556","status":"InProgress","startTime":"2025-05-16T07:50:21.9943295Z","endTime":"0001-01-01T00:00:00"}'
+      string: '{"id":"83bc158d-e166-4e24-a18d-091bdf6dae1c","name":"83bc158d-e166-4e24-a18d-091bdf6dae1c","status":"InProgress","startTime":"2026-10-24T15:04:55.7113285Z","endTime":"0001-01-01T00:00:00"}'
     headers:
       cache-control:
       - no-cache
@@ -819,7 +806,7 @@ interactions:
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:35 GMT
+      - Sat, 24 Oct 2026 15:05:09 GMT
       expires:
       - '-1'
       pragma:
@@ -831,11 +818,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/southindia/ad083c9b-2a5f-433e-9fec-7d25cd6d6a6b
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/a3a852d2-01d0-4e49-85f0-4f567d3b9eaf
       x-ms-ratelimit-remaining-subscription-resource-requests:
-      - '299'
+      - '249'
       x-msedge-ref:
-      - 'Ref A: 82209A4B7CAF4AAC9F5C57FD19DECC75 Ref B: MAA201060514029 Ref C: 2025-05-16T07:50:34Z'
+      - 'Ref A: E278EFACE2074CF69983E940633FF4E1 Ref B: SG2AA1040517029 Ref C: 2026-10-24T15:05:10Z'
     status:
       code: 200
       message: OK
@@ -853,12 +840,12 @@ interactions:
       ParameterSetName:
       - -v -g -c --backup-management-type --workload-type -i -y --delete-backup-data
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupOperations/a0d2cffd-3f1d-40da-9409-c7e119adb556?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupOperations/83bc158d-e166-4e24-a18d-091bdf6dae1c?api-version=2026-10-01
   response:
     body:
-      string: '{"id":"a0d2cffd-3f1d-40da-9409-c7e119adb556","name":"a0d2cffd-3f1d-40da-9409-c7e119adb556","status":"InProgress","startTime":"2025-05-16T07:50:21.9943295Z","endTime":"0001-01-01T00:00:00"}'
+      string: '{"id":"83bc158d-e166-4e24-a18d-091bdf6dae1c","name":"83bc158d-e166-4e24-a18d-091bdf6dae1c","status":"InProgress","startTime":"2026-10-24T15:04:55.7113285Z","endTime":"0001-01-01T00:00:00"}'
     headers:
       cache-control:
       - no-cache
@@ -867,7 +854,7 @@ interactions:
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:41 GMT
+      - Sat, 24 Oct 2026 15:05:16 GMT
       expires:
       - '-1'
       pragma:
@@ -879,11 +866,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/southindia/2e4e0ebe-cdad-4d1e-9f59-cdc2b5d5ba98
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/1499648d-5972-4ad9-98eb-c5f23f133a61
       x-ms-ratelimit-remaining-subscription-resource-requests:
-      - '299'
+      - '249'
       x-msedge-ref:
-      - 'Ref A: E0B9C76C243E4A2A92DE265340CFD36E Ref B: MAA201060514029 Ref C: 2025-05-16T07:50:40Z'
+      - 'Ref A: 1830EA1395134454AC38AB5CADB29B99 Ref B: SG2AA1070302036 Ref C: 2026-10-24T15:05:16Z'
     status:
       code: 200
       message: OK
@@ -901,12 +888,12 @@ interactions:
       ParameterSetName:
       - -v -g -c --backup-management-type --workload-type -i -y --delete-backup-data
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupOperations/a0d2cffd-3f1d-40da-9409-c7e119adb556?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupOperations/83bc158d-e166-4e24-a18d-091bdf6dae1c?api-version=2026-10-01
   response:
     body:
-      string: '{"id":"a0d2cffd-3f1d-40da-9409-c7e119adb556","name":"a0d2cffd-3f1d-40da-9409-c7e119adb556","status":"InProgress","startTime":"2025-05-16T07:50:21.9943295Z","endTime":"0001-01-01T00:00:00"}'
+      string: '{"id":"83bc158d-e166-4e24-a18d-091bdf6dae1c","name":"83bc158d-e166-4e24-a18d-091bdf6dae1c","status":"InProgress","startTime":"2026-10-24T15:04:55.7113285Z","endTime":"0001-01-01T00:00:00"}'
     headers:
       cache-control:
       - no-cache
@@ -915,7 +902,7 @@ interactions:
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:47 GMT
+      - Sat, 24 Oct 2026 15:05:23 GMT
       expires:
       - '-1'
       pragma:
@@ -927,11 +914,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/southindia/4c76d3ad-d412-4691-aab3-be36b1ea6128
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/812329b2-8c0d-4928-8129-0443f386aa46
       x-ms-ratelimit-remaining-subscription-resource-requests:
-      - '298'
+      - '249'
       x-msedge-ref:
-      - 'Ref A: F77B4FF24A1E4C29A9AAEDF133ACEB26 Ref B: MAA201060514029 Ref C: 2025-05-16T07:50:46Z'
+      - 'Ref A: B50C5236BCE24CDB86A44AD8F8E1043D Ref B: SG2AA1040519023 Ref C: 2026-10-24T15:05:23Z'
     status:
       code: 200
       message: OK
@@ -949,12 +936,156 @@ interactions:
       ParameterSetName:
       - -v -g -c --backup-management-type --workload-type -i -y --delete-backup-data
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupOperations/a0d2cffd-3f1d-40da-9409-c7e119adb556?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupOperations/83bc158d-e166-4e24-a18d-091bdf6dae1c?api-version=2026-10-01
   response:
     body:
-      string: '{"id":"a0d2cffd-3f1d-40da-9409-c7e119adb556","name":"a0d2cffd-3f1d-40da-9409-c7e119adb556","status":"Succeeded","startTime":"2025-05-16T07:50:21.9943295Z","endTime":"2025-05-16T07:50:21.9943295Z","properties":{"objectType":"OperationStatusJobExtendedInfo","jobId":"9caf0375-4fd2-4e34-a8eb-1392761d0c93"}}'
+      string: '{"id":"83bc158d-e166-4e24-a18d-091bdf6dae1c","name":"83bc158d-e166-4e24-a18d-091bdf6dae1c","status":"InProgress","startTime":"2026-10-24T15:04:55.7113285Z","endTime":"0001-01-01T00:00:00"}'
+    headers:
+      cache-control:
+      - no-cache
+      content-length:
+      - '188'
+      content-type:
+      - application/json; charset=utf-8
+      date:
+      - Sat, 24 Oct 2026 15:05:29 GMT
+      expires:
+      - '-1'
+      pragma:
+      - no-cache
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains
+      x-cache:
+      - CONFIG_NOCACHE
+      x-content-type-options:
+      - nosniff
+      x-ms-operation-identifier:
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/90b248dc-5c29-49a3-90d4-dc817c48a4ee
+      x-ms-ratelimit-remaining-subscription-resource-requests:
+      - '249'
+      x-msedge-ref:
+      - 'Ref A: 87329AFB7F6F4073B56EFCA0C8891EEB Ref B: SG2AA1040519054 Ref C: 2026-10-24T15:05:29Z'
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Accept-Encoding:
+      - gzip, deflate
+      CommandName:
+      - backup protection disable
+      Connection:
+      - keep-alive
+      ParameterSetName:
+      - -v -g -c --backup-management-type --workload-type -i -y --delete-backup-data
+      User-Agent:
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
+    method: GET
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupOperations/83bc158d-e166-4e24-a18d-091bdf6dae1c?api-version=2026-10-01
+  response:
+    body:
+      string: '{"id":"83bc158d-e166-4e24-a18d-091bdf6dae1c","name":"83bc158d-e166-4e24-a18d-091bdf6dae1c","status":"InProgress","startTime":"2026-10-24T15:04:55.7113285Z","endTime":"0001-01-01T00:00:00"}'
+    headers:
+      cache-control:
+      - no-cache
+      content-length:
+      - '188'
+      content-type:
+      - application/json; charset=utf-8
+      date:
+      - Sat, 24 Oct 2026 15:05:36 GMT
+      expires:
+      - '-1'
+      pragma:
+      - no-cache
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains
+      x-cache:
+      - CONFIG_NOCACHE
+      x-content-type-options:
+      - nosniff
+      x-ms-operation-identifier:
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/004f8fa5-116c-4956-9c23-cffdb6629f8c
+      x-ms-ratelimit-remaining-subscription-resource-requests:
+      - '249'
+      x-msedge-ref:
+      - 'Ref A: 978B4A8F57C34AD890B1AFB3202EF028 Ref B: SG2AA1040513034 Ref C: 2026-10-24T15:05:36Z'
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Accept-Encoding:
+      - gzip, deflate
+      CommandName:
+      - backup protection disable
+      Connection:
+      - keep-alive
+      ParameterSetName:
+      - -v -g -c --backup-management-type --workload-type -i -y --delete-backup-data
+      User-Agent:
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
+    method: GET
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupOperations/83bc158d-e166-4e24-a18d-091bdf6dae1c?api-version=2026-10-01
+  response:
+    body:
+      string: '{"id":"83bc158d-e166-4e24-a18d-091bdf6dae1c","name":"83bc158d-e166-4e24-a18d-091bdf6dae1c","status":"InProgress","startTime":"2026-10-24T15:04:55.7113285Z","endTime":"0001-01-01T00:00:00"}'
+    headers:
+      cache-control:
+      - no-cache
+      content-length:
+      - '188'
+      content-type:
+      - application/json; charset=utf-8
+      date:
+      - Sat, 24 Oct 2026 15:05:42 GMT
+      expires:
+      - '-1'
+      pragma:
+      - no-cache
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains
+      x-cache:
+      - CONFIG_NOCACHE
+      x-content-type-options:
+      - nosniff
+      x-ms-operation-identifier:
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/adb1b20d-4ec1-4334-837b-c8d428548442
+      x-ms-ratelimit-remaining-subscription-resource-requests:
+      - '249'
+      x-msedge-ref:
+      - 'Ref A: 89B9A38443FF4528B8A799162446C621 Ref B: SG2AA1070302042 Ref C: 2026-10-24T15:05:42Z'
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/json
+      Accept-Encoding:
+      - gzip, deflate
+      CommandName:
+      - backup protection disable
+      Connection:
+      - keep-alive
+      ParameterSetName:
+      - -v -g -c --backup-management-type --workload-type -i -y --delete-backup-data
+      User-Agent:
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
+    method: GET
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupOperations/83bc158d-e166-4e24-a18d-091bdf6dae1c?api-version=2026-10-01
+  response:
+    body:
+      string: '{"id":"83bc158d-e166-4e24-a18d-091bdf6dae1c","name":"83bc158d-e166-4e24-a18d-091bdf6dae1c","status":"Succeeded","startTime":"2026-10-24T15:04:55.7113285Z","endTime":"2026-10-24T15:04:55.7113285Z","properties":{"objectType":"OperationStatusJobExtendedInfo","jobId":"26d7ec6b-9a8b-42c8-84a0-d8e618f6015d"}}'
     headers:
       cache-control:
       - no-cache
@@ -963,7 +1094,7 @@ interactions:
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:53 GMT
+      - Sat, 24 Oct 2026 15:05:49 GMT
       expires:
       - '-1'
       pragma:
@@ -975,11 +1106,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/southindia/bf270b9a-0732-469d-8a48-9d8c502530f9
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/e532d9f3-bd15-4a5a-907c-79b507b43ba8
       x-ms-ratelimit-remaining-subscription-resource-requests:
-      - '297'
+      - '249'
       x-msedge-ref:
-      - 'Ref A: 3A54183EF9144D54BDA4B37BBBFC0ED7 Ref B: MAA201060514029 Ref C: 2025-05-16T07:50:53Z'
+      - 'Ref A: CF68BEC0D01C4BC5A2A39E0F4032B26D Ref B: SG2AA1070302023 Ref C: 2026-10-24T15:05:49Z'
     status:
       code: 200
       message: OK
@@ -997,21 +1128,21 @@ interactions:
       ParameterSetName:
       - -v -g -c --backup-management-type --workload-type -i -y --delete-backup-data
       User-Agent:
-      - AZURECLI/2.72.0 azsdk-python-core/1.31.0 Python/3.11.9 (Windows-10-10.0.26100-SP0)
+      - AZURECLI/2.91.0 azsdk-python-core/1.39.0 Python/3.13.15 (Windows-11-10.0.26300-SP0)
     method: GET
-    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupJobs/9caf0375-4fd2-4e34-a8eb-1392761d0c93?api-version=2025-02-01
+    uri: https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupJobs/26d7ec6b-9a8b-42c8-84a0-d8e618f6015d?api-version=2026-10-01
   response:
     body:
-      string: '{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sql-clitest-rg/providers/Microsoft.RecoveryServices/vaults/sql-clitestvault-donotuse/backupJobs/9caf0375-4fd2-4e34-a8eb-1392761d0c93","name":"9caf0375-4fd2-4e34-a8eb-1392761d0c93","type":"Microsoft.RecoveryServices/vaults/backupJobs","properties":{"jobType":"AzureWorkloadJob","workloadType":"SQLDataBase","duration":"PT31.3425854S","extendedInfo":{"tasksList":[],"propertyBag":{"ContainerUniqueName":"Compute;sql-clitest-rg;sql-clitestvm-donotuse2"}},"isUserTriggered":true,"entityFriendlyName":"msdb","backupManagementType":"AzureWorkload","operation":"DeleteBackupData","status":"Completed","startTime":"2025-05-16T07:50:21.9943295Z","endTime":"2025-05-16T07:50:53.3369149Z","activityId":"692de4ac-322a-11f0-80ce-cc15311bf11f"}}'
+      string: '{"id":"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/utk-rereg-tst/providers/Microsoft.RecoveryServices/vaults/utk-vlt3/backupJobs/26d7ec6b-9a8b-42c8-84a0-d8e618f6015d","name":"26d7ec6b-9a8b-42c8-84a0-d8e618f6015d","type":"Microsoft.RecoveryServices/vaults/backupJobs","properties":{"jobType":"AzureWorkloadJob","workloadType":"SQLDataBase","duration":"PT49.8783701S","extendedInfo":{"tasksList":[],"propertyBag":{"ContainerUniqueName":"Compute;utk-rereg-tst;utk-vm-bkt"}},"isUserTriggered":true,"entityFriendlyName":"cli_rerecord_20261024","backupManagementType":"AzureWorkload","operation":"DeleteBackupData","status":"Completed","startTime":"2026-10-24T15:04:55.7113285Z","endTime":"2026-10-24T15:05:45.5896986Z","activityId":"42da3d5f-cfbc-11f1-ad45-9cfce85cbbcd"}}'
     headers:
       cache-control:
       - no-cache
       content-length:
-      - '805'
+      - '790'
       content-type:
       - application/json; charset=utf-8
       date:
-      - Fri, 16 May 2025 07:50:54 GMT
+      - Sat, 24 Oct 2026 15:05:50 GMT
       expires:
       - '-1'
       pragma:
@@ -1023,11 +1154,11 @@ interactions:
       x-content-type-options:
       - nosniff
       x-ms-operation-identifier:
-      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=12f8ea5c-1212-449e-b31c-0a574f43076e/southindia/d1bb2a13-8be9-4fa6-9e21-be44fd9e3997
+      - tenantId=72f988bf-86f1-41af-91ab-2d7cd011db47,objectId=75320258-6d4a-4f7e-aac0-f013fd030124/eastasia/9a81db3f-cf2a-42c9-870f-fab9eab7d2e0
       x-ms-ratelimit-remaining-subscription-resource-requests:
-      - '449'
+      - '249'
       x-msedge-ref:
-      - 'Ref A: FA400C9B1D8643DBA51F6850E5216F85 Ref B: MAA201060514033 Ref C: 2025-05-16T07:50:54Z'
+      - 'Ref A: CA69BFB6BFBB4AF79F9785F452F04F7E Ref B: SG2AA1040512034 Ref C: 2026-10-24T15:05:50Z'
     status:
       code: 200
       message: OK

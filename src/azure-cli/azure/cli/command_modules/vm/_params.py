@@ -24,7 +24,8 @@ from azure.cli.command_modules.vm._validators import (
     validate_asg_names_or_ids, validate_keyvault, _validate_proximity_placement_group,
     validate_vm_name_for_monitor_metrics)
 
-from azure.cli.command_modules.vm._vm_utils import MSI_LOCAL_ID, CachingTypes, UpgradeMode
+from azure.cli.command_modules.vm._vm_utils import (MSI_LOCAL_ID, CachingTypes, UpgradeMode, DiskStorageAlignment,
+                                                    FaultDomainAlignment)
 from azure.cli.command_modules.vm._image_builder import ScriptType
 
 from azure.cli.command_modules.monitor.validators import validate_metric_dimension
@@ -73,12 +74,14 @@ def load_arguments(self, _):
     OrchestrationModeUniform = ['Uniform']
     OSTypes = ['Windows', 'Linux']
     PatchMode = ['AutomaticByOS', 'AutomaticByPlatform', 'Manual', 'ImageDefault']
-    Priority = ['Regular', 'Low', 'Spot']
+    Priority = ['Regular', 'Low', 'Spot', 'SpotPlus']
+    ProcessorMode = ['Deterministic', 'Opportunistic']
     ProxyAgentMode = ['Audit', 'Enforce']
     PublicIPAddressAllocationMethod = ['dynamic', 'static']
     PublicNetworkAccess = ['Disabled', 'Enabled']
     RepairAction = ['Replace', 'Restart', 'Reimage']
     ReplicationMode = ['Full', 'Shallow']
+    ReservationType = ['Block', 'Open', 'Targeted']
     SecurityEncryptionType = ['VMGuestStateOnly', 'DiskWithVMGuestState', 'NonPersistedTPM']
     SecurityType = ['TrustedLaunch', 'Standard', 'ConfidentialVM']
     SnapshotStorageAccountTypes = ['Premium_LRS', 'Standard_LRS', 'Standard_ZRS']
@@ -88,7 +91,7 @@ def load_arguments(self, _):
     Versioning = ['Latest', 'Source']
     VirtualMachineScaleSetScaleInRules = ['Default', 'OldestVM', 'NewestVM']
     VMSSZonePlacementPolicy = ['Auto']
-    VMZonePlacementPolicy = ['Any']
+    VMZonePlacementPolicy = ['Any', 'Auto']
     VolumeType = ['DATA', 'OS', 'ALL']
 
     # REUSABLE ARGUMENT DEFINITIONS
@@ -487,21 +490,23 @@ def load_arguments(self, _):
         c.argument('enable_vtpm', enable_vtpm_type)
         c.argument('user_data', help='UserData for the VM. It can be passed in as file or string.', completer=FilesCompleter(), type=file_type)
         c.argument('enable_hibernation', arg_type=get_three_state_flag(), help='The flag that enable or disable hibernation capability on the VM.')
-        c.argument('zone_placement_policy', arg_type=get_enum_type(VMZonePlacementPolicy), help="Specify the policy for virtual machine's placement in availability zone")
-        c.argument('include_zones', nargs='+', help='If "--zone-placement-policy" is set to "Any", availability zone selected by the system must be present in the list of availability zones passed with "--include-zones". If "--include-zones" is not provided, all availability zones in region will be considered for selection.')
-        c.argument('exclude_zones', nargs='+', help='If "--zone-placement-policy" is set to "Any", availability zone selected by the system must not be present in the list of availability zones passed with "excludeZones". If "--exclude-zones" is not provided, all availability zones in region will be considered for selection.')
+        c.argument('zone_placement_policy', arg_type=get_enum_type(VMZonePlacementPolicy), help="Specify the policy for the virtual machine's placement in an availability zone. Use Auto to let the system select a zone during creation. Any remains supported for backward compatibility.")
+        c.argument('include_zones', nargs='+', help='If "--zone-placement-policy" is set to "Any" or "Auto", the availability zone selected by the system must be in this list. If omitted, all availability zones in the region are considered for selection.')
+        c.argument('exclude_zones', nargs='+', help='If "--zone-placement-policy" is set to "Any" or "Auto", the availability zone selected by the system must not be in this list. If omitted, no availability zones are excluded.')
 
     for scope in ['vm create', 'vm update']:
         with self.argument_context(scope) as c:
+            c.argument('preferred_size', completer=get_vm_size_completion_list, is_preview=True, help='Preferred VM size for Flow VMs. Azure may deploy a compatible alternative size. Cannot be used with --size.')
             c.argument('additional_scheduled_events', options_list=['--additional-scheduled-events', '--additional-events'], arg_type=get_three_state_flag(), help='The configuration parameter used while creating event grid and resource graph scheduled event setting.')
             c.argument('enable_user_reboot_scheduled_events', options_list=['--enable-user-reboot-scheduled-events', '--enable-reboot'], arg_type=get_three_state_flag(), help='The configuration parameter used while publishing scheduled events additional publishing targets.')
             c.argument('enable_user_redeploy_scheduled_events', options_list=['--enable-user-redeploy-scheduled-events', '--enable-redeploy'], arg_type=get_three_state_flag(), help='The configuration parameter used while creating user initiated redeploy scheduled event setting creation.')
             c.argument('scheduled_events_api_version', options_list=['--scheduled-events-api-version', '--se-api-version'], help='Specifies the api-version to determine which Scheduled Events configuration schema version will be delivered.')
             c.argument('enable_all_instance_down', options_list=['--enable-all-instance-down', '--all-instance-down'], arg_type=get_three_state_flag(), help='Specifies if Scheduled Events should be auto-approved when all instances are down. Its default value is true.')
-            c.argument('align_regional_disks_to_vm_zone', options_list=['--align-regional-disks-to-vm-zone', '--align-regional-disks'], arg_type=get_three_state_flag(), help='Specify whether the regional disks should be aligned/moved to the VM zone. This is applicable only for VMs with placement property set. Please note that this change is irreversible.')
+            c.argument('align_regional_disks_to_vm_zone', options_list=['--align-regional-disks-to-vm-zone', '--align-regional-disks'], arg_type=get_three_state_flag(), help='Specify whether the regional disks should be aligned/moved to the VM zone. This is applicable only for VMs with placement.zonePlacementPolicy set to Any. Please note that this change is irreversible.')
             c.argument('key_incarnation_id', type=int, help='Increase the value of this property allows user to reset the key used for securing communication channel between guest and host.')
             c.argument('security_type', arg_type=get_enum_type(SecurityType, default=None), help='Specify the security type of the virtual machine.')
             c.argument('zone_movement', arg_type=get_three_state_flag(), help='Indicates if zone movement is enabled. By default isEnabled is set to false i.e VM can\'t be moved from one zone to another.')
+            c.argument('disable_capacity_reservation_assignment', options_list=['--disable-capacity-reservation-assignment', '--no-cap-reservation'], arg_type=get_three_state_flag(), is_preview=True, help='Explicitly opt out the VM from being associated with any capacity reservation. The VM will consume publicly available capacity.')
 
     with self.argument_context('vm create', arg_group='Storage') as c:
         c.argument('attach_os_disk', help='Attach an existing OS disk to the VM. Can use the name or ID of a managed disk or the URI to an unmanaged disk VHD.')
@@ -512,6 +517,24 @@ def load_arguments(self, _):
         c.argument('source_snapshots_or_disks_size_gb', options_list=['--source-snapshots-or-disks-size-gb', '--source-resource-size'], nargs='+', type=int, help='The size of the source disk in GB')
         c.argument('source_disk_restore_point', options_list=['--source-disk-restore-point', '--source-disk-rp'], nargs='+', help='create a data disk from a disk restore point. Can use the ID of a disk restore point.')
         c.argument('source_disk_restore_point_size_gb', options_list=['--source-disk-restore-point-size-gb', '--source-rp-size'], nargs='+', type=int, help='The size of the source disk restore point in GB')
+        c.argument(
+            'data_disk_storage_fault_domain_alignment',
+            options_list=['--data-disk-storage-fd-alignment', '--data-disk-fda'],
+            arg_type=get_enum_type(DiskStorageAlignment),
+            is_preview=True,
+            help='Specifies the storage fault domain alignment type for data disks. This option is only valid when '
+                 'the VM joins a single-zone Flexible VMSS and is set at create time. Omit this option to leave '
+                 'data disks unaligned.'
+        )
+        c.argument(
+            'os_disk_storage_fault_domain_alignment',
+            options_list=['--os-disk-storage-fd-alignment', '--os-disk-fda'],
+            arg_type=get_enum_type(DiskStorageAlignment),
+            is_preview=True,
+            help='Specifies the storage fault domain alignment type for the OS disk. This option is only valid when '
+                 'the VM joins a single-zone Flexible VMSS and is set at create time. Omit this option to leave '
+                 'the OS disk unaligned.'
+        )
 
     with self.argument_context('vm create', arg_group='Dedicated Host', min_api='2019-03-01') as c:
         c.argument('dedicated_host_group', options_list=['--host-group'], is_preview=True, help="Name or resource ID of the dedicated host group that the VM will reside in. --host and --host-group can't be used together.")
@@ -842,6 +865,32 @@ def load_arguments(self, _):
                  'to a single availability zone in the virtual machine scale set. '
                  'Valid values are integers between 1 and 100.'
         )
+        c.argument(
+            'data_disk_storage_fault_domain_alignment',
+            options_list=['--data-disk-storage-fd-alignment', '--data-disk-fda'],
+            arg_type=get_enum_type(DiskStorageAlignment),
+            is_preview=True,
+            help='Specifies the storage fault domain alignment type for data disks. This option is only valid for '
+                 'a single-zone Flexible VMSS and is set at create time. Omit this option to leave data disks '
+                 'unaligned.'
+        )
+        c.argument(
+            'os_disk_storage_fault_domain_alignment',
+            options_list=['--os-disk-storage-fd-alignment', '--os-disk-fda'],
+            arg_type=get_enum_type(DiskStorageAlignment),
+            is_preview=True,
+            help='Specifies the storage fault domain alignment type for the OS disk. This option is only valid for '
+                 'a single-zone Flexible VMSS and is set at create time. Omit this option to leave the OS disk '
+                 'unaligned.'
+        )
+        c.argument(
+            'zonal_platform_fault_domain_align_mode',
+            options_list=['--zonal-fault-domain-align-mode', '--zonal-fda'],
+            arg_type=get_enum_type(FaultDomainAlignment),
+            is_preview=True,
+            help='Specifies the alignment mode between Virtual Machine Scale Set compute and storage fault domains. '
+                 'This option is only valid for a single-zone Flexible VMSS.'
+        )
 
     with self.argument_context('vmss create', arg_group='Network Balancer') as c:
         c.argument('application_gateway', help='Name to use when creating a new application gateway (default) or referencing an existing one. Can also reference an existing application gateway by ID or specify "" for none.', options_list=['--app-gateway'])
@@ -987,6 +1036,9 @@ def load_arguments(self, _):
             c.argument('enable_automatic_zone_balancing', arg_type=get_three_state_flag(), options_list=['--enable-automatic-zone-balancing', '--enable-zone-balancing'], help='Specify whether automatic AZ balancing should be enabled on the virtualmachine scale set.')
             c.argument('automatic_zone_balancing_strategy', arg_type=get_enum_type(AutomaticZoneBalancingStrategy), options_list=['--automatic-zone-balancing-strategy', '--balancing-strategy'], help='Type of rebalance strategy that will be used for rebalancing virtualmachines in the scale set across availability zones.')
             c.argument('automatic_zone_balancing_behavior', arg_type=get_enum_type(AutomaticZoneBalancingBehavior), options_list=['--automatic-zone-balancing-behavior', '--balancing-behavior'], help='Type of rebalance behavior that will be used for recreating virtualmachines in the scale set across availability zones.')
+            c.argument('disable_capacity_reservation_assignment', arg_type=get_three_state_flag(), is_preview=True,
+                       options_list=['--disable-capacity-reservation-assignment', '--no-cap-reservation'],
+                       help='Specifies whether the virtual machine scale set is explicitly opted out from being associated with any capacity reservation. When set to true, its virtual machines will not be allowed to implicitly or explicitly associate with any type of capacity reservation and will consume publicly available capacity. This option applies to the parent VMSS only.')
 
     with self.argument_context('vmss update') as c:
         c.argument('instance_id', id_part='child_name_1', help="Update the VM instance with this ID. If missing, update the VMSS.")
@@ -1270,7 +1322,7 @@ def load_arguments(self, _):
                                'or specify individual disks. {} {}'.format(usage, allowed_values)
 
             c.argument('os_disk_name', help='The name of the new VM OS disk.')
-            c.argument('os_type', help='Type of OS installed on a custom VHD. Do not use when specifying an URN or URN alias.', arg_type=get_enum_type(OperatingSystemTypesLower))
+            c.argument('os_type', help='Type of OS installed on a custom VHD or gallery image. Required for gallery images when the image definition cannot be read. Do not use when specifying an URN or URN alias.', arg_type=get_enum_type(OperatingSystemTypesLower))
             c.argument('storage_account', help="Only applicable when used with `--use-unmanaged-disk`. The name to use when creating a new storage account or referencing an existing one. If omitted, an appropriate storage account in the same resource group and location will be used, or a new one will be created.")
             c.argument('storage_sku', nargs='+', help=storage_sku_help)
             c.argument('storage_container_name', help="Only applicable when used with `--use-unmanaged-disk`. Name of the storage container for the VM OS disk. Default: vhds")
@@ -1410,19 +1462,25 @@ def load_arguments(self, _):
             c.argument('license_type', license_type)
             c.argument('priority',
                        arg_type=get_enum_type(Priority, default=None),
-                       help="Priority. Use 'Spot' to run short-lived workloads in a cost-effective way. 'Low' enum will be deprecated in the future. Please use 'Spot' to deploy Azure spot VM and/or VMSS. Default to Regular.")
+                       help="Priority. Use 'Spot' or 'SpotPlus' to run short-lived workloads in a cost-effective way. 'Low' enum will be deprecated in the future. Please use 'Spot' or 'SpotPlus' to deploy Azure spot VM and/or VMSS. Default to Regular.")
             c.argument('max_price', type=float, is_preview=True,
                        help='The maximum price (in US Dollars) you are willing to pay for a Spot VM/VMSS. -1 indicates that the Spot VM/VMSS should not be evicted for price reasons')
             c.argument('capacity_reservation_group', options_list=['--capacity-reservation-group', '--crg'],
                        help='The ID or name of the capacity reservation group that is used to allocate. Pass in "None" to disassociate the capacity reservation group. Please note that if you want to delete a VM/VMSS that has been associated with capacity reservation group, you need to disassociate the capacity reservation group first.')
             c.argument('v_cpus_available', type=int, help='Specify the number of vCPUs available')
             c.argument('v_cpus_per_core', type=int, help='Specify the ratio of vCPU to physical core. Setting this property to 1 also means that hyper-threading is disabled.')
+            c.argument('processor_mode', arg_type=get_enum_type(ProcessorMode),
+                       help='Specifies the processor mode for the virtual machine or virtual machine scale set. '
+                            'Optional; if omitted, the platform default applies (currently Deterministic). '
+                            'This property can be updated on a running VM or VMSS without deallocation or reboot.')
             c.argument('disk_controller_type', disk_controller_type)
             c.argument('enable_proxy_agent', arg_type=get_three_state_flag(), help='Specify whether metadata security protoco (proxy agent) feature should be enabled on the virtual machine or virtual machine scale set.')
             c.argument('proxy_agent_mode', deprecate_info=c.deprecate(target='--proxy-agent-mode', redirect='--wire-server-mode'), arg_type=get_enum_type(ProxyAgentMode), help='Specify the mode that proxy agent will execute on if the feature is enabled.')
             c.argument('wire_server_mode', arg_type=get_enum_type(ProxyAgentMode), help='Specify the mode that proxy agent will execute on if the feature is enabled.')
+            c.argument('wire_server_use_local_file_rules', options_list=['--wire-server-use-local-file-rules', '--wire-local-rules'], arg_type=get_three_state_flag(), help='When set to true, instructs the GuestProxyAgent inside the VM to load additional access control rules defined in a local file on the VM.')
             c.argument('wire_server_access_control_profile_reference_id', options_list=['--wire-server-access-control-profile-reference-id', '--wire-server-profile-id'], help='Specify the access control profile version resource id of wire server.')
             c.argument('imds_mode', arg_type=get_enum_type(ProxyAgentMode), help='Specify the mode that proxy agent will execute on if the feature is enabled.')
+            c.argument('imds_use_local_file_rules', options_list=['--imds-use-local-file-rules', '--imds-local-rules'], arg_type=get_three_state_flag(), help='When set to true, instructs the GuestProxyAgent inside the VM to load additional IMDS access control rules defined in a local file on the VM.')
             c.argument('imds_access_control_profile_reference_id', options_list=['--imds-access-control-profile-reference-id', '--imds-profile-id'], help='Specify the access control profile version resource id resource id of imds.')
             c.argument('add_proxy_agent_extension', options_list=['--add-proxy-agent-extension', '--add-proxy-agent-ext'], arg_type=get_three_state_flag(), help="Specify whether to implicitly install the ProxyAgent Extension. This option is currently applicable only for Linux OS. Use with --enable-proxy-agent.")
 
@@ -1432,7 +1490,7 @@ def load_arguments(self, _):
 
     with self.argument_context('vmss create') as c:
         c.argument('priority', arg_type=get_enum_type(Priority, default=None),
-                   help="Priority. Use 'Spot' to run short-lived workloads in a cost-effective way. 'Low' enum will be deprecated in the future. Please use 'Spot' to deploy Azure spot VM and/or VMSS. Default to Regular.")
+                   help="Priority. Use 'Spot' or 'SpotPlus' to run short-lived workloads in a cost-effective way. 'Low' enum will be deprecated in the future. Please use 'Spot' or 'SpotPlus' to deploy Azure spot VM and/or VMSS. Default to Regular.")
 
     with self.argument_context('sig') as c:
         c.argument('gallery_name', options_list=['--gallery-name', '-r'], help='gallery name')
@@ -1448,8 +1506,8 @@ def load_arguments(self, _):
         c.argument('hyper_v_generation', arg_type=get_enum_type(HyperVGenerationTypes), help='The hypervisor generation of the Virtual Machine. Applicable to OS disks only.')
         c.argument('minimum_cpu_core', type=int, arg_group='Recommendation', help='minimum cpu cores')
         c.argument('maximum_cpu_core', type=int, arg_group='Recommendation', help='maximum cpu cores')
-        c.argument('minimum_memory', type=int, arg_group='Recommendation', help='minimum memory in MB')
-        c.argument('maximum_memory', type=int, arg_group='Recommendation', help='maximum memory in MB')
+        c.argument('minimum_memory', type=int, arg_group='Recommendation', help='minimum memory in GB')
+        c.argument('maximum_memory', type=int, arg_group='Recommendation', help='maximum memory in GB')
 
         c.argument('plan_publisher', help='plan publisher', arg_group='Purchase plan')
         c.argument('plan_name', help='plan name', arg_group='Purchase plan')
@@ -1645,6 +1703,7 @@ def load_arguments(self, _):
                    help='The name of the capacity reservation group.')
         c.argument('tags', tags_type)
         c.argument('sharing_profile', nargs='*', help='Space-separated subscription resource IDs or nothing. Specify the settings to enable sharing across subscriptions for the capacity reservation group resource. Specify it to nothing to unsharing.')
+        c.argument('reservation_type', arg_type=get_enum_type(ReservationType), is_preview=True, help='The capacity reservation type. The reservation type cannot be changed after the capacity reservation group is created.')
 
     with self.argument_context('capacity reservation group create') as c:
         c.argument('zones', zones_type, help='Availability Zones to use for this capacity reservation group. If not provided, the group supports only regional resources in the region. If provided, enforces each capacity reservation in the group to be in one of the zones.')

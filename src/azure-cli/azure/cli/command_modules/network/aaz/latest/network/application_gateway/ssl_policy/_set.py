@@ -25,9 +25,9 @@ class Set(AAZCommand):
     """
 
     _aaz_info = {
-        "version": "2022-05-01",
+        "version": "2026-05-01",
         "resources": [
-            ["mgmt-plane", "/subscriptions/{}/resourcegroups/{}/providers/microsoft.network/applicationgateways/{}", "2022-05-01", "properties.sslPolicy"],
+            ["mgmt-plane", "/subscriptions/{}/resourcegroups/{}/providers/microsoft.network/applicationgateways/{}", "2026-05-01", "properties.sslPolicy"],
         ]
     }
 
@@ -97,7 +97,7 @@ class Set(AAZCommand):
         self.ApplicationGatewaysGet(ctx=self.ctx)()
         self.pre_instance_create()
         self.InstanceCreateByJson(ctx=self.ctx)()
-        self.post_instance_create(self.ctx.selectors.subresource.required())
+        self.post_instance_create(self.ctx.selectors.subresource.get())
         yield self.ApplicationGatewaysCreateOrUpdate(ctx=self.ctx)()
         self.post_operations()
 
@@ -118,7 +118,7 @@ class Set(AAZCommand):
         pass
 
     def _output(self, *args, **kwargs):
-        result = self.deserialize_output(self.ctx.selectors.subresource.required(), client_flatten=True)
+        result = self.deserialize_output(self.ctx.selectors.subresource.get(), client_flatten=True)
         return result
 
     class SubresourceSelector(AAZJsonSelector):
@@ -180,7 +180,7 @@ class Set(AAZCommand):
         def query_parameters(self):
             parameters = {
                 **self.serialize_query_param(
-                    "api-version", "2022-05-01",
+                    "api-version", "2026-05-01",
                     required=True,
                 ),
             }
@@ -211,7 +211,1433 @@ class Set(AAZCommand):
                 return cls._schema_on_200
 
             cls._schema_on_200 = AAZObjectType()
-            _SetHelper._build_schema_application_gateway_read(cls._schema_on_200)
+
+            _schema_on_200 = cls._schema_on_200
+            _schema_on_200.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _schema_on_200.id = AAZStrType()
+            _schema_on_200.identity = AAZIdentityObjectType()
+            _SetHelper._build_schema_managed_service_identity_read(_schema_on_200.identity)
+            _schema_on_200.location = AAZStrType()
+            _schema_on_200.name = AAZStrType(
+                flags={"read_only": True},
+            )
+            _schema_on_200.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _schema_on_200.tags = AAZDictType()
+            _schema_on_200.type = AAZStrType(
+                flags={"read_only": True},
+            )
+            _schema_on_200.zones = AAZListType()
+
+            properties = cls._schema_on_200.properties
+            properties.advanced_routing_condition_sets = AAZListType(
+                serialized_name="advancedRoutingConditionSets",
+            )
+            properties.advanced_routing_maps = AAZListType(
+                serialized_name="advancedRoutingMaps",
+            )
+            properties.authentication_certificates = AAZListType(
+                serialized_name="authenticationCertificates",
+            )
+            properties.autoscale_configuration = AAZObjectType(
+                serialized_name="autoscaleConfiguration",
+            )
+            properties.backend_address_pools = AAZListType(
+                serialized_name="backendAddressPools",
+            )
+            properties.backend_http_settings_collection = AAZListType(
+                serialized_name="backendHttpSettingsCollection",
+            )
+            properties.backend_settings_collection = AAZListType(
+                serialized_name="backendSettingsCollection",
+            )
+            properties.custom_error_configurations = AAZListType(
+                serialized_name="customErrorConfigurations",
+            )
+            properties.default_predefined_ssl_policy = AAZStrType(
+                serialized_name="defaultPredefinedSslPolicy",
+                flags={"read_only": True},
+            )
+            properties.deployment_tier = AAZStrType(
+                serialized_name="deploymentTier",
+            )
+            properties.enable_confidential_compute = AAZBoolType(
+                serialized_name="enableConfidentialCompute",
+            )
+            properties.enable_fips = AAZBoolType(
+                serialized_name="enableFips",
+            )
+            properties.enable_http2 = AAZBoolType(
+                serialized_name="enableHttp2",
+            )
+            properties.entra_jwt_validation_configs = AAZListType(
+                serialized_name="entraJWTValidationConfigs",
+            )
+            properties.firewall_policy = AAZObjectType(
+                serialized_name="firewallPolicy",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.firewall_policy)
+            properties.force_firewall_policy_association = AAZBoolType(
+                serialized_name="forceFirewallPolicyAssociation",
+            )
+            properties.frontend_ip_configurations = AAZListType(
+                serialized_name="frontendIPConfigurations",
+            )
+            properties.frontend_ports = AAZListType(
+                serialized_name="frontendPorts",
+            )
+            properties.gateway_ip_configurations = AAZListType(
+                serialized_name="gatewayIPConfigurations",
+            )
+            properties.global_configuration = AAZObjectType(
+                serialized_name="globalConfiguration",
+            )
+            properties.http_listeners = AAZListType(
+                serialized_name="httpListeners",
+            )
+            properties.listeners = AAZListType()
+            properties.load_distribution_policies = AAZListType(
+                serialized_name="loadDistributionPolicies",
+            )
+            properties.operational_state = AAZStrType(
+                serialized_name="operationalState",
+                flags={"read_only": True},
+            )
+            properties.private_endpoint_connections = AAZListType(
+                serialized_name="privateEndpointConnections",
+                flags={"read_only": True},
+            )
+            properties.private_link_configurations = AAZListType(
+                serialized_name="privateLinkConfigurations",
+            )
+            properties.probes = AAZListType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.redirect_configurations = AAZListType(
+                serialized_name="redirectConfigurations",
+            )
+            properties.request_routing_rules = AAZListType(
+                serialized_name="requestRoutingRules",
+            )
+            properties.reserved_capacity = AAZIntType(
+                serialized_name="reservedCapacity",
+            )
+            properties.resource_guid = AAZStrType(
+                serialized_name="resourceGuid",
+                flags={"read_only": True},
+            )
+            properties.rewrite_rule_sets = AAZListType(
+                serialized_name="rewriteRuleSets",
+            )
+            properties.routing_rules = AAZListType(
+                serialized_name="routingRules",
+            )
+            properties.sku = AAZObjectType()
+            properties.ssl_certificates = AAZListType(
+                serialized_name="sslCertificates",
+            )
+            properties.ssl_policy = AAZObjectType(
+                serialized_name="sslPolicy",
+            )
+            _SetHelper._build_schema_application_gateway_ssl_policy_read(properties.ssl_policy)
+            properties.ssl_profiles = AAZListType(
+                serialized_name="sslProfiles",
+            )
+            properties.trusted_client_certificates = AAZListType(
+                serialized_name="trustedClientCertificates",
+            )
+            properties.trusted_root_certificates = AAZListType(
+                serialized_name="trustedRootCertificates",
+            )
+            properties.url_path_maps = AAZListType(
+                serialized_name="urlPathMaps",
+            )
+            properties.web_application_firewall_configuration = AAZObjectType(
+                serialized_name="webApplicationFirewallConfiguration",
+            )
+
+            advanced_routing_condition_sets = cls._schema_on_200.properties.advanced_routing_condition_sets
+            advanced_routing_condition_sets.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.advanced_routing_condition_sets.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType()
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.advanced_routing_condition_sets.Element.properties
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.routing_conditions = AAZListType(
+                serialized_name="routingConditions",
+                flags={"required": True},
+            )
+
+            routing_conditions = cls._schema_on_200.properties.advanced_routing_condition_sets.Element.properties.routing_conditions
+            routing_conditions.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.advanced_routing_condition_sets.Element.properties.routing_conditions.Element
+            _element.condition_type = AAZStrType(
+                serialized_name="conditionType",
+                flags={"required": True},
+            )
+            _element.property_name = AAZStrType(
+                serialized_name="propertyName",
+            )
+            _element.property_value_matcher = AAZObjectType(
+                serialized_name="propertyValueMatcher",
+            )
+            _element.property_values = AAZListType(
+                serialized_name="propertyValues",
+            )
+
+            property_value_matcher = cls._schema_on_200.properties.advanced_routing_condition_sets.Element.properties.routing_conditions.Element.property_value_matcher
+            property_value_matcher.ignore_case = AAZBoolType(
+                serialized_name="ignoreCase",
+            )
+            property_value_matcher.negate = AAZBoolType()
+            property_value_matcher.pattern = AAZStrType(
+                flags={"required": True},
+            )
+
+            property_values = cls._schema_on_200.properties.advanced_routing_condition_sets.Element.properties.routing_conditions.Element.property_values
+            property_values.Element = AAZStrType()
+
+            advanced_routing_maps = cls._schema_on_200.properties.advanced_routing_maps
+            advanced_routing_maps.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.advanced_routing_maps.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType()
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.advanced_routing_maps.Element.properties
+            properties.advanced_routing_rules = AAZListType(
+                serialized_name="advancedRoutingRules",
+                flags={"required": True},
+            )
+            properties.default_auth_configs = AAZListType(
+                serialized_name="defaultAuthConfigs",
+            )
+            properties.default_backend_address_pool = AAZObjectType(
+                serialized_name="defaultBackendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_backend_address_pool)
+            properties.default_backend_http_settings = AAZObjectType(
+                serialized_name="defaultBackendHttpSettings",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_backend_http_settings)
+            properties.default_redirect_configuration = AAZObjectType(
+                serialized_name="defaultRedirectConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_redirect_configuration)
+            properties.default_rewrite_rule_set = AAZObjectType(
+                serialized_name="defaultRewriteRuleSet",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_rewrite_rule_set)
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            advanced_routing_rules = cls._schema_on_200.properties.advanced_routing_maps.Element.properties.advanced_routing_rules
+            advanced_routing_rules.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.advanced_routing_maps.Element.properties.advanced_routing_rules.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType()
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.advanced_routing_maps.Element.properties.advanced_routing_rules.Element.properties
+            properties.advanced_routing_condition_set = AAZObjectType(
+                serialized_name="advancedRoutingConditionSet",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.advanced_routing_condition_set)
+            properties.auth_configs = AAZListType(
+                serialized_name="authConfigs",
+            )
+            properties.backend_address_pool = AAZObjectType(
+                serialized_name="backendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_address_pool)
+            properties.backend_http_settings = AAZObjectType(
+                serialized_name="backendHttpSettings",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_http_settings)
+            properties.priority = AAZIntType(
+                flags={"required": True},
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.redirect_configuration = AAZObjectType(
+                serialized_name="redirectConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.redirect_configuration)
+            properties.rewrite_rule_set = AAZObjectType(
+                serialized_name="rewriteRuleSet",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.rewrite_rule_set)
+
+            auth_configs = cls._schema_on_200.properties.advanced_routing_maps.Element.properties.advanced_routing_rules.Element.properties.auth_configs
+            auth_configs.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_auth_config_read(auth_configs.Element)
+
+            default_auth_configs = cls._schema_on_200.properties.advanced_routing_maps.Element.properties.default_auth_configs
+            default_auth_configs.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_auth_config_read(default_auth_configs.Element)
+
+            authentication_certificates = cls._schema_on_200.properties.authentication_certificates
+            authentication_certificates.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.authentication_certificates.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.authentication_certificates.Element.properties
+            properties.data = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            autoscale_configuration = cls._schema_on_200.properties.autoscale_configuration
+            autoscale_configuration.max_capacity = AAZIntType(
+                serialized_name="maxCapacity",
+            )
+            autoscale_configuration.min_capacity = AAZIntType(
+                serialized_name="minCapacity",
+                flags={"required": True},
+            )
+
+            backend_address_pools = cls._schema_on_200.properties.backend_address_pools
+            backend_address_pools.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_backend_address_pool_read(backend_address_pools.Element)
+
+            backend_http_settings_collection = cls._schema_on_200.properties.backend_http_settings_collection
+            backend_http_settings_collection.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.backend_http_settings_collection.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.backend_http_settings_collection.Element.properties
+            properties.affinity_cookie_name = AAZStrType(
+                serialized_name="affinityCookieName",
+            )
+            properties.authentication_certificates = AAZListType(
+                serialized_name="authenticationCertificates",
+            )
+            properties.connection_draining = AAZObjectType(
+                serialized_name="connectionDraining",
+            )
+            properties.cookie_based_affinity = AAZStrType(
+                serialized_name="cookieBasedAffinity",
+            )
+            properties.dedicated_backend_connection = AAZBoolType(
+                serialized_name="dedicatedBackendConnection",
+            )
+            properties.host_name = AAZStrType(
+                serialized_name="hostName",
+            )
+            properties.path = AAZStrType()
+            properties.pick_host_name_from_backend_address = AAZBoolType(
+                serialized_name="pickHostNameFromBackendAddress",
+            )
+            properties.port = AAZIntType()
+            properties.probe = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(properties.probe)
+            properties.probe_enabled = AAZBoolType(
+                serialized_name="probeEnabled",
+            )
+            properties.protocol = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.request_timeout = AAZIntType(
+                serialized_name="requestTimeout",
+            )
+            properties.sni_name = AAZStrType(
+                serialized_name="sniName",
+            )
+            properties.trusted_root_certificates = AAZListType(
+                serialized_name="trustedRootCertificates",
+            )
+            properties.validate_cert_chain_and_expiry = AAZBoolType(
+                serialized_name="validateCertChainAndExpiry",
+            )
+            properties.validate_sni = AAZBoolType(
+                serialized_name="validateSNI",
+            )
+
+            authentication_certificates = cls._schema_on_200.properties.backend_http_settings_collection.Element.properties.authentication_certificates
+            authentication_certificates.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(authentication_certificates.Element)
+
+            connection_draining = cls._schema_on_200.properties.backend_http_settings_collection.Element.properties.connection_draining
+            connection_draining.drain_timeout_in_sec = AAZIntType(
+                serialized_name="drainTimeoutInSec",
+                flags={"required": True},
+            )
+            connection_draining.enabled = AAZBoolType(
+                flags={"required": True},
+            )
+
+            trusted_root_certificates = cls._schema_on_200.properties.backend_http_settings_collection.Element.properties.trusted_root_certificates
+            trusted_root_certificates.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(trusted_root_certificates.Element)
+
+            backend_settings_collection = cls._schema_on_200.properties.backend_settings_collection
+            backend_settings_collection.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.backend_settings_collection.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.backend_settings_collection.Element.properties
+            properties.enable_l4_client_ip_preservation = AAZBoolType(
+                serialized_name="enableL4ClientIpPreservation",
+            )
+            properties.host_name = AAZStrType(
+                serialized_name="hostName",
+            )
+            properties.pick_host_name_from_backend_address = AAZBoolType(
+                serialized_name="pickHostNameFromBackendAddress",
+            )
+            properties.port = AAZIntType()
+            properties.probe = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(properties.probe)
+            properties.protocol = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.timeout = AAZIntType()
+            properties.trusted_root_certificates = AAZListType(
+                serialized_name="trustedRootCertificates",
+            )
+
+            trusted_root_certificates = cls._schema_on_200.properties.backend_settings_collection.Element.properties.trusted_root_certificates
+            trusted_root_certificates.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(trusted_root_certificates.Element)
+
+            custom_error_configurations = cls._schema_on_200.properties.custom_error_configurations
+            custom_error_configurations.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_custom_error_read(custom_error_configurations.Element)
+
+            entra_jwt_validation_configs = cls._schema_on_200.properties.entra_jwt_validation_configs
+            entra_jwt_validation_configs.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.entra_jwt_validation_configs.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+
+            properties = cls._schema_on_200.properties.entra_jwt_validation_configs.Element.properties
+            properties.audiences = AAZListType()
+            properties.client_id = AAZStrType(
+                serialized_name="clientId",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.tenant_id = AAZStrType(
+                serialized_name="tenantId",
+            )
+            properties.un_authorized_request_action = AAZStrType(
+                serialized_name="unAuthorizedRequestAction",
+            )
+
+            audiences = cls._schema_on_200.properties.entra_jwt_validation_configs.Element.properties.audiences
+            audiences.Element = AAZStrType()
+
+            frontend_ip_configurations = cls._schema_on_200.properties.frontend_ip_configurations
+            frontend_ip_configurations.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.frontend_ip_configurations.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.frontend_ip_configurations.Element.properties
+            properties.private_ip_address = AAZStrType(
+                serialized_name="privateIPAddress",
+            )
+            properties.private_ip_allocation_method = AAZStrType(
+                serialized_name="privateIPAllocationMethod",
+            )
+            properties.private_link_configuration = AAZObjectType(
+                serialized_name="privateLinkConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.private_link_configuration)
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.public_ip_address = AAZObjectType(
+                serialized_name="publicIPAddress",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.public_ip_address)
+            properties.subnet = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(properties.subnet)
+
+            frontend_ports = cls._schema_on_200.properties.frontend_ports
+            frontend_ports.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.frontend_ports.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.frontend_ports.Element.properties
+            properties.port = AAZIntType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            gateway_ip_configurations = cls._schema_on_200.properties.gateway_ip_configurations
+            gateway_ip_configurations.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_ip_configuration_read(gateway_ip_configurations.Element)
+
+            global_configuration = cls._schema_on_200.properties.global_configuration
+            global_configuration.disable_default_server_header_in_response = AAZBoolType(
+                serialized_name="disableDefaultServerHeaderInResponse",
+            )
+            global_configuration.enable_request_buffering = AAZBoolType(
+                serialized_name="enableRequestBuffering",
+            )
+            global_configuration.enable_response_buffering = AAZBoolType(
+                serialized_name="enableResponseBuffering",
+            )
+
+            http_listeners = cls._schema_on_200.properties.http_listeners
+            http_listeners.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.http_listeners.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.http_listeners.Element.properties
+            properties.custom_error_configurations = AAZListType(
+                serialized_name="customErrorConfigurations",
+            )
+            properties.firewall_policy = AAZObjectType(
+                serialized_name="firewallPolicy",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.firewall_policy)
+            properties.frontend_ip_configuration = AAZObjectType(
+                serialized_name="frontendIPConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.frontend_ip_configuration)
+            properties.frontend_port = AAZObjectType(
+                serialized_name="frontendPort",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.frontend_port)
+            properties.host_name = AAZStrType(
+                serialized_name="hostName",
+            )
+            properties.host_names = AAZListType(
+                serialized_name="hostNames",
+            )
+            properties.protocol = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.require_server_name_indication = AAZBoolType(
+                serialized_name="requireServerNameIndication",
+            )
+            properties.ssl_certificate = AAZObjectType(
+                serialized_name="sslCertificate",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.ssl_certificate)
+            properties.ssl_profile = AAZObjectType(
+                serialized_name="sslProfile",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.ssl_profile)
+
+            custom_error_configurations = cls._schema_on_200.properties.http_listeners.Element.properties.custom_error_configurations
+            custom_error_configurations.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_custom_error_read(custom_error_configurations.Element)
+
+            host_names = cls._schema_on_200.properties.http_listeners.Element.properties.host_names
+            host_names.Element = AAZStrType()
+
+            listeners = cls._schema_on_200.properties.listeners
+            listeners.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.listeners.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.listeners.Element.properties
+            properties.frontend_ip_configuration = AAZObjectType(
+                serialized_name="frontendIPConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.frontend_ip_configuration)
+            properties.frontend_port = AAZObjectType(
+                serialized_name="frontendPort",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.frontend_port)
+            properties.host_names = AAZListType(
+                serialized_name="hostNames",
+            )
+            properties.protocol = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.ssl_certificate = AAZObjectType(
+                serialized_name="sslCertificate",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.ssl_certificate)
+            properties.ssl_profile = AAZObjectType(
+                serialized_name="sslProfile",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.ssl_profile)
+
+            host_names = cls._schema_on_200.properties.listeners.Element.properties.host_names
+            host_names.Element = AAZStrType()
+
+            load_distribution_policies = cls._schema_on_200.properties.load_distribution_policies
+            load_distribution_policies.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.load_distribution_policies.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.load_distribution_policies.Element.properties
+            properties.load_distribution_algorithm = AAZStrType(
+                serialized_name="loadDistributionAlgorithm",
+            )
+            properties.load_distribution_targets = AAZListType(
+                serialized_name="loadDistributionTargets",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            load_distribution_targets = cls._schema_on_200.properties.load_distribution_policies.Element.properties.load_distribution_targets
+            load_distribution_targets.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.load_distribution_policies.Element.properties.load_distribution_targets.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.load_distribution_policies.Element.properties.load_distribution_targets.Element.properties
+            properties.backend_address_pool = AAZObjectType(
+                serialized_name="backendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_address_pool)
+            properties.weight_per_server = AAZIntType(
+                serialized_name="weightPerServer",
+            )
+
+            private_endpoint_connections = cls._schema_on_200.properties.private_endpoint_connections
+            private_endpoint_connections.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.private_endpoint_connections.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.private_endpoint_connections.Element.properties
+            properties.link_identifier = AAZStrType(
+                serialized_name="linkIdentifier",
+                flags={"read_only": True},
+            )
+            properties.private_endpoint = AAZObjectType(
+                serialized_name="privateEndpoint",
+                flags={"read_only": True},
+            )
+            _SetHelper._build_schema_private_endpoint_read(properties.private_endpoint)
+            properties.private_link_service_connection_state = AAZObjectType(
+                serialized_name="privateLinkServiceConnectionState",
+            )
+            _SetHelper._build_schema_private_link_service_connection_state_read(properties.private_link_service_connection_state)
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            private_link_configurations = cls._schema_on_200.properties.private_link_configurations
+            private_link_configurations.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.private_link_configurations.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.private_link_configurations.Element.properties
+            properties.ip_configurations = AAZListType(
+                serialized_name="ipConfigurations",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            ip_configurations = cls._schema_on_200.properties.private_link_configurations.Element.properties.ip_configurations
+            ip_configurations.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.private_link_configurations.Element.properties.ip_configurations.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.private_link_configurations.Element.properties.ip_configurations.Element.properties
+            properties.primary = AAZBoolType()
+            properties.private_ip_address = AAZStrType(
+                serialized_name="privateIPAddress",
+            )
+            properties.private_ip_allocation_method = AAZStrType(
+                serialized_name="privateIPAllocationMethod",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.subnet = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(properties.subnet)
+
+            probes = cls._schema_on_200.properties.probes
+            probes.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.probes.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.probes.Element.properties
+            properties.enable_probe_proxy_protocol_header = AAZBoolType(
+                serialized_name="enableProbeProxyProtocolHeader",
+            )
+            properties.host = AAZStrType()
+            properties.interval = AAZIntType()
+            properties.match = AAZObjectType()
+            properties.min_servers = AAZIntType(
+                serialized_name="minServers",
+            )
+            properties.path = AAZStrType()
+            properties.pick_host_name_from_backend_http_settings = AAZBoolType(
+                serialized_name="pickHostNameFromBackendHttpSettings",
+            )
+            properties.pick_host_name_from_backend_settings = AAZBoolType(
+                serialized_name="pickHostNameFromBackendSettings",
+            )
+            properties.port = AAZIntType()
+            properties.protocol = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.timeout = AAZIntType()
+            properties.unhealthy_threshold = AAZIntType(
+                serialized_name="unhealthyThreshold",
+            )
+
+            match = cls._schema_on_200.properties.probes.Element.properties.match
+            match.body = AAZStrType()
+            match.status_codes = AAZListType(
+                serialized_name="statusCodes",
+            )
+
+            status_codes = cls._schema_on_200.properties.probes.Element.properties.match.status_codes
+            status_codes.Element = AAZStrType()
+
+            redirect_configurations = cls._schema_on_200.properties.redirect_configurations
+            redirect_configurations.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.redirect_configurations.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.redirect_configurations.Element.properties
+            properties.include_path = AAZBoolType(
+                serialized_name="includePath",
+            )
+            properties.include_query_string = AAZBoolType(
+                serialized_name="includeQueryString",
+            )
+            properties.path_rules = AAZListType(
+                serialized_name="pathRules",
+            )
+            properties.redirect_type = AAZStrType(
+                serialized_name="redirectType",
+            )
+            properties.request_routing_rules = AAZListType(
+                serialized_name="requestRoutingRules",
+            )
+            properties.target_listener = AAZObjectType(
+                serialized_name="targetListener",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.target_listener)
+            properties.target_url = AAZStrType(
+                serialized_name="targetUrl",
+            )
+            properties.url_path_maps = AAZListType(
+                serialized_name="urlPathMaps",
+            )
+
+            path_rules = cls._schema_on_200.properties.redirect_configurations.Element.properties.path_rules
+            path_rules.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(path_rules.Element)
+
+            request_routing_rules = cls._schema_on_200.properties.redirect_configurations.Element.properties.request_routing_rules
+            request_routing_rules.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(request_routing_rules.Element)
+
+            url_path_maps = cls._schema_on_200.properties.redirect_configurations.Element.properties.url_path_maps
+            url_path_maps.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(url_path_maps.Element)
+
+            request_routing_rules = cls._schema_on_200.properties.request_routing_rules
+            request_routing_rules.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.request_routing_rules.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.request_routing_rules.Element.properties
+            properties.advanced_routing_map = AAZObjectType(
+                serialized_name="advancedRoutingMap",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.advanced_routing_map)
+            properties.auth_configs = AAZListType(
+                serialized_name="authConfigs",
+            )
+            properties.backend_address_pool = AAZObjectType(
+                serialized_name="backendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_address_pool)
+            properties.backend_http_settings = AAZObjectType(
+                serialized_name="backendHttpSettings",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_http_settings)
+            properties.entra_jwt_validation_config = AAZObjectType(
+                serialized_name="entraJWTValidationConfig",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.entra_jwt_validation_config)
+            properties.http_listener = AAZObjectType(
+                serialized_name="httpListener",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.http_listener)
+            properties.load_distribution_policy = AAZObjectType(
+                serialized_name="loadDistributionPolicy",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.load_distribution_policy)
+            properties.priority = AAZIntType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.redirect_configuration = AAZObjectType(
+                serialized_name="redirectConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.redirect_configuration)
+            properties.rewrite_rule_set = AAZObjectType(
+                serialized_name="rewriteRuleSet",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.rewrite_rule_set)
+            properties.rule_type = AAZStrType(
+                serialized_name="ruleType",
+            )
+            properties.url_path_map = AAZObjectType(
+                serialized_name="urlPathMap",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.url_path_map)
+
+            auth_configs = cls._schema_on_200.properties.request_routing_rules.Element.properties.auth_configs
+            auth_configs.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_auth_config_read(auth_configs.Element)
+
+            rewrite_rule_sets = cls._schema_on_200.properties.rewrite_rule_sets
+            rewrite_rule_sets.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.rewrite_rule_sets.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+
+            properties = cls._schema_on_200.properties.rewrite_rule_sets.Element.properties
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.rewrite_rules = AAZListType(
+                serialized_name="rewriteRules",
+            )
+
+            rewrite_rules = cls._schema_on_200.properties.rewrite_rule_sets.Element.properties.rewrite_rules
+            rewrite_rules.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element
+            _element.action_set = AAZObjectType(
+                serialized_name="actionSet",
+            )
+            _element.conditions = AAZListType()
+            _element.name = AAZStrType()
+            _element.rule_sequence = AAZIntType(
+                serialized_name="ruleSequence",
+            )
+
+            action_set = cls._schema_on_200.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.action_set
+            action_set.request_header_configurations = AAZListType(
+                serialized_name="requestHeaderConfigurations",
+            )
+            action_set.response_header_configurations = AAZListType(
+                serialized_name="responseHeaderConfigurations",
+            )
+            action_set.url_configuration = AAZObjectType(
+                serialized_name="urlConfiguration",
+            )
+
+            request_header_configurations = cls._schema_on_200.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.action_set.request_header_configurations
+            request_header_configurations.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_header_configuration_read(request_header_configurations.Element)
+
+            response_header_configurations = cls._schema_on_200.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.action_set.response_header_configurations
+            response_header_configurations.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_header_configuration_read(response_header_configurations.Element)
+
+            url_configuration = cls._schema_on_200.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.action_set.url_configuration
+            url_configuration.modified_path = AAZStrType(
+                serialized_name="modifiedPath",
+            )
+            url_configuration.modified_query_string = AAZStrType(
+                serialized_name="modifiedQueryString",
+            )
+            url_configuration.reroute = AAZBoolType()
+
+            conditions = cls._schema_on_200.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.conditions
+            conditions.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.conditions.Element
+            _element.ignore_case = AAZBoolType(
+                serialized_name="ignoreCase",
+            )
+            _element.negate = AAZBoolType()
+            _element.pattern = AAZStrType()
+            _element.variable = AAZStrType()
+
+            routing_rules = cls._schema_on_200.properties.routing_rules
+            routing_rules.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.routing_rules.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.routing_rules.Element.properties
+            properties.backend_address_pool = AAZObjectType(
+                serialized_name="backendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_address_pool)
+            properties.backend_settings = AAZObjectType(
+                serialized_name="backendSettings",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_settings)
+            properties.listener = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(properties.listener)
+            properties.priority = AAZIntType(
+                flags={"required": True},
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.rule_type = AAZStrType(
+                serialized_name="ruleType",
+            )
+
+            sku = cls._schema_on_200.properties.sku
+            sku.capacity = AAZIntType()
+            sku.family = AAZStrType()
+            sku.name = AAZStrType()
+            sku.tier = AAZStrType()
+
+            ssl_certificates = cls._schema_on_200.properties.ssl_certificates
+            ssl_certificates.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.ssl_certificates.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.ssl_certificates.Element.properties
+            properties.data = AAZStrType()
+            properties.hsm = AAZObjectType()
+            properties.key_vault_secret_id = AAZStrType(
+                serialized_name="keyVaultSecretId",
+            )
+            properties.password = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.public_cert_data = AAZStrType(
+                serialized_name="publicCertData",
+                flags={"read_only": True},
+            )
+
+            hsm = cls._schema_on_200.properties.ssl_certificates.Element.properties.hsm
+            hsm.key_id = AAZStrType(
+                serialized_name="keyId",
+            )
+            hsm.public_cert_data = AAZStrType(
+                serialized_name="publicCertData",
+            )
+
+            ssl_profiles = cls._schema_on_200.properties.ssl_profiles
+            ssl_profiles.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.ssl_profiles.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.ssl_profiles.Element.properties
+            properties.client_auth_configuration = AAZObjectType(
+                serialized_name="clientAuthConfiguration",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.ssl_policy = AAZObjectType(
+                serialized_name="sslPolicy",
+            )
+            _SetHelper._build_schema_application_gateway_ssl_policy_read(properties.ssl_policy)
+            properties.trusted_client_certificates = AAZListType(
+                serialized_name="trustedClientCertificates",
+            )
+
+            client_auth_configuration = cls._schema_on_200.properties.ssl_profiles.Element.properties.client_auth_configuration
+            client_auth_configuration.verify_client_auth_mode = AAZStrType(
+                serialized_name="verifyClientAuthMode",
+            )
+            client_auth_configuration.verify_client_cert_issuer_dn = AAZBoolType(
+                serialized_name="verifyClientCertIssuerDN",
+            )
+            client_auth_configuration.verify_client_revocation = AAZStrType(
+                serialized_name="verifyClientRevocation",
+            )
+
+            trusted_client_certificates = cls._schema_on_200.properties.ssl_profiles.Element.properties.trusted_client_certificates
+            trusted_client_certificates.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(trusted_client_certificates.Element)
+
+            trusted_client_certificates = cls._schema_on_200.properties.trusted_client_certificates
+            trusted_client_certificates.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.trusted_client_certificates.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.trusted_client_certificates.Element.properties
+            properties.client_cert_issuer_dn = AAZStrType(
+                serialized_name="clientCertIssuerDN",
+                flags={"read_only": True},
+            )
+            properties.data = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.validated_cert_data = AAZStrType(
+                serialized_name="validatedCertData",
+                flags={"read_only": True},
+            )
+
+            trusted_root_certificates = cls._schema_on_200.properties.trusted_root_certificates
+            trusted_root_certificates.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.trusted_root_certificates.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.trusted_root_certificates.Element.properties
+            properties.data = AAZStrType()
+            properties.key_vault_secret_id = AAZStrType(
+                serialized_name="keyVaultSecretId",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            url_path_maps = cls._schema_on_200.properties.url_path_maps
+            url_path_maps.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.url_path_maps.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.url_path_maps.Element.properties
+            properties.default_backend_address_pool = AAZObjectType(
+                serialized_name="defaultBackendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_backend_address_pool)
+            properties.default_backend_http_settings = AAZObjectType(
+                serialized_name="defaultBackendHttpSettings",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_backend_http_settings)
+            properties.default_load_distribution_policy = AAZObjectType(
+                serialized_name="defaultLoadDistributionPolicy",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_load_distribution_policy)
+            properties.default_redirect_configuration = AAZObjectType(
+                serialized_name="defaultRedirectConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_redirect_configuration)
+            properties.default_rewrite_rule_set = AAZObjectType(
+                serialized_name="defaultRewriteRuleSet",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_rewrite_rule_set)
+            properties.path_rules = AAZListType(
+                serialized_name="pathRules",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            path_rules = cls._schema_on_200.properties.url_path_maps.Element.properties.path_rules
+            path_rules.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.url_path_maps.Element.properties.path_rules.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200.properties.url_path_maps.Element.properties.path_rules.Element.properties
+            properties.backend_address_pool = AAZObjectType(
+                serialized_name="backendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_address_pool)
+            properties.backend_http_settings = AAZObjectType(
+                serialized_name="backendHttpSettings",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_http_settings)
+            properties.firewall_policy = AAZObjectType(
+                serialized_name="firewallPolicy",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.firewall_policy)
+            properties.load_distribution_policy = AAZObjectType(
+                serialized_name="loadDistributionPolicy",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.load_distribution_policy)
+            properties.paths = AAZListType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.redirect_configuration = AAZObjectType(
+                serialized_name="redirectConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.redirect_configuration)
+            properties.rewrite_rule_set = AAZObjectType(
+                serialized_name="rewriteRuleSet",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.rewrite_rule_set)
+
+            paths = cls._schema_on_200.properties.url_path_maps.Element.properties.path_rules.Element.properties.paths
+            paths.Element = AAZStrType()
+
+            web_application_firewall_configuration = cls._schema_on_200.properties.web_application_firewall_configuration
+            web_application_firewall_configuration.disabled_rule_groups = AAZListType(
+                serialized_name="disabledRuleGroups",
+            )
+            web_application_firewall_configuration.enabled = AAZBoolType(
+                flags={"required": True},
+            )
+            web_application_firewall_configuration.exclusions = AAZListType()
+            web_application_firewall_configuration.file_upload_limit_in_mb = AAZIntType(
+                serialized_name="fileUploadLimitInMb",
+            )
+            web_application_firewall_configuration.firewall_mode = AAZStrType(
+                serialized_name="firewallMode",
+                flags={"required": True},
+            )
+            web_application_firewall_configuration.max_request_body_size = AAZIntType(
+                serialized_name="maxRequestBodySize",
+            )
+            web_application_firewall_configuration.max_request_body_size_in_kb = AAZIntType(
+                serialized_name="maxRequestBodySizeInKb",
+            )
+            web_application_firewall_configuration.request_body_check = AAZBoolType(
+                serialized_name="requestBodyCheck",
+            )
+            web_application_firewall_configuration.rule_set_type = AAZStrType(
+                serialized_name="ruleSetType",
+                flags={"required": True},
+            )
+            web_application_firewall_configuration.rule_set_version = AAZStrType(
+                serialized_name="ruleSetVersion",
+                flags={"required": True},
+            )
+
+            disabled_rule_groups = cls._schema_on_200.properties.web_application_firewall_configuration.disabled_rule_groups
+            disabled_rule_groups.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.web_application_firewall_configuration.disabled_rule_groups.Element
+            _element.rule_group_name = AAZStrType(
+                serialized_name="ruleGroupName",
+                flags={"required": True},
+            )
+            _element.rules = AAZListType()
+
+            rules = cls._schema_on_200.properties.web_application_firewall_configuration.disabled_rule_groups.Element.rules
+            rules.Element = AAZIntType()
+
+            exclusions = cls._schema_on_200.properties.web_application_firewall_configuration.exclusions
+            exclusions.Element = AAZObjectType()
+
+            _element = cls._schema_on_200.properties.web_application_firewall_configuration.exclusions.Element
+            _element.match_variable = AAZStrType(
+                serialized_name="matchVariable",
+                flags={"required": True},
+            )
+            _element.selector = AAZStrType(
+                flags={"required": True},
+            )
+            _element.selector_match_operator = AAZStrType(
+                serialized_name="selectorMatchOperator",
+                flags={"required": True},
+            )
+
+            tags = cls._schema_on_200.tags
+            tags.Element = AAZStrType()
+
+            zones = cls._schema_on_200.zones
+            zones.Element = AAZStrType()
 
             return cls._schema_on_200
 
@@ -279,7 +1705,7 @@ class Set(AAZCommand):
         def query_parameters(self):
             parameters = {
                 **self.serialize_query_param(
-                    "api-version", "2022-05-01",
+                    "api-version", "2026-05-01",
                     required=True,
                 ),
             }
@@ -322,7 +1748,1433 @@ class Set(AAZCommand):
                 return cls._schema_on_200_201
 
             cls._schema_on_200_201 = AAZObjectType()
-            _SetHelper._build_schema_application_gateway_read(cls._schema_on_200_201)
+
+            _schema_on_200_201 = cls._schema_on_200_201
+            _schema_on_200_201.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _schema_on_200_201.id = AAZStrType()
+            _schema_on_200_201.identity = AAZIdentityObjectType()
+            _SetHelper._build_schema_managed_service_identity_read(_schema_on_200_201.identity)
+            _schema_on_200_201.location = AAZStrType()
+            _schema_on_200_201.name = AAZStrType(
+                flags={"read_only": True},
+            )
+            _schema_on_200_201.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _schema_on_200_201.tags = AAZDictType()
+            _schema_on_200_201.type = AAZStrType(
+                flags={"read_only": True},
+            )
+            _schema_on_200_201.zones = AAZListType()
+
+            properties = cls._schema_on_200_201.properties
+            properties.advanced_routing_condition_sets = AAZListType(
+                serialized_name="advancedRoutingConditionSets",
+            )
+            properties.advanced_routing_maps = AAZListType(
+                serialized_name="advancedRoutingMaps",
+            )
+            properties.authentication_certificates = AAZListType(
+                serialized_name="authenticationCertificates",
+            )
+            properties.autoscale_configuration = AAZObjectType(
+                serialized_name="autoscaleConfiguration",
+            )
+            properties.backend_address_pools = AAZListType(
+                serialized_name="backendAddressPools",
+            )
+            properties.backend_http_settings_collection = AAZListType(
+                serialized_name="backendHttpSettingsCollection",
+            )
+            properties.backend_settings_collection = AAZListType(
+                serialized_name="backendSettingsCollection",
+            )
+            properties.custom_error_configurations = AAZListType(
+                serialized_name="customErrorConfigurations",
+            )
+            properties.default_predefined_ssl_policy = AAZStrType(
+                serialized_name="defaultPredefinedSslPolicy",
+                flags={"read_only": True},
+            )
+            properties.deployment_tier = AAZStrType(
+                serialized_name="deploymentTier",
+            )
+            properties.enable_confidential_compute = AAZBoolType(
+                serialized_name="enableConfidentialCompute",
+            )
+            properties.enable_fips = AAZBoolType(
+                serialized_name="enableFips",
+            )
+            properties.enable_http2 = AAZBoolType(
+                serialized_name="enableHttp2",
+            )
+            properties.entra_jwt_validation_configs = AAZListType(
+                serialized_name="entraJWTValidationConfigs",
+            )
+            properties.firewall_policy = AAZObjectType(
+                serialized_name="firewallPolicy",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.firewall_policy)
+            properties.force_firewall_policy_association = AAZBoolType(
+                serialized_name="forceFirewallPolicyAssociation",
+            )
+            properties.frontend_ip_configurations = AAZListType(
+                serialized_name="frontendIPConfigurations",
+            )
+            properties.frontend_ports = AAZListType(
+                serialized_name="frontendPorts",
+            )
+            properties.gateway_ip_configurations = AAZListType(
+                serialized_name="gatewayIPConfigurations",
+            )
+            properties.global_configuration = AAZObjectType(
+                serialized_name="globalConfiguration",
+            )
+            properties.http_listeners = AAZListType(
+                serialized_name="httpListeners",
+            )
+            properties.listeners = AAZListType()
+            properties.load_distribution_policies = AAZListType(
+                serialized_name="loadDistributionPolicies",
+            )
+            properties.operational_state = AAZStrType(
+                serialized_name="operationalState",
+                flags={"read_only": True},
+            )
+            properties.private_endpoint_connections = AAZListType(
+                serialized_name="privateEndpointConnections",
+                flags={"read_only": True},
+            )
+            properties.private_link_configurations = AAZListType(
+                serialized_name="privateLinkConfigurations",
+            )
+            properties.probes = AAZListType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.redirect_configurations = AAZListType(
+                serialized_name="redirectConfigurations",
+            )
+            properties.request_routing_rules = AAZListType(
+                serialized_name="requestRoutingRules",
+            )
+            properties.reserved_capacity = AAZIntType(
+                serialized_name="reservedCapacity",
+            )
+            properties.resource_guid = AAZStrType(
+                serialized_name="resourceGuid",
+                flags={"read_only": True},
+            )
+            properties.rewrite_rule_sets = AAZListType(
+                serialized_name="rewriteRuleSets",
+            )
+            properties.routing_rules = AAZListType(
+                serialized_name="routingRules",
+            )
+            properties.sku = AAZObjectType()
+            properties.ssl_certificates = AAZListType(
+                serialized_name="sslCertificates",
+            )
+            properties.ssl_policy = AAZObjectType(
+                serialized_name="sslPolicy",
+            )
+            _SetHelper._build_schema_application_gateway_ssl_policy_read(properties.ssl_policy)
+            properties.ssl_profiles = AAZListType(
+                serialized_name="sslProfiles",
+            )
+            properties.trusted_client_certificates = AAZListType(
+                serialized_name="trustedClientCertificates",
+            )
+            properties.trusted_root_certificates = AAZListType(
+                serialized_name="trustedRootCertificates",
+            )
+            properties.url_path_maps = AAZListType(
+                serialized_name="urlPathMaps",
+            )
+            properties.web_application_firewall_configuration = AAZObjectType(
+                serialized_name="webApplicationFirewallConfiguration",
+            )
+
+            advanced_routing_condition_sets = cls._schema_on_200_201.properties.advanced_routing_condition_sets
+            advanced_routing_condition_sets.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.advanced_routing_condition_sets.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType()
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.advanced_routing_condition_sets.Element.properties
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.routing_conditions = AAZListType(
+                serialized_name="routingConditions",
+                flags={"required": True},
+            )
+
+            routing_conditions = cls._schema_on_200_201.properties.advanced_routing_condition_sets.Element.properties.routing_conditions
+            routing_conditions.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.advanced_routing_condition_sets.Element.properties.routing_conditions.Element
+            _element.condition_type = AAZStrType(
+                serialized_name="conditionType",
+                flags={"required": True},
+            )
+            _element.property_name = AAZStrType(
+                serialized_name="propertyName",
+            )
+            _element.property_value_matcher = AAZObjectType(
+                serialized_name="propertyValueMatcher",
+            )
+            _element.property_values = AAZListType(
+                serialized_name="propertyValues",
+            )
+
+            property_value_matcher = cls._schema_on_200_201.properties.advanced_routing_condition_sets.Element.properties.routing_conditions.Element.property_value_matcher
+            property_value_matcher.ignore_case = AAZBoolType(
+                serialized_name="ignoreCase",
+            )
+            property_value_matcher.negate = AAZBoolType()
+            property_value_matcher.pattern = AAZStrType(
+                flags={"required": True},
+            )
+
+            property_values = cls._schema_on_200_201.properties.advanced_routing_condition_sets.Element.properties.routing_conditions.Element.property_values
+            property_values.Element = AAZStrType()
+
+            advanced_routing_maps = cls._schema_on_200_201.properties.advanced_routing_maps
+            advanced_routing_maps.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.advanced_routing_maps.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType()
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.advanced_routing_maps.Element.properties
+            properties.advanced_routing_rules = AAZListType(
+                serialized_name="advancedRoutingRules",
+                flags={"required": True},
+            )
+            properties.default_auth_configs = AAZListType(
+                serialized_name="defaultAuthConfigs",
+            )
+            properties.default_backend_address_pool = AAZObjectType(
+                serialized_name="defaultBackendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_backend_address_pool)
+            properties.default_backend_http_settings = AAZObjectType(
+                serialized_name="defaultBackendHttpSettings",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_backend_http_settings)
+            properties.default_redirect_configuration = AAZObjectType(
+                serialized_name="defaultRedirectConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_redirect_configuration)
+            properties.default_rewrite_rule_set = AAZObjectType(
+                serialized_name="defaultRewriteRuleSet",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_rewrite_rule_set)
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            advanced_routing_rules = cls._schema_on_200_201.properties.advanced_routing_maps.Element.properties.advanced_routing_rules
+            advanced_routing_rules.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.advanced_routing_maps.Element.properties.advanced_routing_rules.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType()
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.advanced_routing_maps.Element.properties.advanced_routing_rules.Element.properties
+            properties.advanced_routing_condition_set = AAZObjectType(
+                serialized_name="advancedRoutingConditionSet",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.advanced_routing_condition_set)
+            properties.auth_configs = AAZListType(
+                serialized_name="authConfigs",
+            )
+            properties.backend_address_pool = AAZObjectType(
+                serialized_name="backendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_address_pool)
+            properties.backend_http_settings = AAZObjectType(
+                serialized_name="backendHttpSettings",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_http_settings)
+            properties.priority = AAZIntType(
+                flags={"required": True},
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.redirect_configuration = AAZObjectType(
+                serialized_name="redirectConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.redirect_configuration)
+            properties.rewrite_rule_set = AAZObjectType(
+                serialized_name="rewriteRuleSet",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.rewrite_rule_set)
+
+            auth_configs = cls._schema_on_200_201.properties.advanced_routing_maps.Element.properties.advanced_routing_rules.Element.properties.auth_configs
+            auth_configs.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_auth_config_read(auth_configs.Element)
+
+            default_auth_configs = cls._schema_on_200_201.properties.advanced_routing_maps.Element.properties.default_auth_configs
+            default_auth_configs.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_auth_config_read(default_auth_configs.Element)
+
+            authentication_certificates = cls._schema_on_200_201.properties.authentication_certificates
+            authentication_certificates.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.authentication_certificates.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.authentication_certificates.Element.properties
+            properties.data = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            autoscale_configuration = cls._schema_on_200_201.properties.autoscale_configuration
+            autoscale_configuration.max_capacity = AAZIntType(
+                serialized_name="maxCapacity",
+            )
+            autoscale_configuration.min_capacity = AAZIntType(
+                serialized_name="minCapacity",
+                flags={"required": True},
+            )
+
+            backend_address_pools = cls._schema_on_200_201.properties.backend_address_pools
+            backend_address_pools.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_backend_address_pool_read(backend_address_pools.Element)
+
+            backend_http_settings_collection = cls._schema_on_200_201.properties.backend_http_settings_collection
+            backend_http_settings_collection.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.backend_http_settings_collection.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.backend_http_settings_collection.Element.properties
+            properties.affinity_cookie_name = AAZStrType(
+                serialized_name="affinityCookieName",
+            )
+            properties.authentication_certificates = AAZListType(
+                serialized_name="authenticationCertificates",
+            )
+            properties.connection_draining = AAZObjectType(
+                serialized_name="connectionDraining",
+            )
+            properties.cookie_based_affinity = AAZStrType(
+                serialized_name="cookieBasedAffinity",
+            )
+            properties.dedicated_backend_connection = AAZBoolType(
+                serialized_name="dedicatedBackendConnection",
+            )
+            properties.host_name = AAZStrType(
+                serialized_name="hostName",
+            )
+            properties.path = AAZStrType()
+            properties.pick_host_name_from_backend_address = AAZBoolType(
+                serialized_name="pickHostNameFromBackendAddress",
+            )
+            properties.port = AAZIntType()
+            properties.probe = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(properties.probe)
+            properties.probe_enabled = AAZBoolType(
+                serialized_name="probeEnabled",
+            )
+            properties.protocol = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.request_timeout = AAZIntType(
+                serialized_name="requestTimeout",
+            )
+            properties.sni_name = AAZStrType(
+                serialized_name="sniName",
+            )
+            properties.trusted_root_certificates = AAZListType(
+                serialized_name="trustedRootCertificates",
+            )
+            properties.validate_cert_chain_and_expiry = AAZBoolType(
+                serialized_name="validateCertChainAndExpiry",
+            )
+            properties.validate_sni = AAZBoolType(
+                serialized_name="validateSNI",
+            )
+
+            authentication_certificates = cls._schema_on_200_201.properties.backend_http_settings_collection.Element.properties.authentication_certificates
+            authentication_certificates.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(authentication_certificates.Element)
+
+            connection_draining = cls._schema_on_200_201.properties.backend_http_settings_collection.Element.properties.connection_draining
+            connection_draining.drain_timeout_in_sec = AAZIntType(
+                serialized_name="drainTimeoutInSec",
+                flags={"required": True},
+            )
+            connection_draining.enabled = AAZBoolType(
+                flags={"required": True},
+            )
+
+            trusted_root_certificates = cls._schema_on_200_201.properties.backend_http_settings_collection.Element.properties.trusted_root_certificates
+            trusted_root_certificates.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(trusted_root_certificates.Element)
+
+            backend_settings_collection = cls._schema_on_200_201.properties.backend_settings_collection
+            backend_settings_collection.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.backend_settings_collection.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.backend_settings_collection.Element.properties
+            properties.enable_l4_client_ip_preservation = AAZBoolType(
+                serialized_name="enableL4ClientIpPreservation",
+            )
+            properties.host_name = AAZStrType(
+                serialized_name="hostName",
+            )
+            properties.pick_host_name_from_backend_address = AAZBoolType(
+                serialized_name="pickHostNameFromBackendAddress",
+            )
+            properties.port = AAZIntType()
+            properties.probe = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(properties.probe)
+            properties.protocol = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.timeout = AAZIntType()
+            properties.trusted_root_certificates = AAZListType(
+                serialized_name="trustedRootCertificates",
+            )
+
+            trusted_root_certificates = cls._schema_on_200_201.properties.backend_settings_collection.Element.properties.trusted_root_certificates
+            trusted_root_certificates.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(trusted_root_certificates.Element)
+
+            custom_error_configurations = cls._schema_on_200_201.properties.custom_error_configurations
+            custom_error_configurations.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_custom_error_read(custom_error_configurations.Element)
+
+            entra_jwt_validation_configs = cls._schema_on_200_201.properties.entra_jwt_validation_configs
+            entra_jwt_validation_configs.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.entra_jwt_validation_configs.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.entra_jwt_validation_configs.Element.properties
+            properties.audiences = AAZListType()
+            properties.client_id = AAZStrType(
+                serialized_name="clientId",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.tenant_id = AAZStrType(
+                serialized_name="tenantId",
+            )
+            properties.un_authorized_request_action = AAZStrType(
+                serialized_name="unAuthorizedRequestAction",
+            )
+
+            audiences = cls._schema_on_200_201.properties.entra_jwt_validation_configs.Element.properties.audiences
+            audiences.Element = AAZStrType()
+
+            frontend_ip_configurations = cls._schema_on_200_201.properties.frontend_ip_configurations
+            frontend_ip_configurations.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.frontend_ip_configurations.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.frontend_ip_configurations.Element.properties
+            properties.private_ip_address = AAZStrType(
+                serialized_name="privateIPAddress",
+            )
+            properties.private_ip_allocation_method = AAZStrType(
+                serialized_name="privateIPAllocationMethod",
+            )
+            properties.private_link_configuration = AAZObjectType(
+                serialized_name="privateLinkConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.private_link_configuration)
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.public_ip_address = AAZObjectType(
+                serialized_name="publicIPAddress",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.public_ip_address)
+            properties.subnet = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(properties.subnet)
+
+            frontend_ports = cls._schema_on_200_201.properties.frontend_ports
+            frontend_ports.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.frontend_ports.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.frontend_ports.Element.properties
+            properties.port = AAZIntType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            gateway_ip_configurations = cls._schema_on_200_201.properties.gateway_ip_configurations
+            gateway_ip_configurations.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_ip_configuration_read(gateway_ip_configurations.Element)
+
+            global_configuration = cls._schema_on_200_201.properties.global_configuration
+            global_configuration.disable_default_server_header_in_response = AAZBoolType(
+                serialized_name="disableDefaultServerHeaderInResponse",
+            )
+            global_configuration.enable_request_buffering = AAZBoolType(
+                serialized_name="enableRequestBuffering",
+            )
+            global_configuration.enable_response_buffering = AAZBoolType(
+                serialized_name="enableResponseBuffering",
+            )
+
+            http_listeners = cls._schema_on_200_201.properties.http_listeners
+            http_listeners.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.http_listeners.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.http_listeners.Element.properties
+            properties.custom_error_configurations = AAZListType(
+                serialized_name="customErrorConfigurations",
+            )
+            properties.firewall_policy = AAZObjectType(
+                serialized_name="firewallPolicy",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.firewall_policy)
+            properties.frontend_ip_configuration = AAZObjectType(
+                serialized_name="frontendIPConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.frontend_ip_configuration)
+            properties.frontend_port = AAZObjectType(
+                serialized_name="frontendPort",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.frontend_port)
+            properties.host_name = AAZStrType(
+                serialized_name="hostName",
+            )
+            properties.host_names = AAZListType(
+                serialized_name="hostNames",
+            )
+            properties.protocol = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.require_server_name_indication = AAZBoolType(
+                serialized_name="requireServerNameIndication",
+            )
+            properties.ssl_certificate = AAZObjectType(
+                serialized_name="sslCertificate",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.ssl_certificate)
+            properties.ssl_profile = AAZObjectType(
+                serialized_name="sslProfile",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.ssl_profile)
+
+            custom_error_configurations = cls._schema_on_200_201.properties.http_listeners.Element.properties.custom_error_configurations
+            custom_error_configurations.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_custom_error_read(custom_error_configurations.Element)
+
+            host_names = cls._schema_on_200_201.properties.http_listeners.Element.properties.host_names
+            host_names.Element = AAZStrType()
+
+            listeners = cls._schema_on_200_201.properties.listeners
+            listeners.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.listeners.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.listeners.Element.properties
+            properties.frontend_ip_configuration = AAZObjectType(
+                serialized_name="frontendIPConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.frontend_ip_configuration)
+            properties.frontend_port = AAZObjectType(
+                serialized_name="frontendPort",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.frontend_port)
+            properties.host_names = AAZListType(
+                serialized_name="hostNames",
+            )
+            properties.protocol = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.ssl_certificate = AAZObjectType(
+                serialized_name="sslCertificate",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.ssl_certificate)
+            properties.ssl_profile = AAZObjectType(
+                serialized_name="sslProfile",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.ssl_profile)
+
+            host_names = cls._schema_on_200_201.properties.listeners.Element.properties.host_names
+            host_names.Element = AAZStrType()
+
+            load_distribution_policies = cls._schema_on_200_201.properties.load_distribution_policies
+            load_distribution_policies.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.load_distribution_policies.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.load_distribution_policies.Element.properties
+            properties.load_distribution_algorithm = AAZStrType(
+                serialized_name="loadDistributionAlgorithm",
+            )
+            properties.load_distribution_targets = AAZListType(
+                serialized_name="loadDistributionTargets",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            load_distribution_targets = cls._schema_on_200_201.properties.load_distribution_policies.Element.properties.load_distribution_targets
+            load_distribution_targets.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.load_distribution_policies.Element.properties.load_distribution_targets.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.load_distribution_policies.Element.properties.load_distribution_targets.Element.properties
+            properties.backend_address_pool = AAZObjectType(
+                serialized_name="backendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_address_pool)
+            properties.weight_per_server = AAZIntType(
+                serialized_name="weightPerServer",
+            )
+
+            private_endpoint_connections = cls._schema_on_200_201.properties.private_endpoint_connections
+            private_endpoint_connections.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.private_endpoint_connections.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.private_endpoint_connections.Element.properties
+            properties.link_identifier = AAZStrType(
+                serialized_name="linkIdentifier",
+                flags={"read_only": True},
+            )
+            properties.private_endpoint = AAZObjectType(
+                serialized_name="privateEndpoint",
+                flags={"read_only": True},
+            )
+            _SetHelper._build_schema_private_endpoint_read(properties.private_endpoint)
+            properties.private_link_service_connection_state = AAZObjectType(
+                serialized_name="privateLinkServiceConnectionState",
+            )
+            _SetHelper._build_schema_private_link_service_connection_state_read(properties.private_link_service_connection_state)
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            private_link_configurations = cls._schema_on_200_201.properties.private_link_configurations
+            private_link_configurations.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.private_link_configurations.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.private_link_configurations.Element.properties
+            properties.ip_configurations = AAZListType(
+                serialized_name="ipConfigurations",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            ip_configurations = cls._schema_on_200_201.properties.private_link_configurations.Element.properties.ip_configurations
+            ip_configurations.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.private_link_configurations.Element.properties.ip_configurations.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.private_link_configurations.Element.properties.ip_configurations.Element.properties
+            properties.primary = AAZBoolType()
+            properties.private_ip_address = AAZStrType(
+                serialized_name="privateIPAddress",
+            )
+            properties.private_ip_allocation_method = AAZStrType(
+                serialized_name="privateIPAllocationMethod",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.subnet = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(properties.subnet)
+
+            probes = cls._schema_on_200_201.properties.probes
+            probes.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.probes.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.probes.Element.properties
+            properties.enable_probe_proxy_protocol_header = AAZBoolType(
+                serialized_name="enableProbeProxyProtocolHeader",
+            )
+            properties.host = AAZStrType()
+            properties.interval = AAZIntType()
+            properties.match = AAZObjectType()
+            properties.min_servers = AAZIntType(
+                serialized_name="minServers",
+            )
+            properties.path = AAZStrType()
+            properties.pick_host_name_from_backend_http_settings = AAZBoolType(
+                serialized_name="pickHostNameFromBackendHttpSettings",
+            )
+            properties.pick_host_name_from_backend_settings = AAZBoolType(
+                serialized_name="pickHostNameFromBackendSettings",
+            )
+            properties.port = AAZIntType()
+            properties.protocol = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.timeout = AAZIntType()
+            properties.unhealthy_threshold = AAZIntType(
+                serialized_name="unhealthyThreshold",
+            )
+
+            match = cls._schema_on_200_201.properties.probes.Element.properties.match
+            match.body = AAZStrType()
+            match.status_codes = AAZListType(
+                serialized_name="statusCodes",
+            )
+
+            status_codes = cls._schema_on_200_201.properties.probes.Element.properties.match.status_codes
+            status_codes.Element = AAZStrType()
+
+            redirect_configurations = cls._schema_on_200_201.properties.redirect_configurations
+            redirect_configurations.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.redirect_configurations.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.redirect_configurations.Element.properties
+            properties.include_path = AAZBoolType(
+                serialized_name="includePath",
+            )
+            properties.include_query_string = AAZBoolType(
+                serialized_name="includeQueryString",
+            )
+            properties.path_rules = AAZListType(
+                serialized_name="pathRules",
+            )
+            properties.redirect_type = AAZStrType(
+                serialized_name="redirectType",
+            )
+            properties.request_routing_rules = AAZListType(
+                serialized_name="requestRoutingRules",
+            )
+            properties.target_listener = AAZObjectType(
+                serialized_name="targetListener",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.target_listener)
+            properties.target_url = AAZStrType(
+                serialized_name="targetUrl",
+            )
+            properties.url_path_maps = AAZListType(
+                serialized_name="urlPathMaps",
+            )
+
+            path_rules = cls._schema_on_200_201.properties.redirect_configurations.Element.properties.path_rules
+            path_rules.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(path_rules.Element)
+
+            request_routing_rules = cls._schema_on_200_201.properties.redirect_configurations.Element.properties.request_routing_rules
+            request_routing_rules.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(request_routing_rules.Element)
+
+            url_path_maps = cls._schema_on_200_201.properties.redirect_configurations.Element.properties.url_path_maps
+            url_path_maps.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(url_path_maps.Element)
+
+            request_routing_rules = cls._schema_on_200_201.properties.request_routing_rules
+            request_routing_rules.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.request_routing_rules.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.request_routing_rules.Element.properties
+            properties.advanced_routing_map = AAZObjectType(
+                serialized_name="advancedRoutingMap",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.advanced_routing_map)
+            properties.auth_configs = AAZListType(
+                serialized_name="authConfigs",
+            )
+            properties.backend_address_pool = AAZObjectType(
+                serialized_name="backendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_address_pool)
+            properties.backend_http_settings = AAZObjectType(
+                serialized_name="backendHttpSettings",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_http_settings)
+            properties.entra_jwt_validation_config = AAZObjectType(
+                serialized_name="entraJWTValidationConfig",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.entra_jwt_validation_config)
+            properties.http_listener = AAZObjectType(
+                serialized_name="httpListener",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.http_listener)
+            properties.load_distribution_policy = AAZObjectType(
+                serialized_name="loadDistributionPolicy",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.load_distribution_policy)
+            properties.priority = AAZIntType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.redirect_configuration = AAZObjectType(
+                serialized_name="redirectConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.redirect_configuration)
+            properties.rewrite_rule_set = AAZObjectType(
+                serialized_name="rewriteRuleSet",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.rewrite_rule_set)
+            properties.rule_type = AAZStrType(
+                serialized_name="ruleType",
+            )
+            properties.url_path_map = AAZObjectType(
+                serialized_name="urlPathMap",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.url_path_map)
+
+            auth_configs = cls._schema_on_200_201.properties.request_routing_rules.Element.properties.auth_configs
+            auth_configs.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_auth_config_read(auth_configs.Element)
+
+            rewrite_rule_sets = cls._schema_on_200_201.properties.rewrite_rule_sets
+            rewrite_rule_sets.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.rewrite_rule_sets.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.rewrite_rule_sets.Element.properties
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.rewrite_rules = AAZListType(
+                serialized_name="rewriteRules",
+            )
+
+            rewrite_rules = cls._schema_on_200_201.properties.rewrite_rule_sets.Element.properties.rewrite_rules
+            rewrite_rules.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element
+            _element.action_set = AAZObjectType(
+                serialized_name="actionSet",
+            )
+            _element.conditions = AAZListType()
+            _element.name = AAZStrType()
+            _element.rule_sequence = AAZIntType(
+                serialized_name="ruleSequence",
+            )
+
+            action_set = cls._schema_on_200_201.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.action_set
+            action_set.request_header_configurations = AAZListType(
+                serialized_name="requestHeaderConfigurations",
+            )
+            action_set.response_header_configurations = AAZListType(
+                serialized_name="responseHeaderConfigurations",
+            )
+            action_set.url_configuration = AAZObjectType(
+                serialized_name="urlConfiguration",
+            )
+
+            request_header_configurations = cls._schema_on_200_201.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.action_set.request_header_configurations
+            request_header_configurations.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_header_configuration_read(request_header_configurations.Element)
+
+            response_header_configurations = cls._schema_on_200_201.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.action_set.response_header_configurations
+            response_header_configurations.Element = AAZObjectType()
+            _SetHelper._build_schema_application_gateway_header_configuration_read(response_header_configurations.Element)
+
+            url_configuration = cls._schema_on_200_201.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.action_set.url_configuration
+            url_configuration.modified_path = AAZStrType(
+                serialized_name="modifiedPath",
+            )
+            url_configuration.modified_query_string = AAZStrType(
+                serialized_name="modifiedQueryString",
+            )
+            url_configuration.reroute = AAZBoolType()
+
+            conditions = cls._schema_on_200_201.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.conditions
+            conditions.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.conditions.Element
+            _element.ignore_case = AAZBoolType(
+                serialized_name="ignoreCase",
+            )
+            _element.negate = AAZBoolType()
+            _element.pattern = AAZStrType()
+            _element.variable = AAZStrType()
+
+            routing_rules = cls._schema_on_200_201.properties.routing_rules
+            routing_rules.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.routing_rules.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.routing_rules.Element.properties
+            properties.backend_address_pool = AAZObjectType(
+                serialized_name="backendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_address_pool)
+            properties.backend_settings = AAZObjectType(
+                serialized_name="backendSettings",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_settings)
+            properties.listener = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(properties.listener)
+            properties.priority = AAZIntType(
+                flags={"required": True},
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.rule_type = AAZStrType(
+                serialized_name="ruleType",
+            )
+
+            sku = cls._schema_on_200_201.properties.sku
+            sku.capacity = AAZIntType()
+            sku.family = AAZStrType()
+            sku.name = AAZStrType()
+            sku.tier = AAZStrType()
+
+            ssl_certificates = cls._schema_on_200_201.properties.ssl_certificates
+            ssl_certificates.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.ssl_certificates.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.ssl_certificates.Element.properties
+            properties.data = AAZStrType()
+            properties.hsm = AAZObjectType()
+            properties.key_vault_secret_id = AAZStrType(
+                serialized_name="keyVaultSecretId",
+            )
+            properties.password = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.public_cert_data = AAZStrType(
+                serialized_name="publicCertData",
+                flags={"read_only": True},
+            )
+
+            hsm = cls._schema_on_200_201.properties.ssl_certificates.Element.properties.hsm
+            hsm.key_id = AAZStrType(
+                serialized_name="keyId",
+            )
+            hsm.public_cert_data = AAZStrType(
+                serialized_name="publicCertData",
+            )
+
+            ssl_profiles = cls._schema_on_200_201.properties.ssl_profiles
+            ssl_profiles.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.ssl_profiles.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.ssl_profiles.Element.properties
+            properties.client_auth_configuration = AAZObjectType(
+                serialized_name="clientAuthConfiguration",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.ssl_policy = AAZObjectType(
+                serialized_name="sslPolicy",
+            )
+            _SetHelper._build_schema_application_gateway_ssl_policy_read(properties.ssl_policy)
+            properties.trusted_client_certificates = AAZListType(
+                serialized_name="trustedClientCertificates",
+            )
+
+            client_auth_configuration = cls._schema_on_200_201.properties.ssl_profiles.Element.properties.client_auth_configuration
+            client_auth_configuration.verify_client_auth_mode = AAZStrType(
+                serialized_name="verifyClientAuthMode",
+            )
+            client_auth_configuration.verify_client_cert_issuer_dn = AAZBoolType(
+                serialized_name="verifyClientCertIssuerDN",
+            )
+            client_auth_configuration.verify_client_revocation = AAZStrType(
+                serialized_name="verifyClientRevocation",
+            )
+
+            trusted_client_certificates = cls._schema_on_200_201.properties.ssl_profiles.Element.properties.trusted_client_certificates
+            trusted_client_certificates.Element = AAZObjectType()
+            _SetHelper._build_schema_sub_resource_read(trusted_client_certificates.Element)
+
+            trusted_client_certificates = cls._schema_on_200_201.properties.trusted_client_certificates
+            trusted_client_certificates.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.trusted_client_certificates.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.trusted_client_certificates.Element.properties
+            properties.client_cert_issuer_dn = AAZStrType(
+                serialized_name="clientCertIssuerDN",
+                flags={"read_only": True},
+            )
+            properties.data = AAZStrType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.validated_cert_data = AAZStrType(
+                serialized_name="validatedCertData",
+                flags={"read_only": True},
+            )
+
+            trusted_root_certificates = cls._schema_on_200_201.properties.trusted_root_certificates
+            trusted_root_certificates.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.trusted_root_certificates.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.trusted_root_certificates.Element.properties
+            properties.data = AAZStrType()
+            properties.key_vault_secret_id = AAZStrType(
+                serialized_name="keyVaultSecretId",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            url_path_maps = cls._schema_on_200_201.properties.url_path_maps
+            url_path_maps.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.url_path_maps.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.url_path_maps.Element.properties
+            properties.default_backend_address_pool = AAZObjectType(
+                serialized_name="defaultBackendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_backend_address_pool)
+            properties.default_backend_http_settings = AAZObjectType(
+                serialized_name="defaultBackendHttpSettings",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_backend_http_settings)
+            properties.default_load_distribution_policy = AAZObjectType(
+                serialized_name="defaultLoadDistributionPolicy",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_load_distribution_policy)
+            properties.default_redirect_configuration = AAZObjectType(
+                serialized_name="defaultRedirectConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_redirect_configuration)
+            properties.default_rewrite_rule_set = AAZObjectType(
+                serialized_name="defaultRewriteRuleSet",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.default_rewrite_rule_set)
+            properties.path_rules = AAZListType(
+                serialized_name="pathRules",
+            )
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+
+            path_rules = cls._schema_on_200_201.properties.url_path_maps.Element.properties.path_rules
+            path_rules.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.url_path_maps.Element.properties.path_rules.Element
+            _element.etag = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.id = AAZStrType()
+            _element.name = AAZStrType()
+            _element.properties = AAZObjectType(
+                flags={"client_flatten": True},
+            )
+            _element.type = AAZStrType(
+                flags={"read_only": True},
+            )
+
+            properties = cls._schema_on_200_201.properties.url_path_maps.Element.properties.path_rules.Element.properties
+            properties.backend_address_pool = AAZObjectType(
+                serialized_name="backendAddressPool",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_address_pool)
+            properties.backend_http_settings = AAZObjectType(
+                serialized_name="backendHttpSettings",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.backend_http_settings)
+            properties.firewall_policy = AAZObjectType(
+                serialized_name="firewallPolicy",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.firewall_policy)
+            properties.load_distribution_policy = AAZObjectType(
+                serialized_name="loadDistributionPolicy",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.load_distribution_policy)
+            properties.paths = AAZListType()
+            properties.provisioning_state = AAZStrType(
+                serialized_name="provisioningState",
+                flags={"read_only": True},
+            )
+            properties.redirect_configuration = AAZObjectType(
+                serialized_name="redirectConfiguration",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.redirect_configuration)
+            properties.rewrite_rule_set = AAZObjectType(
+                serialized_name="rewriteRuleSet",
+            )
+            _SetHelper._build_schema_sub_resource_read(properties.rewrite_rule_set)
+
+            paths = cls._schema_on_200_201.properties.url_path_maps.Element.properties.path_rules.Element.properties.paths
+            paths.Element = AAZStrType()
+
+            web_application_firewall_configuration = cls._schema_on_200_201.properties.web_application_firewall_configuration
+            web_application_firewall_configuration.disabled_rule_groups = AAZListType(
+                serialized_name="disabledRuleGroups",
+            )
+            web_application_firewall_configuration.enabled = AAZBoolType(
+                flags={"required": True},
+            )
+            web_application_firewall_configuration.exclusions = AAZListType()
+            web_application_firewall_configuration.file_upload_limit_in_mb = AAZIntType(
+                serialized_name="fileUploadLimitInMb",
+            )
+            web_application_firewall_configuration.firewall_mode = AAZStrType(
+                serialized_name="firewallMode",
+                flags={"required": True},
+            )
+            web_application_firewall_configuration.max_request_body_size = AAZIntType(
+                serialized_name="maxRequestBodySize",
+            )
+            web_application_firewall_configuration.max_request_body_size_in_kb = AAZIntType(
+                serialized_name="maxRequestBodySizeInKb",
+            )
+            web_application_firewall_configuration.request_body_check = AAZBoolType(
+                serialized_name="requestBodyCheck",
+            )
+            web_application_firewall_configuration.rule_set_type = AAZStrType(
+                serialized_name="ruleSetType",
+                flags={"required": True},
+            )
+            web_application_firewall_configuration.rule_set_version = AAZStrType(
+                serialized_name="ruleSetVersion",
+                flags={"required": True},
+            )
+
+            disabled_rule_groups = cls._schema_on_200_201.properties.web_application_firewall_configuration.disabled_rule_groups
+            disabled_rule_groups.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.web_application_firewall_configuration.disabled_rule_groups.Element
+            _element.rule_group_name = AAZStrType(
+                serialized_name="ruleGroupName",
+                flags={"required": True},
+            )
+            _element.rules = AAZListType()
+
+            rules = cls._schema_on_200_201.properties.web_application_firewall_configuration.disabled_rule_groups.Element.rules
+            rules.Element = AAZIntType()
+
+            exclusions = cls._schema_on_200_201.properties.web_application_firewall_configuration.exclusions
+            exclusions.Element = AAZObjectType()
+
+            _element = cls._schema_on_200_201.properties.web_application_firewall_configuration.exclusions.Element
+            _element.match_variable = AAZStrType(
+                serialized_name="matchVariable",
+                flags={"required": True},
+            )
+            _element.selector = AAZStrType(
+                flags={"required": True},
+            )
+            _element.selector_match_operator = AAZStrType(
+                serialized_name="selectorMatchOperator",
+                flags={"required": True},
+            )
+
+            tags = cls._schema_on_200_201.tags
+            tags.Element = AAZStrType()
+
+            zones = cls._schema_on_200_201.zones
+            zones.Element = AAZStrType()
 
             return cls._schema_on_200_201
 
@@ -355,6 +3207,30 @@ class Set(AAZCommand):
 
 class _SetHelper:
     """Helper class for Set"""
+
+    _schema_application_gateway_auth_config_read = None
+
+    @classmethod
+    def _build_schema_application_gateway_auth_config_read(cls, _schema):
+        if cls._schema_application_gateway_auth_config_read is not None:
+            _schema.authentication_policy = cls._schema_application_gateway_auth_config_read.authentication_policy
+            _schema.name = cls._schema_application_gateway_auth_config_read.name
+            return
+
+        cls._schema_application_gateway_auth_config_read = _schema_application_gateway_auth_config_read = AAZObjectType()
+
+        application_gateway_auth_config_read = _schema_application_gateway_auth_config_read
+        application_gateway_auth_config_read.authentication_policy = AAZObjectType(
+            serialized_name="authenticationPolicy",
+            flags={"required": True},
+        )
+        cls._build_schema_sub_resource_read(application_gateway_auth_config_read.authentication_policy)
+        application_gateway_auth_config_read.name = AAZStrType(
+            flags={"required": True},
+        )
+
+        _schema.authentication_policy = cls._schema_application_gateway_auth_config_read.authentication_policy
+        _schema.name = cls._schema_application_gateway_auth_config_read.name
 
     _schema_application_gateway_backend_address_pool_read = None
 
@@ -444,6 +3320,7 @@ class _SetHelper:
         if cls._schema_application_gateway_header_configuration_read is not None:
             _schema.header_name = cls._schema_application_gateway_header_configuration_read.header_name
             _schema.header_value = cls._schema_application_gateway_header_configuration_read.header_value
+            _schema.header_value_matcher = cls._schema_application_gateway_header_configuration_read.header_value_matcher
             return
 
         cls._schema_application_gateway_header_configuration_read = _schema_application_gateway_header_configuration_read = AAZObjectType()
@@ -455,9 +3332,20 @@ class _SetHelper:
         application_gateway_header_configuration_read.header_value = AAZStrType(
             serialized_name="headerValue",
         )
+        application_gateway_header_configuration_read.header_value_matcher = AAZObjectType(
+            serialized_name="headerValueMatcher",
+        )
+
+        header_value_matcher = _schema_application_gateway_header_configuration_read.header_value_matcher
+        header_value_matcher.ignore_case = AAZBoolType(
+            serialized_name="ignoreCase",
+        )
+        header_value_matcher.negate = AAZBoolType()
+        header_value_matcher.pattern = AAZStrType()
 
         _schema.header_name = cls._schema_application_gateway_header_configuration_read.header_name
         _schema.header_value = cls._schema_application_gateway_header_configuration_read.header_value
+        _schema.header_value_matcher = cls._schema_application_gateway_header_configuration_read.header_value_matcher
 
     _schema_application_gateway_ip_configuration_read = None
 
@@ -542,1226 +3430,6 @@ class _SetHelper:
         _schema.min_protocol_version = cls._schema_application_gateway_ssl_policy_read.min_protocol_version
         _schema.policy_name = cls._schema_application_gateway_ssl_policy_read.policy_name
         _schema.policy_type = cls._schema_application_gateway_ssl_policy_read.policy_type
-
-    _schema_application_gateway_read = None
-
-    @classmethod
-    def _build_schema_application_gateway_read(cls, _schema):
-        if cls._schema_application_gateway_read is not None:
-            _schema.etag = cls._schema_application_gateway_read.etag
-            _schema.id = cls._schema_application_gateway_read.id
-            _schema.identity = cls._schema_application_gateway_read.identity
-            _schema.location = cls._schema_application_gateway_read.location
-            _schema.name = cls._schema_application_gateway_read.name
-            _schema.properties = cls._schema_application_gateway_read.properties
-            _schema.tags = cls._schema_application_gateway_read.tags
-            _schema.type = cls._schema_application_gateway_read.type
-            _schema.zones = cls._schema_application_gateway_read.zones
-            return
-
-        cls._schema_application_gateway_read = _schema_application_gateway_read = AAZObjectType()
-
-        application_gateway_read = _schema_application_gateway_read
-        application_gateway_read.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        application_gateway_read.id = AAZStrType()
-        application_gateway_read.identity = AAZObjectType()
-        application_gateway_read.location = AAZStrType()
-        application_gateway_read.name = AAZStrType(
-            flags={"read_only": True},
-        )
-        application_gateway_read.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        application_gateway_read.tags = AAZDictType()
-        application_gateway_read.type = AAZStrType(
-            flags={"read_only": True},
-        )
-        application_gateway_read.zones = AAZListType()
-
-        identity = _schema_application_gateway_read.identity
-        identity.principal_id = AAZStrType(
-            serialized_name="principalId",
-            flags={"read_only": True},
-        )
-        identity.tenant_id = AAZStrType(
-            serialized_name="tenantId",
-            flags={"read_only": True},
-        )
-        identity.type = AAZStrType()
-        identity.user_assigned_identities = AAZDictType(
-            serialized_name="userAssignedIdentities",
-        )
-
-        user_assigned_identities = _schema_application_gateway_read.identity.user_assigned_identities
-        user_assigned_identities.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.identity.user_assigned_identities.Element
-        _element.client_id = AAZStrType(
-            serialized_name="clientId",
-            flags={"read_only": True},
-        )
-        _element.principal_id = AAZStrType(
-            serialized_name="principalId",
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties
-        properties.authentication_certificates = AAZListType(
-            serialized_name="authenticationCertificates",
-        )
-        properties.autoscale_configuration = AAZObjectType(
-            serialized_name="autoscaleConfiguration",
-        )
-        properties.backend_address_pools = AAZListType(
-            serialized_name="backendAddressPools",
-        )
-        properties.backend_http_settings_collection = AAZListType(
-            serialized_name="backendHttpSettingsCollection",
-        )
-        properties.backend_settings_collection = AAZListType(
-            serialized_name="backendSettingsCollection",
-        )
-        properties.custom_error_configurations = AAZListType(
-            serialized_name="customErrorConfigurations",
-        )
-        properties.enable_fips = AAZBoolType(
-            serialized_name="enableFips",
-        )
-        properties.enable_http2 = AAZBoolType(
-            serialized_name="enableHttp2",
-        )
-        properties.firewall_policy = AAZObjectType(
-            serialized_name="firewallPolicy",
-        )
-        cls._build_schema_sub_resource_read(properties.firewall_policy)
-        properties.force_firewall_policy_association = AAZBoolType(
-            serialized_name="forceFirewallPolicyAssociation",
-        )
-        properties.frontend_ip_configurations = AAZListType(
-            serialized_name="frontendIPConfigurations",
-        )
-        properties.frontend_ports = AAZListType(
-            serialized_name="frontendPorts",
-        )
-        properties.gateway_ip_configurations = AAZListType(
-            serialized_name="gatewayIPConfigurations",
-        )
-        properties.global_configuration = AAZObjectType(
-            serialized_name="globalConfiguration",
-        )
-        properties.http_listeners = AAZListType(
-            serialized_name="httpListeners",
-        )
-        properties.listeners = AAZListType()
-        properties.load_distribution_policies = AAZListType(
-            serialized_name="loadDistributionPolicies",
-        )
-        properties.operational_state = AAZStrType(
-            serialized_name="operationalState",
-            flags={"read_only": True},
-        )
-        properties.private_endpoint_connections = AAZListType(
-            serialized_name="privateEndpointConnections",
-            flags={"read_only": True},
-        )
-        properties.private_link_configurations = AAZListType(
-            serialized_name="privateLinkConfigurations",
-        )
-        properties.probes = AAZListType()
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.redirect_configurations = AAZListType(
-            serialized_name="redirectConfigurations",
-        )
-        properties.request_routing_rules = AAZListType(
-            serialized_name="requestRoutingRules",
-        )
-        properties.resource_guid = AAZStrType(
-            serialized_name="resourceGuid",
-            flags={"read_only": True},
-        )
-        properties.rewrite_rule_sets = AAZListType(
-            serialized_name="rewriteRuleSets",
-        )
-        properties.routing_rules = AAZListType(
-            serialized_name="routingRules",
-        )
-        properties.sku = AAZObjectType()
-        properties.ssl_certificates = AAZListType(
-            serialized_name="sslCertificates",
-        )
-        properties.ssl_policy = AAZObjectType(
-            serialized_name="sslPolicy",
-        )
-        cls._build_schema_application_gateway_ssl_policy_read(properties.ssl_policy)
-        properties.ssl_profiles = AAZListType(
-            serialized_name="sslProfiles",
-        )
-        properties.trusted_client_certificates = AAZListType(
-            serialized_name="trustedClientCertificates",
-        )
-        properties.trusted_root_certificates = AAZListType(
-            serialized_name="trustedRootCertificates",
-        )
-        properties.url_path_maps = AAZListType(
-            serialized_name="urlPathMaps",
-        )
-        properties.web_application_firewall_configuration = AAZObjectType(
-            serialized_name="webApplicationFirewallConfiguration",
-        )
-
-        authentication_certificates = _schema_application_gateway_read.properties.authentication_certificates
-        authentication_certificates.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.authentication_certificates.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.authentication_certificates.Element.properties
-        properties.data = AAZStrType()
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-
-        autoscale_configuration = _schema_application_gateway_read.properties.autoscale_configuration
-        autoscale_configuration.max_capacity = AAZIntType(
-            serialized_name="maxCapacity",
-        )
-        autoscale_configuration.min_capacity = AAZIntType(
-            serialized_name="minCapacity",
-            flags={"required": True},
-        )
-
-        backend_address_pools = _schema_application_gateway_read.properties.backend_address_pools
-        backend_address_pools.Element = AAZObjectType()
-        cls._build_schema_application_gateway_backend_address_pool_read(backend_address_pools.Element)
-
-        backend_http_settings_collection = _schema_application_gateway_read.properties.backend_http_settings_collection
-        backend_http_settings_collection.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.backend_http_settings_collection.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.backend_http_settings_collection.Element.properties
-        properties.affinity_cookie_name = AAZStrType(
-            serialized_name="affinityCookieName",
-        )
-        properties.authentication_certificates = AAZListType(
-            serialized_name="authenticationCertificates",
-        )
-        properties.connection_draining = AAZObjectType(
-            serialized_name="connectionDraining",
-        )
-        properties.cookie_based_affinity = AAZStrType(
-            serialized_name="cookieBasedAffinity",
-        )
-        properties.host_name = AAZStrType(
-            serialized_name="hostName",
-        )
-        properties.path = AAZStrType()
-        properties.pick_host_name_from_backend_address = AAZBoolType(
-            serialized_name="pickHostNameFromBackendAddress",
-        )
-        properties.port = AAZIntType()
-        properties.probe = AAZObjectType()
-        cls._build_schema_sub_resource_read(properties.probe)
-        properties.probe_enabled = AAZBoolType(
-            serialized_name="probeEnabled",
-        )
-        properties.protocol = AAZStrType()
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.request_timeout = AAZIntType(
-            serialized_name="requestTimeout",
-        )
-        properties.trusted_root_certificates = AAZListType(
-            serialized_name="trustedRootCertificates",
-        )
-
-        authentication_certificates = _schema_application_gateway_read.properties.backend_http_settings_collection.Element.properties.authentication_certificates
-        authentication_certificates.Element = AAZObjectType()
-        cls._build_schema_sub_resource_read(authentication_certificates.Element)
-
-        connection_draining = _schema_application_gateway_read.properties.backend_http_settings_collection.Element.properties.connection_draining
-        connection_draining.drain_timeout_in_sec = AAZIntType(
-            serialized_name="drainTimeoutInSec",
-            flags={"required": True},
-        )
-        connection_draining.enabled = AAZBoolType(
-            flags={"required": True},
-        )
-
-        trusted_root_certificates = _schema_application_gateway_read.properties.backend_http_settings_collection.Element.properties.trusted_root_certificates
-        trusted_root_certificates.Element = AAZObjectType()
-        cls._build_schema_sub_resource_read(trusted_root_certificates.Element)
-
-        backend_settings_collection = _schema_application_gateway_read.properties.backend_settings_collection
-        backend_settings_collection.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.backend_settings_collection.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.backend_settings_collection.Element.properties
-        properties.host_name = AAZStrType(
-            serialized_name="hostName",
-        )
-        properties.pick_host_name_from_backend_address = AAZBoolType(
-            serialized_name="pickHostNameFromBackendAddress",
-        )
-        properties.port = AAZIntType()
-        properties.probe = AAZObjectType()
-        cls._build_schema_sub_resource_read(properties.probe)
-        properties.protocol = AAZStrType()
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.timeout = AAZIntType()
-        properties.trusted_root_certificates = AAZListType(
-            serialized_name="trustedRootCertificates",
-        )
-
-        trusted_root_certificates = _schema_application_gateway_read.properties.backend_settings_collection.Element.properties.trusted_root_certificates
-        trusted_root_certificates.Element = AAZObjectType()
-        cls._build_schema_sub_resource_read(trusted_root_certificates.Element)
-
-        custom_error_configurations = _schema_application_gateway_read.properties.custom_error_configurations
-        custom_error_configurations.Element = AAZObjectType()
-        cls._build_schema_application_gateway_custom_error_read(custom_error_configurations.Element)
-
-        frontend_ip_configurations = _schema_application_gateway_read.properties.frontend_ip_configurations
-        frontend_ip_configurations.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.frontend_ip_configurations.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.frontend_ip_configurations.Element.properties
-        properties.private_ip_address = AAZStrType(
-            serialized_name="privateIPAddress",
-        )
-        properties.private_ip_allocation_method = AAZStrType(
-            serialized_name="privateIPAllocationMethod",
-        )
-        properties.private_link_configuration = AAZObjectType(
-            serialized_name="privateLinkConfiguration",
-        )
-        cls._build_schema_sub_resource_read(properties.private_link_configuration)
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.public_ip_address = AAZObjectType(
-            serialized_name="publicIPAddress",
-        )
-        cls._build_schema_sub_resource_read(properties.public_ip_address)
-        properties.subnet = AAZObjectType()
-        cls._build_schema_sub_resource_read(properties.subnet)
-
-        frontend_ports = _schema_application_gateway_read.properties.frontend_ports
-        frontend_ports.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.frontend_ports.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.frontend_ports.Element.properties
-        properties.port = AAZIntType()
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-
-        gateway_ip_configurations = _schema_application_gateway_read.properties.gateway_ip_configurations
-        gateway_ip_configurations.Element = AAZObjectType()
-        cls._build_schema_application_gateway_ip_configuration_read(gateway_ip_configurations.Element)
-
-        global_configuration = _schema_application_gateway_read.properties.global_configuration
-        global_configuration.enable_request_buffering = AAZBoolType(
-            serialized_name="enableRequestBuffering",
-        )
-        global_configuration.enable_response_buffering = AAZBoolType(
-            serialized_name="enableResponseBuffering",
-        )
-
-        http_listeners = _schema_application_gateway_read.properties.http_listeners
-        http_listeners.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.http_listeners.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.http_listeners.Element.properties
-        properties.custom_error_configurations = AAZListType(
-            serialized_name="customErrorConfigurations",
-        )
-        properties.firewall_policy = AAZObjectType(
-            serialized_name="firewallPolicy",
-        )
-        cls._build_schema_sub_resource_read(properties.firewall_policy)
-        properties.frontend_ip_configuration = AAZObjectType(
-            serialized_name="frontendIPConfiguration",
-        )
-        cls._build_schema_sub_resource_read(properties.frontend_ip_configuration)
-        properties.frontend_port = AAZObjectType(
-            serialized_name="frontendPort",
-        )
-        cls._build_schema_sub_resource_read(properties.frontend_port)
-        properties.host_name = AAZStrType(
-            serialized_name="hostName",
-        )
-        properties.host_names = AAZListType(
-            serialized_name="hostNames",
-        )
-        properties.protocol = AAZStrType()
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.require_server_name_indication = AAZBoolType(
-            serialized_name="requireServerNameIndication",
-        )
-        properties.ssl_certificate = AAZObjectType(
-            serialized_name="sslCertificate",
-        )
-        cls._build_schema_sub_resource_read(properties.ssl_certificate)
-        properties.ssl_profile = AAZObjectType(
-            serialized_name="sslProfile",
-        )
-        cls._build_schema_sub_resource_read(properties.ssl_profile)
-
-        custom_error_configurations = _schema_application_gateway_read.properties.http_listeners.Element.properties.custom_error_configurations
-        custom_error_configurations.Element = AAZObjectType()
-        cls._build_schema_application_gateway_custom_error_read(custom_error_configurations.Element)
-
-        host_names = _schema_application_gateway_read.properties.http_listeners.Element.properties.host_names
-        host_names.Element = AAZStrType()
-
-        listeners = _schema_application_gateway_read.properties.listeners
-        listeners.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.listeners.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.listeners.Element.properties
-        properties.frontend_ip_configuration = AAZObjectType(
-            serialized_name="frontendIPConfiguration",
-        )
-        cls._build_schema_sub_resource_read(properties.frontend_ip_configuration)
-        properties.frontend_port = AAZObjectType(
-            serialized_name="frontendPort",
-        )
-        cls._build_schema_sub_resource_read(properties.frontend_port)
-        properties.protocol = AAZStrType()
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.ssl_certificate = AAZObjectType(
-            serialized_name="sslCertificate",
-        )
-        cls._build_schema_sub_resource_read(properties.ssl_certificate)
-        properties.ssl_profile = AAZObjectType(
-            serialized_name="sslProfile",
-        )
-        cls._build_schema_sub_resource_read(properties.ssl_profile)
-
-        load_distribution_policies = _schema_application_gateway_read.properties.load_distribution_policies
-        load_distribution_policies.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.load_distribution_policies.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.load_distribution_policies.Element.properties
-        properties.load_distribution_algorithm = AAZStrType(
-            serialized_name="loadDistributionAlgorithm",
-        )
-        properties.load_distribution_targets = AAZListType(
-            serialized_name="loadDistributionTargets",
-        )
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-
-        load_distribution_targets = _schema_application_gateway_read.properties.load_distribution_policies.Element.properties.load_distribution_targets
-        load_distribution_targets.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.load_distribution_policies.Element.properties.load_distribution_targets.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.load_distribution_policies.Element.properties.load_distribution_targets.Element.properties
-        properties.backend_address_pool = AAZObjectType(
-            serialized_name="backendAddressPool",
-        )
-        cls._build_schema_sub_resource_read(properties.backend_address_pool)
-        properties.weight_per_server = AAZIntType(
-            serialized_name="weightPerServer",
-        )
-
-        private_endpoint_connections = _schema_application_gateway_read.properties.private_endpoint_connections
-        private_endpoint_connections.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.private_endpoint_connections.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.private_endpoint_connections.Element.properties
-        properties.link_identifier = AAZStrType(
-            serialized_name="linkIdentifier",
-            flags={"read_only": True},
-        )
-        properties.private_endpoint = AAZObjectType(
-            serialized_name="privateEndpoint",
-        )
-        cls._build_schema_private_endpoint_read(properties.private_endpoint)
-        properties.private_link_service_connection_state = AAZObjectType(
-            serialized_name="privateLinkServiceConnectionState",
-        )
-        cls._build_schema_private_link_service_connection_state_read(properties.private_link_service_connection_state)
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-
-        private_link_configurations = _schema_application_gateway_read.properties.private_link_configurations
-        private_link_configurations.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.private_link_configurations.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.private_link_configurations.Element.properties
-        properties.ip_configurations = AAZListType(
-            serialized_name="ipConfigurations",
-        )
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-
-        ip_configurations = _schema_application_gateway_read.properties.private_link_configurations.Element.properties.ip_configurations
-        ip_configurations.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.private_link_configurations.Element.properties.ip_configurations.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.private_link_configurations.Element.properties.ip_configurations.Element.properties
-        properties.primary = AAZBoolType()
-        properties.private_ip_address = AAZStrType(
-            serialized_name="privateIPAddress",
-        )
-        properties.private_ip_allocation_method = AAZStrType(
-            serialized_name="privateIPAllocationMethod",
-        )
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.subnet = AAZObjectType()
-        cls._build_schema_sub_resource_read(properties.subnet)
-
-        probes = _schema_application_gateway_read.properties.probes
-        probes.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.probes.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.probes.Element.properties
-        properties.host = AAZStrType()
-        properties.interval = AAZIntType()
-        properties.match = AAZObjectType()
-        properties.min_servers = AAZIntType(
-            serialized_name="minServers",
-        )
-        properties.path = AAZStrType()
-        properties.pick_host_name_from_backend_http_settings = AAZBoolType(
-            serialized_name="pickHostNameFromBackendHttpSettings",
-        )
-        properties.pick_host_name_from_backend_settings = AAZBoolType(
-            serialized_name="pickHostNameFromBackendSettings",
-        )
-        properties.port = AAZIntType()
-        properties.protocol = AAZStrType()
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.timeout = AAZIntType()
-        properties.unhealthy_threshold = AAZIntType(
-            serialized_name="unhealthyThreshold",
-        )
-
-        match = _schema_application_gateway_read.properties.probes.Element.properties.match
-        match.body = AAZStrType()
-        match.status_codes = AAZListType(
-            serialized_name="statusCodes",
-        )
-
-        status_codes = _schema_application_gateway_read.properties.probes.Element.properties.match.status_codes
-        status_codes.Element = AAZStrType()
-
-        redirect_configurations = _schema_application_gateway_read.properties.redirect_configurations
-        redirect_configurations.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.redirect_configurations.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.redirect_configurations.Element.properties
-        properties.include_path = AAZBoolType(
-            serialized_name="includePath",
-        )
-        properties.include_query_string = AAZBoolType(
-            serialized_name="includeQueryString",
-        )
-        properties.path_rules = AAZListType(
-            serialized_name="pathRules",
-        )
-        properties.redirect_type = AAZStrType(
-            serialized_name="redirectType",
-        )
-        properties.request_routing_rules = AAZListType(
-            serialized_name="requestRoutingRules",
-        )
-        properties.target_listener = AAZObjectType(
-            serialized_name="targetListener",
-        )
-        cls._build_schema_sub_resource_read(properties.target_listener)
-        properties.target_url = AAZStrType(
-            serialized_name="targetUrl",
-        )
-        properties.url_path_maps = AAZListType(
-            serialized_name="urlPathMaps",
-        )
-
-        path_rules = _schema_application_gateway_read.properties.redirect_configurations.Element.properties.path_rules
-        path_rules.Element = AAZObjectType()
-        cls._build_schema_sub_resource_read(path_rules.Element)
-
-        request_routing_rules = _schema_application_gateway_read.properties.redirect_configurations.Element.properties.request_routing_rules
-        request_routing_rules.Element = AAZObjectType()
-        cls._build_schema_sub_resource_read(request_routing_rules.Element)
-
-        url_path_maps = _schema_application_gateway_read.properties.redirect_configurations.Element.properties.url_path_maps
-        url_path_maps.Element = AAZObjectType()
-        cls._build_schema_sub_resource_read(url_path_maps.Element)
-
-        request_routing_rules = _schema_application_gateway_read.properties.request_routing_rules
-        request_routing_rules.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.request_routing_rules.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.request_routing_rules.Element.properties
-        properties.backend_address_pool = AAZObjectType(
-            serialized_name="backendAddressPool",
-        )
-        cls._build_schema_sub_resource_read(properties.backend_address_pool)
-        properties.backend_http_settings = AAZObjectType(
-            serialized_name="backendHttpSettings",
-        )
-        cls._build_schema_sub_resource_read(properties.backend_http_settings)
-        properties.http_listener = AAZObjectType(
-            serialized_name="httpListener",
-        )
-        cls._build_schema_sub_resource_read(properties.http_listener)
-        properties.load_distribution_policy = AAZObjectType(
-            serialized_name="loadDistributionPolicy",
-        )
-        cls._build_schema_sub_resource_read(properties.load_distribution_policy)
-        properties.priority = AAZIntType()
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.redirect_configuration = AAZObjectType(
-            serialized_name="redirectConfiguration",
-        )
-        cls._build_schema_sub_resource_read(properties.redirect_configuration)
-        properties.rewrite_rule_set = AAZObjectType(
-            serialized_name="rewriteRuleSet",
-        )
-        cls._build_schema_sub_resource_read(properties.rewrite_rule_set)
-        properties.rule_type = AAZStrType(
-            serialized_name="ruleType",
-        )
-        properties.url_path_map = AAZObjectType(
-            serialized_name="urlPathMap",
-        )
-        cls._build_schema_sub_resource_read(properties.url_path_map)
-
-        rewrite_rule_sets = _schema_application_gateway_read.properties.rewrite_rule_sets
-        rewrite_rule_sets.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.rewrite_rule_sets.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.rewrite_rule_sets.Element.properties
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.rewrite_rules = AAZListType(
-            serialized_name="rewriteRules",
-        )
-
-        rewrite_rules = _schema_application_gateway_read.properties.rewrite_rule_sets.Element.properties.rewrite_rules
-        rewrite_rules.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element
-        _element.action_set = AAZObjectType(
-            serialized_name="actionSet",
-        )
-        _element.conditions = AAZListType()
-        _element.name = AAZStrType()
-        _element.rule_sequence = AAZIntType(
-            serialized_name="ruleSequence",
-        )
-
-        action_set = _schema_application_gateway_read.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.action_set
-        action_set.request_header_configurations = AAZListType(
-            serialized_name="requestHeaderConfigurations",
-        )
-        action_set.response_header_configurations = AAZListType(
-            serialized_name="responseHeaderConfigurations",
-        )
-        action_set.url_configuration = AAZObjectType(
-            serialized_name="urlConfiguration",
-        )
-
-        request_header_configurations = _schema_application_gateway_read.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.action_set.request_header_configurations
-        request_header_configurations.Element = AAZObjectType()
-        cls._build_schema_application_gateway_header_configuration_read(request_header_configurations.Element)
-
-        response_header_configurations = _schema_application_gateway_read.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.action_set.response_header_configurations
-        response_header_configurations.Element = AAZObjectType()
-        cls._build_schema_application_gateway_header_configuration_read(response_header_configurations.Element)
-
-        url_configuration = _schema_application_gateway_read.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.action_set.url_configuration
-        url_configuration.modified_path = AAZStrType(
-            serialized_name="modifiedPath",
-        )
-        url_configuration.modified_query_string = AAZStrType(
-            serialized_name="modifiedQueryString",
-        )
-        url_configuration.reroute = AAZBoolType()
-
-        conditions = _schema_application_gateway_read.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.conditions
-        conditions.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.rewrite_rule_sets.Element.properties.rewrite_rules.Element.conditions.Element
-        _element.ignore_case = AAZBoolType(
-            serialized_name="ignoreCase",
-        )
-        _element.negate = AAZBoolType()
-        _element.pattern = AAZStrType()
-        _element.variable = AAZStrType()
-
-        routing_rules = _schema_application_gateway_read.properties.routing_rules
-        routing_rules.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.routing_rules.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.routing_rules.Element.properties
-        properties.backend_address_pool = AAZObjectType(
-            serialized_name="backendAddressPool",
-        )
-        cls._build_schema_sub_resource_read(properties.backend_address_pool)
-        properties.backend_settings = AAZObjectType(
-            serialized_name="backendSettings",
-        )
-        cls._build_schema_sub_resource_read(properties.backend_settings)
-        properties.listener = AAZObjectType()
-        cls._build_schema_sub_resource_read(properties.listener)
-        properties.priority = AAZIntType(
-            flags={"required": True},
-        )
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.rule_type = AAZStrType(
-            serialized_name="ruleType",
-        )
-
-        sku = _schema_application_gateway_read.properties.sku
-        sku.capacity = AAZIntType()
-        sku.name = AAZStrType()
-        sku.tier = AAZStrType()
-
-        ssl_certificates = _schema_application_gateway_read.properties.ssl_certificates
-        ssl_certificates.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.ssl_certificates.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.ssl_certificates.Element.properties
-        properties.data = AAZStrType()
-        properties.key_vault_secret_id = AAZStrType(
-            serialized_name="keyVaultSecretId",
-        )
-        properties.password = AAZStrType()
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.public_cert_data = AAZStrType(
-            serialized_name="publicCertData",
-            flags={"read_only": True},
-        )
-
-        ssl_profiles = _schema_application_gateway_read.properties.ssl_profiles
-        ssl_profiles.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.ssl_profiles.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.ssl_profiles.Element.properties
-        properties.client_auth_configuration = AAZObjectType(
-            serialized_name="clientAuthConfiguration",
-        )
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.ssl_policy = AAZObjectType(
-            serialized_name="sslPolicy",
-        )
-        cls._build_schema_application_gateway_ssl_policy_read(properties.ssl_policy)
-        properties.trusted_client_certificates = AAZListType(
-            serialized_name="trustedClientCertificates",
-        )
-
-        client_auth_configuration = _schema_application_gateway_read.properties.ssl_profiles.Element.properties.client_auth_configuration
-        client_auth_configuration.verify_client_cert_issuer_dn = AAZBoolType(
-            serialized_name="verifyClientCertIssuerDN",
-        )
-        client_auth_configuration.verify_client_revocation = AAZStrType(
-            serialized_name="verifyClientRevocation",
-        )
-
-        trusted_client_certificates = _schema_application_gateway_read.properties.ssl_profiles.Element.properties.trusted_client_certificates
-        trusted_client_certificates.Element = AAZObjectType()
-        cls._build_schema_sub_resource_read(trusted_client_certificates.Element)
-
-        trusted_client_certificates = _schema_application_gateway_read.properties.trusted_client_certificates
-        trusted_client_certificates.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.trusted_client_certificates.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.trusted_client_certificates.Element.properties
-        properties.client_cert_issuer_dn = AAZStrType(
-            serialized_name="clientCertIssuerDN",
-            flags={"read_only": True},
-        )
-        properties.data = AAZStrType()
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.validated_cert_data = AAZStrType(
-            serialized_name="validatedCertData",
-            flags={"read_only": True},
-        )
-
-        trusted_root_certificates = _schema_application_gateway_read.properties.trusted_root_certificates
-        trusted_root_certificates.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.trusted_root_certificates.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.trusted_root_certificates.Element.properties
-        properties.data = AAZStrType()
-        properties.key_vault_secret_id = AAZStrType(
-            serialized_name="keyVaultSecretId",
-        )
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-
-        url_path_maps = _schema_application_gateway_read.properties.url_path_maps
-        url_path_maps.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.url_path_maps.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.url_path_maps.Element.properties
-        properties.default_backend_address_pool = AAZObjectType(
-            serialized_name="defaultBackendAddressPool",
-        )
-        cls._build_schema_sub_resource_read(properties.default_backend_address_pool)
-        properties.default_backend_http_settings = AAZObjectType(
-            serialized_name="defaultBackendHttpSettings",
-        )
-        cls._build_schema_sub_resource_read(properties.default_backend_http_settings)
-        properties.default_load_distribution_policy = AAZObjectType(
-            serialized_name="defaultLoadDistributionPolicy",
-        )
-        cls._build_schema_sub_resource_read(properties.default_load_distribution_policy)
-        properties.default_redirect_configuration = AAZObjectType(
-            serialized_name="defaultRedirectConfiguration",
-        )
-        cls._build_schema_sub_resource_read(properties.default_redirect_configuration)
-        properties.default_rewrite_rule_set = AAZObjectType(
-            serialized_name="defaultRewriteRuleSet",
-        )
-        cls._build_schema_sub_resource_read(properties.default_rewrite_rule_set)
-        properties.path_rules = AAZListType(
-            serialized_name="pathRules",
-        )
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-
-        path_rules = _schema_application_gateway_read.properties.url_path_maps.Element.properties.path_rules
-        path_rules.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.url_path_maps.Element.properties.path_rules.Element
-        _element.etag = AAZStrType(
-            flags={"read_only": True},
-        )
-        _element.id = AAZStrType()
-        _element.name = AAZStrType()
-        _element.properties = AAZObjectType(
-            flags={"client_flatten": True},
-        )
-        _element.type = AAZStrType(
-            flags={"read_only": True},
-        )
-
-        properties = _schema_application_gateway_read.properties.url_path_maps.Element.properties.path_rules.Element.properties
-        properties.backend_address_pool = AAZObjectType(
-            serialized_name="backendAddressPool",
-        )
-        cls._build_schema_sub_resource_read(properties.backend_address_pool)
-        properties.backend_http_settings = AAZObjectType(
-            serialized_name="backendHttpSettings",
-        )
-        cls._build_schema_sub_resource_read(properties.backend_http_settings)
-        properties.firewall_policy = AAZObjectType(
-            serialized_name="firewallPolicy",
-        )
-        cls._build_schema_sub_resource_read(properties.firewall_policy)
-        properties.load_distribution_policy = AAZObjectType(
-            serialized_name="loadDistributionPolicy",
-        )
-        cls._build_schema_sub_resource_read(properties.load_distribution_policy)
-        properties.paths = AAZListType()
-        properties.provisioning_state = AAZStrType(
-            serialized_name="provisioningState",
-            flags={"read_only": True},
-        )
-        properties.redirect_configuration = AAZObjectType(
-            serialized_name="redirectConfiguration",
-        )
-        cls._build_schema_sub_resource_read(properties.redirect_configuration)
-        properties.rewrite_rule_set = AAZObjectType(
-            serialized_name="rewriteRuleSet",
-        )
-        cls._build_schema_sub_resource_read(properties.rewrite_rule_set)
-
-        paths = _schema_application_gateway_read.properties.url_path_maps.Element.properties.path_rules.Element.properties.paths
-        paths.Element = AAZStrType()
-
-        web_application_firewall_configuration = _schema_application_gateway_read.properties.web_application_firewall_configuration
-        web_application_firewall_configuration.disabled_rule_groups = AAZListType(
-            serialized_name="disabledRuleGroups",
-        )
-        web_application_firewall_configuration.enabled = AAZBoolType(
-            flags={"required": True},
-        )
-        web_application_firewall_configuration.exclusions = AAZListType()
-        web_application_firewall_configuration.file_upload_limit_in_mb = AAZIntType(
-            serialized_name="fileUploadLimitInMb",
-        )
-        web_application_firewall_configuration.firewall_mode = AAZStrType(
-            serialized_name="firewallMode",
-            flags={"required": True},
-        )
-        web_application_firewall_configuration.max_request_body_size = AAZIntType(
-            serialized_name="maxRequestBodySize",
-        )
-        web_application_firewall_configuration.max_request_body_size_in_kb = AAZIntType(
-            serialized_name="maxRequestBodySizeInKb",
-        )
-        web_application_firewall_configuration.request_body_check = AAZBoolType(
-            serialized_name="requestBodyCheck",
-        )
-        web_application_firewall_configuration.rule_set_type = AAZStrType(
-            serialized_name="ruleSetType",
-            flags={"required": True},
-        )
-        web_application_firewall_configuration.rule_set_version = AAZStrType(
-            serialized_name="ruleSetVersion",
-            flags={"required": True},
-        )
-
-        disabled_rule_groups = _schema_application_gateway_read.properties.web_application_firewall_configuration.disabled_rule_groups
-        disabled_rule_groups.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.web_application_firewall_configuration.disabled_rule_groups.Element
-        _element.rule_group_name = AAZStrType(
-            serialized_name="ruleGroupName",
-            flags={"required": True},
-        )
-        _element.rules = AAZListType()
-
-        rules = _schema_application_gateway_read.properties.web_application_firewall_configuration.disabled_rule_groups.Element.rules
-        rules.Element = AAZIntType()
-
-        exclusions = _schema_application_gateway_read.properties.web_application_firewall_configuration.exclusions
-        exclusions.Element = AAZObjectType()
-
-        _element = _schema_application_gateway_read.properties.web_application_firewall_configuration.exclusions.Element
-        _element.match_variable = AAZStrType(
-            serialized_name="matchVariable",
-            flags={"required": True},
-        )
-        _element.selector = AAZStrType(
-            flags={"required": True},
-        )
-        _element.selector_match_operator = AAZStrType(
-            serialized_name="selectorMatchOperator",
-            flags={"required": True},
-        )
-
-        tags = _schema_application_gateway_read.tags
-        tags.Element = AAZStrType()
-
-        zones = _schema_application_gateway_read.zones
-        zones.Element = AAZStrType()
-
-        _schema.etag = cls._schema_application_gateway_read.etag
-        _schema.id = cls._schema_application_gateway_read.id
-        _schema.identity = cls._schema_application_gateway_read.identity
-        _schema.location = cls._schema_application_gateway_read.location
-        _schema.name = cls._schema_application_gateway_read.name
-        _schema.properties = cls._schema_application_gateway_read.properties
-        _schema.tags = cls._schema_application_gateway_read.tags
-        _schema.type = cls._schema_application_gateway_read.type
-        _schema.zones = cls._schema_application_gateway_read.zones
 
     _schema_application_security_group_read = None
 
@@ -1865,6 +3533,12 @@ class _SetHelper:
         frontend_ip_configuration_read.zones = AAZListType()
 
         properties = _schema_frontend_ip_configuration_read.properties
+        properties.ddos_settings = AAZObjectType(
+            serialized_name="ddosSettings",
+        )
+        properties.enable_connection_tracking = AAZBoolType(
+            serialized_name="enableConnectionTracking",
+        )
         properties.gateway_load_balancer = AAZObjectType(
             serialized_name="gatewayLoadBalancer",
         )
@@ -1908,6 +3582,12 @@ class _SetHelper:
         cls._build_schema_sub_resource_read(properties.public_ip_prefix)
         properties.subnet = AAZObjectType()
         cls._build_schema_subnet_read(properties.subnet)
+
+        ddos_settings = _schema_frontend_ip_configuration_read.properties.ddos_settings
+        ddos_settings.ddos_custom_policy = AAZObjectType(
+            serialized_name="ddosCustomPolicy",
+        )
+        cls._build_schema_sub_resource_read(ddos_settings.ddos_custom_policy)
 
         inbound_nat_pools = _schema_frontend_ip_configuration_read.properties.inbound_nat_pools
         inbound_nat_pools.Element = AAZObjectType()
@@ -1981,6 +3661,51 @@ class _SetHelper:
         _schema.name = cls._schema_ip_configuration_read.name
         _schema.properties = cls._schema_ip_configuration_read.properties
 
+    _schema_managed_service_identity_read = None
+
+    @classmethod
+    def _build_schema_managed_service_identity_read(cls, _schema):
+        if cls._schema_managed_service_identity_read is not None:
+            _schema.principal_id = cls._schema_managed_service_identity_read.principal_id
+            _schema.tenant_id = cls._schema_managed_service_identity_read.tenant_id
+            _schema.type = cls._schema_managed_service_identity_read.type
+            _schema.user_assigned_identities = cls._schema_managed_service_identity_read.user_assigned_identities
+            return
+
+        cls._schema_managed_service_identity_read = _schema_managed_service_identity_read = AAZIdentityObjectType()
+
+        managed_service_identity_read = _schema_managed_service_identity_read
+        managed_service_identity_read.principal_id = AAZStrType(
+            serialized_name="principalId",
+            flags={"read_only": True},
+        )
+        managed_service_identity_read.tenant_id = AAZStrType(
+            serialized_name="tenantId",
+            flags={"read_only": True},
+        )
+        managed_service_identity_read.type = AAZStrType()
+        managed_service_identity_read.user_assigned_identities = AAZDictType(
+            serialized_name="userAssignedIdentities",
+        )
+
+        user_assigned_identities = _schema_managed_service_identity_read.user_assigned_identities
+        user_assigned_identities.Element = AAZObjectType()
+
+        _element = _schema_managed_service_identity_read.user_assigned_identities.Element
+        _element.client_id = AAZStrType(
+            serialized_name="clientId",
+            flags={"read_only": True},
+        )
+        _element.principal_id = AAZStrType(
+            serialized_name="principalId",
+            flags={"read_only": True},
+        )
+
+        _schema.principal_id = cls._schema_managed_service_identity_read.principal_id
+        _schema.tenant_id = cls._schema_managed_service_identity_read.tenant_id
+        _schema.type = cls._schema_managed_service_identity_read.type
+        _schema.user_assigned_identities = cls._schema_managed_service_identity_read.user_assigned_identities
+
     _schema_network_interface_ip_configuration_read = None
 
     @classmethod
@@ -2004,7 +3729,9 @@ class _SetHelper:
         network_interface_ip_configuration_read.properties = AAZObjectType(
             flags={"client_flatten": True},
         )
-        network_interface_ip_configuration_read.type = AAZStrType()
+        network_interface_ip_configuration_read.type = AAZStrType(
+            flags={"read_only": True},
+        )
 
         properties = _schema_network_interface_ip_configuration_read.properties
         properties.application_gateway_backend_address_pools = AAZListType(
@@ -2027,6 +3754,10 @@ class _SetHelper:
         properties.private_ip_address = AAZStrType(
             serialized_name="privateIPAddress",
         )
+        properties.private_ip_address_prefix_length = AAZIntType(
+            serialized_name="privateIPAddressPrefixLength",
+            nullable=True,
+        )
         properties.private_ip_address_version = AAZStrType(
             serialized_name="privateIPAddressVersion",
         )
@@ -2035,6 +3766,7 @@ class _SetHelper:
         )
         properties.private_link_connection_properties = AAZObjectType(
             serialized_name="privateLinkConnectionProperties",
+            flags={"read_only": True},
         )
         properties.provisioning_state = AAZStrType(
             serialized_name="provisioningState",
@@ -2096,6 +3828,7 @@ class _SetHelper:
         properties.location = AAZStrType()
         properties.outbound_rule = AAZObjectType(
             serialized_name="outboundRule",
+            flags={"read_only": True},
         )
         cls._build_schema_sub_resource_read(properties.outbound_rule)
         properties.outbound_rules = AAZListType(
@@ -2106,9 +3839,16 @@ class _SetHelper:
             serialized_name="provisioningState",
             flags={"read_only": True},
         )
+        properties.sync_mode = AAZStrType(
+            serialized_name="syncMode",
+        )
         properties.tunnel_interfaces = AAZListType(
             serialized_name="tunnelInterfaces",
         )
+        properties.virtual_network = AAZObjectType(
+            serialized_name="virtualNetwork",
+        )
+        cls._build_schema_sub_resource_read(properties.virtual_network)
 
         backend_ip_configurations = _schema_network_interface_ip_configuration_read.properties.load_balancer_backend_address_pools.Element.properties.backend_ip_configurations
         backend_ip_configurations.Element = AAZObjectType()
@@ -2144,6 +3884,7 @@ class _SetHelper:
         cls._build_schema_sub_resource_read(properties.load_balancer_frontend_ip_configuration)
         properties.network_interface_ip_configuration = AAZObjectType(
             serialized_name="networkInterfaceIPConfiguration",
+            flags={"read_only": True},
         )
         cls._build_schema_sub_resource_read(properties.network_interface_ip_configuration)
         properties.subnet = AAZObjectType()
@@ -2207,6 +3948,7 @@ class _SetHelper:
         cls._build_schema_sub_resource_read(properties.backend_address_pool)
         properties.backend_ip_configuration = AAZObjectType(
             serialized_name="backendIPConfiguration",
+            flags={"read_only": True},
         )
         cls._build_schema_network_interface_ip_configuration_read(properties.backend_ip_configuration)
         properties.backend_port = AAZIntType(
@@ -2351,6 +4093,13 @@ class _SetHelper:
         properties.auxiliary_mode = AAZStrType(
             serialized_name="auxiliaryMode",
         )
+        properties.auxiliary_sku = AAZStrType(
+            serialized_name="auxiliarySku",
+        )
+        properties.default_outbound_connectivity_enabled = AAZBoolType(
+            serialized_name="defaultOutboundConnectivityEnabled",
+            flags={"read_only": True},
+        )
         properties.disable_tcp_state_tracking = AAZBoolType(
             serialized_name="disableTcpStateTracking",
         )
@@ -2359,6 +4108,7 @@ class _SetHelper:
         )
         properties.dscp_configuration = AAZObjectType(
             serialized_name="dscpConfiguration",
+            flags={"read_only": True},
         )
         cls._build_schema_sub_resource_read(properties.dscp_configuration)
         properties.enable_accelerated_networking = AAZBoolType(
@@ -2381,6 +4131,9 @@ class _SetHelper:
         properties.migration_phase = AAZStrType(
             serialized_name="migrationPhase",
         )
+        properties.network_adapter_index = AAZIntType(
+            serialized_name="networkAdapterIndex",
+        )
         properties.network_security_group = AAZObjectType(
             serialized_name="networkSecurityGroup",
         )
@@ -2393,6 +4146,7 @@ class _SetHelper:
         )
         properties.private_endpoint = AAZObjectType(
             serialized_name="privateEndpoint",
+            flags={"read_only": True},
         )
         cls._build_schema_private_endpoint_read(properties.private_endpoint)
         properties.private_link_service = AAZObjectType(
@@ -2412,6 +4166,7 @@ class _SetHelper:
         )
         properties.virtual_machine = AAZObjectType(
             serialized_name="virtualMachine",
+            flags={"read_only": True},
         )
         cls._build_schema_sub_resource_read(properties.virtual_machine)
         properties.vnet_encryption_supported = AAZBoolType(
@@ -2477,11 +4232,17 @@ class _SetHelper:
         )
 
         properties = _schema_network_interface_read.properties.private_link_service.properties
+        properties.access_mode = AAZStrType(
+            serialized_name="accessMode",
+        )
         properties.alias = AAZStrType(
             flags={"read_only": True},
         )
         properties.auto_approval = AAZObjectType(
             serialized_name="autoApproval",
+        )
+        properties.destination_ip_address = AAZStrType(
+            serialized_name="destinationIPAddress",
         )
         properties.enable_proxy_protocol = AAZBoolType(
             serialized_name="enableProxyProtocol",
@@ -2581,8 +4342,13 @@ class _SetHelper:
         )
         properties.private_endpoint = AAZObjectType(
             serialized_name="privateEndpoint",
+            flags={"read_only": True},
         )
         cls._build_schema_private_endpoint_read(properties.private_endpoint)
+        properties.private_endpoint_location = AAZStrType(
+            serialized_name="privateEndpointLocation",
+            flags={"read_only": True},
+        )
         properties.private_link_service_connection_state = AAZObjectType(
             serialized_name="privateLinkServiceConnectionState",
         )
@@ -2693,6 +4459,8 @@ class _SetHelper:
             flags={"read_only": True},
         )
         _element.id = AAZStrType()
+        _element.identity = AAZIdentityObjectType()
+        cls._build_schema_managed_service_identity_read(_element.identity)
         _element.location = AAZStrType()
         _element.name = AAZStrType(
             flags={"read_only": True},
@@ -2707,6 +4475,9 @@ class _SetHelper:
 
         properties = _schema_network_security_group_read.properties.flow_logs.Element.properties
         properties.enabled = AAZBoolType()
+        properties.enabled_filtering_criteria = AAZStrType(
+            serialized_name="enabledFilteringCriteria",
+        )
         properties.flow_analytics_configuration = AAZObjectType(
             serialized_name="flowAnalyticsConfiguration",
         )
@@ -2714,6 +4485,9 @@ class _SetHelper:
         properties.provisioning_state = AAZStrType(
             serialized_name="provisioningState",
             flags={"read_only": True},
+        )
+        properties.record_types = AAZStrType(
+            serialized_name="recordTypes",
         )
         properties.retention_policy = AAZObjectType(
             serialized_name="retentionPolicy",
@@ -2800,7 +4574,9 @@ class _SetHelper:
             _schema.type = cls._schema_private_endpoint_read.type
             return
 
-        cls._schema_private_endpoint_read = _schema_private_endpoint_read = AAZObjectType()
+        cls._schema_private_endpoint_read = _schema_private_endpoint_read = AAZObjectType(
+            flags={"read_only": True}
+        )
 
         private_endpoint_read = _schema_private_endpoint_read
         private_endpoint_read.etag = AAZStrType(
@@ -2827,6 +4603,9 @@ class _SetHelper:
         properties.application_security_groups = AAZListType(
             serialized_name="applicationSecurityGroups",
         )
+        properties.billing_sku = AAZStrType(
+            serialized_name="billingSku",
+        )
         properties.custom_dns_configs = AAZListType(
             serialized_name="customDnsConfigs",
         )
@@ -2835,6 +4614,9 @@ class _SetHelper:
         )
         properties.ip_configurations = AAZListType(
             serialized_name="ipConfigurations",
+        )
+        properties.ip_version_type = AAZStrType(
+            serialized_name="ipVersionType",
         )
         properties.manual_private_link_service_connections = AAZListType(
             serialized_name="manualPrivateLinkServiceConnections",
@@ -2970,6 +4752,9 @@ class _SetHelper:
         )
 
         properties = _schema_private_link_service_connection_read.properties
+        properties.approval_reference = AAZObjectType(
+            serialized_name="approvalReference",
+        )
         properties.group_ids = AAZListType(
             serialized_name="groupIds",
         )
@@ -2986,6 +4771,11 @@ class _SetHelper:
         )
         properties.request_message = AAZStrType(
             serialized_name="requestMessage",
+        )
+
+        approval_reference = _schema_private_link_service_connection_read.properties.approval_reference
+        approval_reference.private_endpoint_id = AAZStrType(
+            serialized_name="privateEndpointId",
         )
 
         group_ids = _schema_private_link_service_connection_read.properties.group_ids
@@ -3057,6 +4847,7 @@ class _SetHelper:
         )
         properties.ip_configuration = AAZObjectType(
             serialized_name="ipConfiguration",
+            flags={"read_only": True},
         )
         cls._build_schema_ip_configuration_read(properties.ip_configuration)
         properties.ip_tags = AAZListType(
@@ -3094,8 +4885,16 @@ class _SetHelper:
             serialized_name="servicePublicIPAddress",
         )
         cls._build_schema_public_ip_address_read(properties.service_public_ip_address)
+        properties.upgraded_to_v2 = AAZBoolType(
+            serialized_name="upgradedToV2",
+            flags={"read_only": True},
+        )
 
         ddos_settings = _schema_public_ip_address_read.properties.ddos_settings
+        ddos_settings.ddos_custom_policy = AAZObjectType(
+            serialized_name="ddosCustomPolicy",
+        )
+        cls._build_schema_sub_resource_read(ddos_settings.ddos_custom_policy)
         ddos_settings.ddos_protection_plan = AAZObjectType(
             serialized_name="ddosProtectionPlan",
         )
@@ -3108,6 +4907,9 @@ class _SetHelper:
         dns_settings.domain_name_label = AAZStrType(
             serialized_name="domainNameLabel",
         )
+        dns_settings.domain_name_label_scope = AAZStrType(
+            serialized_name="domainNameLabelScope",
+        )
         dns_settings.fqdn = AAZStrType()
         dns_settings.reverse_fqdn = AAZStrType(
             serialized_name="reverseFqdn",
@@ -3117,6 +4919,9 @@ class _SetHelper:
         ip_tags.Element = AAZObjectType()
 
         _element = _schema_public_ip_address_read.properties.ip_tags.Element
+        _element.first_party_service_tag_id = AAZStrType(
+            serialized_name="firstPartyServiceTagId",
+        )
         _element.ip_tag_type = AAZStrType(
             serialized_name="ipTagType",
         )
@@ -3145,6 +4950,7 @@ class _SetHelper:
         properties.idle_timeout_in_minutes = AAZIntType(
             serialized_name="idleTimeoutInMinutes",
         )
+        properties.nat64 = AAZStrType()
         properties.provisioning_state = AAZStrType(
             serialized_name="provisioningState",
             flags={"read_only": True},
@@ -3152,13 +4958,27 @@ class _SetHelper:
         properties.public_ip_addresses = AAZListType(
             serialized_name="publicIpAddresses",
         )
+        properties.public_ip_addresses_v6 = AAZListType(
+            serialized_name="publicIpAddressesV6",
+        )
         properties.public_ip_prefixes = AAZListType(
             serialized_name="publicIpPrefixes",
+        )
+        properties.public_ip_prefixes_v6 = AAZListType(
+            serialized_name="publicIpPrefixesV6",
         )
         properties.resource_guid = AAZStrType(
             serialized_name="resourceGuid",
             flags={"read_only": True},
         )
+        properties.service_gateway = AAZObjectType(
+            serialized_name="serviceGateway",
+        )
+        cls._build_schema_sub_resource_read(properties.service_gateway)
+        properties.source_virtual_network = AAZObjectType(
+            serialized_name="sourceVirtualNetwork",
+        )
+        cls._build_schema_sub_resource_read(properties.source_virtual_network)
         properties.subnets = AAZListType(
             flags={"read_only": True},
         )
@@ -3167,9 +4987,17 @@ class _SetHelper:
         public_ip_addresses.Element = AAZObjectType()
         cls._build_schema_sub_resource_read(public_ip_addresses.Element)
 
+        public_ip_addresses_v6 = _schema_public_ip_address_read.properties.nat_gateway.properties.public_ip_addresses_v6
+        public_ip_addresses_v6.Element = AAZObjectType()
+        cls._build_schema_sub_resource_read(public_ip_addresses_v6.Element)
+
         public_ip_prefixes = _schema_public_ip_address_read.properties.nat_gateway.properties.public_ip_prefixes
         public_ip_prefixes.Element = AAZObjectType()
         cls._build_schema_sub_resource_read(public_ip_prefixes.Element)
+
+        public_ip_prefixes_v6 = _schema_public_ip_address_read.properties.nat_gateway.properties.public_ip_prefixes_v6
+        public_ip_prefixes_v6.Element = AAZObjectType()
+        cls._build_schema_sub_resource_read(public_ip_prefixes_v6.Element)
 
         subnets = _schema_public_ip_address_read.properties.nat_gateway.properties.subnets
         subnets.Element = AAZObjectType()
@@ -3228,7 +5056,9 @@ class _SetHelper:
         security_rule_read.properties = AAZObjectType(
             flags={"client_flatten": True},
         )
-        security_rule_read.type = AAZStrType()
+        security_rule_read.type = AAZStrType(
+            flags={"read_only": True},
+        )
 
         properties = _schema_security_rule_read.properties
         properties.access = AAZStrType(
@@ -3253,7 +5083,9 @@ class _SetHelper:
         properties.direction = AAZStrType(
             flags={"required": True},
         )
-        properties.priority = AAZIntType()
+        properties.priority = AAZIntType(
+            flags={"required": True},
+        )
         properties.protocol = AAZStrType(
             flags={"required": True},
         )
@@ -3341,7 +5173,9 @@ class _SetHelper:
         subnet_read.properties = AAZObjectType(
             flags={"client_flatten": True},
         )
-        subnet_read.type = AAZStrType()
+        subnet_read.type = AAZStrType(
+            flags={"read_only": True},
+        )
 
         properties = _schema_subnet_read.properties
         properties.address_prefix = AAZStrType(
@@ -3351,7 +5185,10 @@ class _SetHelper:
             serialized_name="addressPrefixes",
         )
         properties.application_gateway_ip_configurations = AAZListType(
-            serialized_name="applicationGatewayIpConfigurations",
+            serialized_name="applicationGatewayIPConfigurations",
+        )
+        properties.default_outbound_access = AAZBoolType(
+            serialized_name="defaultOutboundAccess",
         )
         properties.delegations = AAZListType()
         properties.ip_allocations = AAZListType(
@@ -3364,6 +5201,9 @@ class _SetHelper:
         properties.ip_configurations = AAZListType(
             serialized_name="ipConfigurations",
             flags={"read_only": True},
+        )
+        properties.ipam_pool_prefix_allocations = AAZListType(
+            serialized_name="ipamPoolPrefixAllocations",
         )
         properties.nat_gateway = AAZObjectType(
             serialized_name="natGateway",
@@ -3406,6 +5246,13 @@ class _SetHelper:
         )
         properties.service_endpoints = AAZListType(
             serialized_name="serviceEndpoints",
+        )
+        properties.service_gateway = AAZObjectType(
+            serialized_name="serviceGateway",
+        )
+        cls._build_schema_sub_resource_read(properties.service_gateway)
+        properties.sharing_scope = AAZStrType(
+            serialized_name="sharingScope",
         )
 
         address_prefixes = _schema_subnet_read.properties.address_prefixes
@@ -3476,6 +5323,27 @@ class _SetHelper:
         ip_configurations.Element = AAZObjectType()
         cls._build_schema_ip_configuration_read(ip_configurations.Element)
 
+        ipam_pool_prefix_allocations = _schema_subnet_read.properties.ipam_pool_prefix_allocations
+        ipam_pool_prefix_allocations.Element = AAZObjectType()
+
+        _element = _schema_subnet_read.properties.ipam_pool_prefix_allocations.Element
+        _element.allocated_address_prefixes = AAZListType(
+            serialized_name="allocatedAddressPrefixes",
+            flags={"read_only": True},
+        )
+        _element.number_of_ip_addresses = AAZStrType(
+            serialized_name="numberOfIpAddresses",
+        )
+        _element.pool = AAZObjectType(
+            flags={"client_flatten": True},
+        )
+
+        allocated_address_prefixes = _schema_subnet_read.properties.ipam_pool_prefix_allocations.Element.allocated_address_prefixes
+        allocated_address_prefixes.Element = AAZStrType()
+
+        pool = _schema_subnet_read.properties.ipam_pool_prefix_allocations.Element.pool
+        pool.id = AAZStrType()
+
         private_endpoints = _schema_subnet_read.properties.private_endpoints
         private_endpoints.Element = AAZObjectType()
         cls._build_schema_private_endpoint_read(private_endpoints.Element)
@@ -3529,6 +5397,9 @@ class _SetHelper:
         properties.disable_bgp_route_propagation = AAZBoolType(
             serialized_name="disableBgpRoutePropagation",
         )
+        properties.disable_peering_route = AAZStrType(
+            serialized_name="disablePeeringRoute",
+        )
         properties.provisioning_state = AAZStrType(
             serialized_name="provisioningState",
             flags={"read_only": True},
@@ -3554,7 +5425,9 @@ class _SetHelper:
         _element.properties = AAZObjectType(
             flags={"client_flatten": True},
         )
-        _element.type = AAZStrType()
+        _element.type = AAZStrType(
+            flags={"read_only": True},
+        )
 
         properties = _schema_subnet_read.properties.route_table.properties.routes.Element.properties
         properties.address_prefix = AAZStrType(
@@ -3562,6 +5435,10 @@ class _SetHelper:
         )
         properties.has_bgp_override = AAZBoolType(
             serialized_name="hasBgpOverride",
+            flags={"read_only": True},
+        )
+        properties.next_hop = AAZObjectType(
+            serialized_name="nextHop",
         )
         properties.next_hop_ip_address = AAZStrType(
             serialized_name="nextHopIpAddress",
@@ -3574,6 +5451,15 @@ class _SetHelper:
             serialized_name="provisioningState",
             flags={"read_only": True},
         )
+
+        next_hop = _schema_subnet_read.properties.route_table.properties.routes.Element.properties.next_hop
+        next_hop.next_hop_ip_addresses = AAZListType(
+            serialized_name="nextHopIpAddresses",
+            flags={"required": True},
+        )
+
+        next_hop_ip_addresses = _schema_subnet_read.properties.route_table.properties.routes.Element.properties.next_hop.next_hop_ip_addresses
+        next_hop_ip_addresses.Element = AAZStrType()
 
         subnets = _schema_subnet_read.properties.route_table.properties.subnets
         subnets.Element = AAZObjectType()
@@ -3675,7 +5561,9 @@ class _SetHelper:
         _element.properties = AAZObjectType(
             flags={"client_flatten": True},
         )
-        _element.type = AAZStrType()
+        _element.type = AAZStrType(
+            flags={"read_only": True},
+        )
 
         properties = _schema_subnet_read.properties.service_endpoint_policies.Element.properties.service_endpoint_policy_definitions.Element.properties
         properties.description = AAZStrType()
@@ -3703,6 +5591,10 @@ class _SetHelper:
 
         _element = _schema_subnet_read.properties.service_endpoints.Element
         _element.locations = AAZListType()
+        _element.network_identifier = AAZObjectType(
+            serialized_name="networkIdentifier",
+        )
+        cls._build_schema_sub_resource_read(_element.network_identifier)
         _element.provisioning_state = AAZStrType(
             serialized_name="provisioningState",
             flags={"read_only": True},

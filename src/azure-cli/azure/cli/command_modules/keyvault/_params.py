@@ -159,7 +159,9 @@ def load_arguments(self, _):
                    help='[HSM Only] Administrator role for data plane operations for Managed HSM. '
                         'It accepts a space separated list of OIDs that will be assigned.')
         c.argument('sku', help='Required. SKU details. Allowed values for Vault: premium, standard. Default: standard.'
-                               ' Allowed values for HSM: Standard_B1, Custom_B32, Custom_B6, Custom_C42, Custom_C10. Default: Standard_B1')
+                               ' Allowed values for HSM: Standard_B1, Standard_B1v2, Standard_B5v2, Standard_B10v2, '
+                               'Standard_B15v2, Standard_B20v2, Custom_B32, Custom_B6, Custom_C42, Custom_C10. '
+                               'Default: Standard_B1')
         c.argument('no_self_perms', arg_type=get_three_state_flag(),
                    help='[Vault Only] Don\'t add permissions for the current user/service principal in the new vault.')
         c.argument('location', validator=get_default_location_from_resource_group)
@@ -361,7 +363,6 @@ def load_arguments(self, _):
         c.argument('curve', arg_type=get_enum_type(KeyCurveName),
                    help='Elliptic curve name. For valid values, see: https://learn.microsoft.com/rest/api/keyvault/keys/create-key/create-key#jsonwebkeycurvename')
         c.argument('external_key_id', options_list=['--external-key-id'], arg_group='External Key',
-                   is_preview=True,
                    help='Create an external Managed HSM key backed by an External Key Manager (EKM) key id.')
 
     with self.argument_context('keyvault key import') as c:
@@ -630,7 +631,10 @@ def load_arguments(self, _):
 
     with self.argument_context('keyvault ekm-connection create', arg_group='EKM Connection') as c:
         c.argument('host', options_list=['--host'], required=True,
-                   help='EKM proxy host (FQDN or FQDN:port). If port is omitted, 443 is assumed.')
+                   help='EKM proxy host (FQDN) in Public mode, or the private endpoint name in PrivateEndpoint mode. '
+                        'Use port 443 for Public mode.')
+        c.argument('connectivity_mode', arg_type=get_enum_type(['Public', 'PrivateEndpoint']), is_preview=True,
+                   help='Connectivity mode for the EKM proxy. The service defaults to Public when omitted.')
         c.extra('path_prefix', options_list=['--path-prefix'],
                 help='Optional path prefix to append to EKM proxy requests. Must start with "/".')
         c.extra('server_ca_certificates', options_list=['--server-ca-certificate'], nargs='+', type=file_type,
@@ -643,7 +647,10 @@ def load_arguments(self, _):
 
     with self.argument_context('keyvault ekm-connection update', arg_group='EKM Connection') as c:
         c.argument('host', options_list=['--host'], required=False,
-                   help='EKM proxy host (FQDN or FQDN:port). If port is omitted, 443 is assumed.')
+                   help='EKM proxy host (FQDN) in Public mode, or the private endpoint name in PrivateEndpoint mode. '
+                        'Required when changing connectivity mode. Use port 443 for Public mode.')
+        c.argument('connectivity_mode', arg_type=get_enum_type(['Public', 'PrivateEndpoint']), is_preview=True,
+                   help='Connectivity mode for the EKM proxy. Preserves the existing mode when omitted.')
         c.extra('path_prefix', options_list=['--path-prefix'],
                 help='Optional path prefix to append to EKM proxy requests. Must start with "/".')
         c.extra('server_ca_certificates', options_list=['--server-ca-certificate'], nargs='+', type=file_type,
@@ -660,6 +667,28 @@ def load_arguments(self, _):
         c.extra('identifier', options_list=['--id'], validator=validate_vault_or_hsm,
                 help='Full URI of the HSM.')
         c.ignore('vault_base_url')
+
+    for scope in ['create', 'delete', 'show', 'list', 'wait', 'operation show']:
+        with self.argument_context('keyvault ekm-connection private-endpoint {}'.format(scope),
+                                   arg_group='HSM Id') as c:
+            c.extra('hsm_name', hsm_url_type, required=False,
+                    help='Name of the HSM. Can be omitted if --id is specified.')
+            c.extra('identifier', options_list=['--id'], validator=validate_vault_or_hsm,
+                    help='Full URI of the HSM.')
+            c.ignore('vault_base_url')
+
+    with self.argument_context('keyvault ekm-connection private-endpoint') as c:
+        c.argument('private_endpoint_name', options_list=['--name', '-n', '--private-endpoint-name'],
+                   help='EKM private endpoint name. Use 1-24 letters, digits or hyphens, '
+                        'starting and ending with a letter or digit.')
+
+    with self.argument_context('keyvault ekm-connection private-endpoint create') as c:
+        c.argument('private_link_service_id', options_list=['--private-link-service', '--private-link-service-id'],
+                   help='Alias of the Private Link Service that fronts the EKM proxy.')
+        c.argument('request_message', help='Message for the Private Link Service owner when approving the connection.')
+
+    with self.argument_context('keyvault ekm-connection private-endpoint operation show') as c:
+        c.argument('job_id', help='Job ID returned by a private endpoint create or delete operation.')
     # endregion
 
     # region keyvault backup/restore

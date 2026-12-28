@@ -99,6 +99,24 @@ class VMShow(_VMShow):
         return result
 
 
+def _normalize_vm_generic_update_patch_settings(vm):
+    # AAZ omits unset optional properties, while generic --set needs a null parent.
+    os_profile = vm.get('osProfile')
+    windows_configuration = os_profile.get('windowsConfiguration') if isinstance(os_profile, dict) else None
+    patch_settings = windows_configuration.get('patchSettings') if isinstance(windows_configuration, dict) else None
+    if isinstance(patch_settings, dict):
+        patch_settings.setdefault('automaticByPlatformSettings', None)
+    return vm
+
+
+class VMShowForUpdate(VMShow):
+    """Show a VM with optional patch settings initialized for generic update."""
+
+    def _output(self, *args, **kwargs):
+        result = super()._output(*args, **kwargs)
+        return _normalize_vm_generic_update_patch_settings(result)
+
+
 class VMListSizes(_VMListSizes):
     @classmethod
     def _build_arguments_schema(cls, *args, **kwargs):
@@ -160,7 +178,28 @@ class VMCreate(_VMCreate):
 
 
 class VMPatch(_VMPatch):
+    _arguments_schema = None
+    _args_schema = None
+
+    @classmethod
+    def _build_arguments_schema(cls, *args, **kwargs):
+        from azure.cli.core.aaz import AAZStrArg
+
+        args_schema = super()._build_arguments_schema(*args, **kwargs)
+        args_schema.identity_type = AAZStrArg(registered=False)
+        return args_schema
+
     class VirtualMachinesUpdate(_VMPatch.VirtualMachinesUpdate):
+        @property
+        def content(self):
+            from azure.cli.core.aaz import has_value
+
+            content = super().content
+            if has_value(self.ctx.args.identity_type):
+                # Preserve the combined type without resending unchanged user identities.
+                content.setdefault('identity', {})['type'] = self.ctx.args.identity_type.to_serialized_data()
+            return content
+
         # Override to solve key conflict of _schema_on_200.resources.Element.properties.type when deserializing
         @classmethod
         def _build_schema_on_200(cls):
@@ -331,6 +370,8 @@ def convert_show_result_to_snake_case(result):
         new_result["eviction_policy"] = result["evictionPolicy"]
     if "extensionsTimeBudget" in result:
         new_result["extensions_time_budget"] = result["extensionsTimeBudget"]
+    if "flexProfile" in result:
+        new_result["flex_profile"] = result["flexProfile"]
     if "hardwareProfile" in result:
         new_result["hardware_profile"] = result["hardwareProfile"]
     if "host" in result:
@@ -402,6 +443,10 @@ def convert_show_result_to_snake_case(result):
     if "capacityReservationGroup" in capacity_reservation:
         capacity_reservation["capacity_reservation_group"] = capacity_reservation["capacityReservationGroup"]
         capacity_reservation.pop("capacityReservationGroup")
+    if "disableCapacityReservationAssignment" in capacity_reservation:
+        capacity_reservation["disable_capacity_reservation_assignment"] = \
+            capacity_reservation["disableCapacityReservationAssignment"]
+        capacity_reservation.pop("disableCapacityReservationAssignment")
 
     diagnostics_profile = new_result.get("diagnostics_profile", {}) or {}
     if "bootDiagnostics" in diagnostics_profile:
@@ -413,7 +458,15 @@ def convert_show_result_to_snake_case(result):
         boot_diagnostics["storage_uri"] = boot_diagnostics["storageUri"]
         boot_diagnostics.pop("storageUri")
 
+    flex_profile = new_result.get("flex_profile", {}) or {}
+    if "preferredVMSize" in flex_profile:
+        flex_profile["preferred_vm_size"] = flex_profile["preferredVMSize"]
+        flex_profile.pop("preferredVMSize")
+
     hardware_profile = new_result.get("hardware_profile", {}) or {}
+    if "processorMode" in hardware_profile:
+        hardware_profile["processor_mode"] = hardware_profile["processorMode"]
+        hardware_profile.pop("processorMode")
     if "vmSize" in hardware_profile:
         hardware_profile["vm_size"] = hardware_profile["vmSize"]
         hardware_profile.pop("vmSize")
@@ -671,8 +724,9 @@ def convert_show_result_to_snake_case(result):
         patch_settings["assessment_mode"] = patch_settings["assessmentMode"]
         patch_settings.pop("assessmentMode")
     if "automaticByPlatformSettings" in patch_settings:
-        patch_settings["automatic_by_platform_settings"] = patch_settings["automaticByPlatformSettings"]
-        patch_settings.pop("automaticByPlatformSettings")
+        automatic_by_platform_settings = patch_settings.pop("automaticByPlatformSettings")
+        if automatic_by_platform_settings is not None or "automatic_by_platform_settings" not in patch_settings:
+            patch_settings["automatic_by_platform_settings"] = automatic_by_platform_settings
     if "enableHotpatching" in patch_settings:
         patch_settings["enable_hotpatching"] = patch_settings["enableHotpatching"]
         patch_settings.pop("enableHotpatching")
@@ -789,11 +843,16 @@ def convert_show_result_to_snake_case(result):
     if "inVMAccessControlProfileReferenceId" in imds:
         imds["in_vm_access_control_profile_reference_id"] = imds["inVMAccessControlProfileReferenceId"]
         imds.pop("inVMAccessControlProfileReferenceId")
+    if "useLocalFileRules" in imds:
+        imds["use_local_file_rules"] = imds.pop("useLocalFileRules")
 
     wire_server = proxy_agent_settings.get("wire_server", {}) or {}
     if "inVMAccessControlProfileReferenceId" in wire_server:
         wire_server["in_vm_access_control_profile_reference_id"] = wire_server["inVMAccessControlProfileReferenceId"]
         wire_server.pop("inVMAccessControlProfileReferenceId")
+    if "useLocalFileRules" in wire_server:
+        wire_server["use_local_file_rules"] = wire_server["useLocalFileRules"]
+        wire_server.pop("useLocalFileRules")
 
     uefi_settings = security_profile.get("uefi_settings", {}) or {}
     if "secureBootEnabled" in uefi_settings:

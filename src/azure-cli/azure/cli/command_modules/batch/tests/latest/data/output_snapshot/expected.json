@@ -1,0 +1,5197 @@
+{
+  "batch account identity show -g rg1 -n account1": {
+    "json": {
+      "principalId": "principalId",
+      "tenantId": "tenantId",
+      "type": "SystemAssigned",
+      "userAssignedIdentities": {
+        "key1": {
+          "clientId": "clientId",
+          "principalId": "principalId"
+        }
+      }
+    },
+    "table": [
+      "PrincipalId    TenantId",
+      "-------------  ----------",
+      "principalId    tenantId"
+    ]
+  },
+  "batch account keys list -g rg1 -n account1": {
+    "json": {
+      "accountName": "accountName",
+      "primary": "primary",
+      "secondary": "secondary"
+    },
+    "table": [
+      "Number     Key",
+      "---------  ---------",
+      "Primary    primary",
+      "Secondary  secondary"
+    ]
+  },
+  "batch account keys renew -g rg1 -n account1 --key-name Primary": {
+    "json": {
+      "accountName": "accountName",
+      "primary": "primary",
+      "secondary": "secondary"
+    },
+    "table": [
+      "Number     Key",
+      "---------  ---------",
+      "Primary    primary",
+      "Secondary  secondary"
+    ]
+  },
+  "batch account list -g rg1": {
+    "json": [
+      {
+        "accountEndpoint": "accountEndpoint",
+        "activeJobAndJobScheduleQuota": 10,
+        "allowedAuthenticationModes": [
+          "SharedKey"
+        ],
+        "autoStorage": {
+          "authenticationMode": "StorageKeys",
+          "lastKeySync": "2026-11-01T00:05:00+00:00",
+          "nodeIdentityReference": {
+            "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg5/providers/Microsoft.ManagedIdentity/userAssignedIdentities/identity1"
+          },
+          "storageAccountId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg4/providers/Microsoft.Storage/storageAccounts/storage1"
+        },
+        "dedicatedCoreQuota": 6,
+        "dedicatedCoreQuotaPerVmFamily": [
+          {
+            "coreQuota": 8,
+            "name": "name"
+          }
+        ],
+        "dedicatedCoreQuotaPerVmFamilyEnforced": true,
+        "encryption": {
+          "keySource": "Microsoft.Batch",
+          "keyVaultProperties": {
+            "keyIdentifier": "keyIdentifier"
+          }
+        },
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account1",
+        "identity": {
+          "principalId": "principalId",
+          "tenantId": "tenantId",
+          "type": "SystemAssigned",
+          "userAssignedIdentities": {
+            "key1": {
+              "clientId": "clientId",
+              "principalId": "principalId"
+            }
+          }
+        },
+        "keyVaultReference": {
+          "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg2/providers/Microsoft.KeyVault/vaults/vault1",
+          "resourceGroup": "rg2",
+          "url": "https://vault1.vault.azure.net/"
+        },
+        "location": "location",
+        "lowPriorityCoreQuota": 7,
+        "name": "name",
+        "networkProfile": {
+          "accountAccess": {
+            "defaultAction": "Allow",
+            "ipRules": [
+              {
+                "action": "Allow",
+                "value": "value"
+              }
+            ]
+          },
+          "nodeManagementAccess": {
+            "defaultAction": "Allow",
+            "ipRules": [
+              {
+                "action": "Allow",
+                "value": "value"
+              }
+            ]
+          }
+        },
+        "nodeManagementEndpoint": "nodeManagementEndpoint",
+        "poolAllocationMode": "BatchService",
+        "poolQuota": 9,
+        "privateEndpointConnections": [
+          {
+            "etag": "etag",
+            "groupIds": [
+              "groupIds"
+            ],
+            "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account1/privateEndpointConnections/connection1",
+            "name": "name",
+            "privateEndpoint": {
+              "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg3/providers/Microsoft.Network/privateEndpoints/endpoint1",
+              "resourceGroup": "rg3"
+            },
+            "privateLinkServiceConnectionState": {
+              "actionsRequired": "actionsRequired",
+              "description": "description",
+              "status": "Approved"
+            },
+            "provisioningState": "Creating",
+            "resourceGroup": "rg1",
+            "systemData": {
+              "createdAt": "2026-11-01T00:03:00+00:00",
+              "createdBy": "createdBy",
+              "createdByType": "User",
+              "lastModifiedAt": "2026-11-01T00:04:00+00:00",
+              "lastModifiedBy": "lastModifiedBy",
+              "lastModifiedByType": "User"
+            },
+            "tags": {
+              "key1": "tags"
+            },
+            "type": "type"
+          }
+        ],
+        "provisioningState": "Invalid",
+        "publicNetworkAccess": "Enabled",
+        "resourceGroup": "rg1",
+        "systemData": {
+          "createdAt": "2026-11-01T00:01:00+00:00",
+          "createdBy": "createdBy",
+          "createdByType": "User",
+          "lastModifiedAt": "2026-11-01T00:02:00+00:00",
+          "lastModifiedBy": "lastModifiedBy",
+          "lastModifiedByType": "User"
+        },
+        "tags": {
+          "key1": "tags"
+        },
+        "type": "type"
+      },
+      {
+        "accountEndpoint": null,
+        "activeJobAndJobScheduleQuota": null,
+        "allowedAuthenticationModes": null,
+        "autoStorage": null,
+        "dedicatedCoreQuota": null,
+        "dedicatedCoreQuotaPerVmFamily": null,
+        "dedicatedCoreQuotaPerVmFamilyEnforced": null,
+        "encryption": null,
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account2",
+        "identity": null,
+        "keyVaultReference": null,
+        "location": "westus",
+        "lowPriorityCoreQuota": null,
+        "name": "account2",
+        "networkProfile": null,
+        "nodeManagementEndpoint": null,
+        "poolAllocationMode": null,
+        "poolQuota": null,
+        "privateEndpointConnections": null,
+        "provisioningState": null,
+        "publicNetworkAccess": null,
+        "resourceGroup": "rg1",
+        "systemData": null,
+        "tags": null,
+        "type": null
+      }
+    ],
+    "table": [
+      "Name      Location    Resource Group",
+      "--------  ----------  ----------------",
+      "name      location    rg1",
+      "account2  westus      rg1"
+    ]
+  },
+  "batch account network-profile network-rule list -g rg1 -n account1": {
+    "json": {
+      "accountAccess": {
+        "defaultAction": "Allow",
+        "ipRules": [
+          {
+            "action": "Allow",
+            "value": "value"
+          }
+        ]
+      },
+      "nodeManagementAccess": {
+        "defaultAction": "Allow",
+        "ipRules": [
+          {
+            "action": "Allow",
+            "value": "value"
+          }
+        ]
+      }
+    },
+    "table": [
+      ""
+    ]
+  },
+  "batch account network-profile show -g rg1 -n account1": {
+    "json": {
+      "accountAccess": {
+        "defaultAction": "Allow",
+        "ipRules": [
+          {
+            "action": "Allow",
+            "value": "value"
+          }
+        ]
+      },
+      "nodeManagementAccess": {
+        "defaultAction": "Allow",
+        "ipRules": [
+          {
+            "action": "Allow",
+            "value": "value"
+          }
+        ]
+      }
+    },
+    "table": [
+      ""
+    ]
+  },
+  "batch account outbound-endpoints -g rg1 -n account1": {
+    "json": [
+      {
+        "category": "category",
+        "endpoints": [
+          {
+            "description": "description",
+            "domainName": "domainName",
+            "endpointDetails": [
+              {
+                "port": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "table": [
+      "Category",
+      "----------",
+      "category"
+    ]
+  },
+  "batch account show -g rg1 -n account1": {
+    "json": {
+      "accountEndpoint": "accountEndpoint",
+      "activeJobAndJobScheduleQuota": 10,
+      "allowedAuthenticationModes": [
+        "SharedKey"
+      ],
+      "autoStorage": {
+        "authenticationMode": "StorageKeys",
+        "lastKeySync": "2026-11-01T00:05:00+00:00",
+        "nodeIdentityReference": {
+          "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg5/providers/Microsoft.ManagedIdentity/userAssignedIdentities/identity1"
+        },
+        "storageAccountId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg4/providers/Microsoft.Storage/storageAccounts/storage1"
+      },
+      "dedicatedCoreQuota": 6,
+      "dedicatedCoreQuotaPerVmFamily": [
+        {
+          "coreQuota": 8,
+          "name": "name"
+        }
+      ],
+      "dedicatedCoreQuotaPerVmFamilyEnforced": true,
+      "encryption": {
+        "keySource": "Microsoft.Batch",
+        "keyVaultProperties": {
+          "keyIdentifier": "keyIdentifier"
+        }
+      },
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account1",
+      "identity": {
+        "principalId": "principalId",
+        "tenantId": "tenantId",
+        "type": "SystemAssigned",
+        "userAssignedIdentities": {
+          "key1": {
+            "clientId": "clientId",
+            "principalId": "principalId"
+          }
+        }
+      },
+      "keyVaultReference": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg2/providers/Microsoft.KeyVault/vaults/vault1",
+        "resourceGroup": "rg2",
+        "url": "https://vault1.vault.azure.net/"
+      },
+      "location": "location",
+      "lowPriorityCoreQuota": 7,
+      "name": "name",
+      "networkProfile": {
+        "accountAccess": {
+          "defaultAction": "Allow",
+          "ipRules": [
+            {
+              "action": "Allow",
+              "value": "value"
+            }
+          ]
+        },
+        "nodeManagementAccess": {
+          "defaultAction": "Allow",
+          "ipRules": [
+            {
+              "action": "Allow",
+              "value": "value"
+            }
+          ]
+        }
+      },
+      "nodeManagementEndpoint": "nodeManagementEndpoint",
+      "poolAllocationMode": "BatchService",
+      "poolQuota": 9,
+      "privateEndpointConnections": [
+        {
+          "etag": "etag",
+          "groupIds": [
+            "groupIds"
+          ],
+          "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account1/privateEndpointConnections/connection1",
+          "name": "name",
+          "privateEndpoint": {
+            "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg3/providers/Microsoft.Network/privateEndpoints/endpoint1",
+            "resourceGroup": "rg3"
+          },
+          "privateLinkServiceConnectionState": {
+            "actionsRequired": "actionsRequired",
+            "description": "description",
+            "status": "Approved"
+          },
+          "provisioningState": "Creating",
+          "resourceGroup": "rg1",
+          "systemData": {
+            "createdAt": "2026-11-01T00:03:00+00:00",
+            "createdBy": "createdBy",
+            "createdByType": "User",
+            "lastModifiedAt": "2026-11-01T00:04:00+00:00",
+            "lastModifiedBy": "lastModifiedBy",
+            "lastModifiedByType": "User"
+          },
+          "tags": {
+            "key1": "tags"
+          },
+          "type": "type"
+        }
+      ],
+      "provisioningState": "Invalid",
+      "publicNetworkAccess": "Enabled",
+      "resourceGroup": "rg1",
+      "systemData": {
+        "createdAt": "2026-11-01T00:01:00+00:00",
+        "createdBy": "createdBy",
+        "createdByType": "User",
+        "lastModifiedAt": "2026-11-01T00:02:00+00:00",
+        "lastModifiedBy": "lastModifiedBy",
+        "lastModifiedByType": "User"
+      },
+      "tags": {
+        "key1": "tags"
+      },
+      "type": "type"
+    },
+    "table": [
+      "AccountEndpoint    ActiveJobAndJobScheduleQuota    DedicatedCoreQuota    DedicatedCoreQuotaPerVmFamilyEnforced    Location    LowPriorityCoreQuota    Name    NodeManagementEndpoint    PoolAllocationMode    PoolQuota    ProvisioningState    PublicNetworkAccess    ResourceGroup",
+      "-----------------  ------------------------------  --------------------  ---------------------------------------  ----------  ----------------------  ------  ------------------------  --------------------  -----------  -------------------  ---------------------  ---------------",
+      "accountEndpoint    10                              6                     True                                     location    7                       name    nodeManagementEndpoint    BatchService          9            Invalid              Enabled                rg1"
+    ]
+  },
+  "batch application list -g rg1 -n account1": {
+    "json": [
+      {
+        "allowUpdates": true,
+        "defaultVersion": "defaultVersion",
+        "displayName": "displayName",
+        "etag": "etag",
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account1/applications/app1",
+        "name": "name",
+        "resourceGroup": "rg1",
+        "systemData": {
+          "createdAt": "2026-11-01T00:01:00+00:00",
+          "createdBy": "createdBy",
+          "createdByType": "User",
+          "lastModifiedAt": "2026-11-01T00:02:00+00:00",
+          "lastModifiedBy": "lastModifiedBy",
+          "lastModifiedByType": "User"
+        },
+        "tags": {
+          "key1": "tags"
+        },
+        "type": "type"
+      }
+    ],
+    "table": [
+      "Id                                                                                                                                         Default Version    Allow Updates    Version Count",
+      "-----------------------------------------------------------------------------------------------------------------------------------------  -----------------  ---------------  ---------------",
+      "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account1/applications/app1  defaultVersion     True             0"
+    ]
+  },
+  "batch application package list -g rg1 -n account1 --application-name app1": {
+    "json": [
+      {
+        "etag": "etag",
+        "format": "format",
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account1/applications/app1/versions/1.0",
+        "lastActivationTime": "2026-11-01T00:04:00+00:00",
+        "name": "name",
+        "resourceGroup": "rg1",
+        "state": "Pending",
+        "storageUrl": "storageUrl",
+        "storageUrlExpiry": "2026-11-01T00:03:00+00:00",
+        "systemData": {
+          "createdAt": "2026-11-01T00:01:00+00:00",
+          "createdBy": "createdBy",
+          "createdByType": "User",
+          "lastModifiedAt": "2026-11-01T00:02:00+00:00",
+          "lastModifiedBy": "lastModifiedBy",
+          "lastModifiedByType": "User"
+        },
+        "tags": {
+          "key1": "tags"
+        },
+        "type": "type"
+      }
+    ],
+    "table": [
+      "Format    LastActivationTime         Name    ResourceGroup    State    StorageUrl    StorageUrlExpiry",
+      "--------  -------------------------  ------  ---------------  -------  ------------  -------------------------",
+      "format    2026-11-01T00:04:00+00:00  name    rg1              Pending  storageUrl    2026-11-01T00:03:00+00:00"
+    ]
+  },
+  "batch application package show -g rg1 -n account1 --application-name app1 --version-name 1.0": {
+    "json": {
+      "etag": "etag",
+      "format": "format",
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account1/applications/app1/versions/1.0",
+      "lastActivationTime": "2026-11-01T00:04:00+00:00",
+      "name": "name",
+      "resourceGroup": "rg1",
+      "state": "Pending",
+      "storageUrl": "storageUrl",
+      "storageUrlExpiry": "2026-11-01T00:03:00+00:00",
+      "systemData": {
+        "createdAt": "2026-11-01T00:01:00+00:00",
+        "createdBy": "createdBy",
+        "createdByType": "User",
+        "lastModifiedAt": "2026-11-01T00:02:00+00:00",
+        "lastModifiedBy": "lastModifiedBy",
+        "lastModifiedByType": "User"
+      },
+      "tags": {
+        "key1": "tags"
+      },
+      "type": "type"
+    },
+    "table": [
+      "Format    LastActivationTime         Name    ResourceGroup    State    StorageUrl    StorageUrlExpiry",
+      "--------  -------------------------  ------  ---------------  -------  ------------  -------------------------",
+      "format    2026-11-01T00:04:00+00:00  name    rg1              Pending  storageUrl    2026-11-01T00:03:00+00:00"
+    ]
+  },
+  "batch application show -g rg1 -n account1 --application-name app1": {
+    "json": {
+      "allowUpdates": true,
+      "defaultVersion": "defaultVersion",
+      "displayName": "displayName",
+      "etag": "etag",
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account1/applications/app1",
+      "name": "name",
+      "resourceGroup": "rg1",
+      "systemData": {
+        "createdAt": "2026-11-01T00:01:00+00:00",
+        "createdBy": "createdBy",
+        "createdByType": "User",
+        "lastModifiedAt": "2026-11-01T00:02:00+00:00",
+        "lastModifiedBy": "lastModifiedBy",
+        "lastModifiedByType": "User"
+      },
+      "tags": {
+        "key1": "tags"
+      },
+      "type": "type"
+    },
+    "table": [
+      "AllowUpdates    DefaultVersion    DisplayName    Name    ResourceGroup",
+      "--------------  ----------------  -------------  ------  ---------------",
+      "True            defaultVersion    displayName    name    rg1"
+    ]
+  },
+  "batch application summary list": {
+    "json": [
+      {
+        "displayName": "displayName",
+        "id": "id",
+        "versions": [
+          "versions"
+        ]
+      }
+    ],
+    "table": [
+      "DisplayName",
+      "-------------",
+      "displayName"
+    ]
+  },
+  "batch application summary show --application-id app1": {
+    "json": {
+      "displayName": "displayName",
+      "id": "id",
+      "odata.metadata": "https://test1.westus.batch.azure.com/$metadata#BatchApplication/@Element",
+      "versions": [
+        "versions"
+      ]
+    },
+    "table": [
+      "DisplayName    Odata.metadata",
+      "-------------  ------------------------------------------------------------------------",
+      "displayName    https://test1.westus.batch.azure.com/$metadata#BatchApplication/@Element"
+    ]
+  },
+  "batch job list": {
+    "json": [
+      {
+        "allowTaskPreemption": true,
+        "commonEnvironmentSettings": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "constraints": {
+          "maxTaskRetryCount": 8,
+          "maxWallClockTime": "PT7M"
+        },
+        "creationTime": "2026-11-01T00:02:00Z",
+        "displayName": "displayName",
+        "eTag": "eTag",
+        "executionInfo": {
+          "endTime": "2026-11-01T00:38:00Z",
+          "poolId": "poolId",
+          "schedulingError": {
+            "category": "usererror",
+            "code": "code",
+            "details": [
+              {
+                "name": "name",
+                "value": "value"
+              }
+            ],
+            "message": "message"
+          },
+          "startTime": "2026-11-01T00:37:00Z",
+          "terminateReason": "terminateReason"
+        },
+        "id": "id",
+        "jobManagerTask": {
+          "allowLowPriorityNode": true,
+          "applicationPackageReferences": [
+            {
+              "applicationId": "applicationId",
+              "version": "version"
+            }
+          ],
+          "authenticationTokenSettings": {
+            "access": [
+              "job"
+            ]
+          },
+          "commandLine": "commandLine",
+          "constraints": {
+            "maxTaskRetryCount": 11,
+            "maxWallClockTime": "PT9M",
+            "retentionTime": "PT10M"
+          },
+          "containerSettings": {
+            "containerRunOptions": "containerRunOptions",
+            "imageName": "imageName",
+            "registry": {
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "password": "password",
+              "registryServer": "registryServer",
+              "username": "username"
+            },
+            "workingDirectory": "taskWorkingDirectory"
+          },
+          "displayName": "displayName",
+          "environmentSettings": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "id": "id",
+          "killJobOnCompletion": true,
+          "outputFiles": [
+            {
+              "destination": {
+                "container": {
+                  "containerUrl": "containerUrl",
+                  "identityReference": {
+                    "resourceId": "resourceId"
+                  },
+                  "path": "path",
+                  "uploadHeaders": [
+                    {
+                      "name": "name",
+                      "value": "value"
+                    }
+                  ]
+                }
+              },
+              "filePattern": "filePattern",
+              "uploadOptions": {
+                "uploadCondition": "tasksuccess"
+              }
+            }
+          ],
+          "requiredSlots": 12,
+          "resourceFiles": [
+            {
+              "autoStorageContainerName": "autoStorageContainerName",
+              "blobPrefix": "blobPrefix",
+              "fileMode": "fileMode",
+              "filePath": "filePath",
+              "httpUrl": "httpUrl",
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "storageContainerUrl": "storageContainerUrl"
+            }
+          ],
+          "runExclusive": true,
+          "userIdentity": {
+            "autoUser": {
+              "elevationLevel": "nonadmin",
+              "scope": "task"
+            },
+            "username": "username"
+          }
+        },
+        "jobPreparationTask": {
+          "commandLine": "commandLine",
+          "constraints": {
+            "maxTaskRetryCount": 15,
+            "maxWallClockTime": "PT13M",
+            "retentionTime": "PT14M"
+          },
+          "containerSettings": {
+            "containerRunOptions": "containerRunOptions",
+            "imageName": "imageName",
+            "registry": {
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "password": "password",
+              "registryServer": "registryServer",
+              "username": "username"
+            },
+            "workingDirectory": "taskWorkingDirectory"
+          },
+          "environmentSettings": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "id": "id",
+          "rerunOnNodeRebootAfterSuccess": true,
+          "resourceFiles": [
+            {
+              "autoStorageContainerName": "autoStorageContainerName",
+              "blobPrefix": "blobPrefix",
+              "fileMode": "fileMode",
+              "filePath": "filePath",
+              "httpUrl": "httpUrl",
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "storageContainerUrl": "storageContainerUrl"
+            }
+          ],
+          "userIdentity": {
+            "autoUser": {
+              "elevationLevel": "nonadmin",
+              "scope": "task"
+            },
+            "username": "username"
+          },
+          "waitForSuccess": true
+        },
+        "jobReleaseTask": {
+          "commandLine": "commandLine",
+          "containerSettings": {
+            "containerRunOptions": "containerRunOptions",
+            "imageName": "imageName",
+            "registry": {
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "password": "password",
+              "registryServer": "registryServer",
+              "username": "username"
+            },
+            "workingDirectory": "taskWorkingDirectory"
+          },
+          "environmentSettings": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "id": "id",
+          "maxWallClockTime": "PT16M",
+          "resourceFiles": [
+            {
+              "autoStorageContainerName": "autoStorageContainerName",
+              "blobPrefix": "blobPrefix",
+              "fileMode": "fileMode",
+              "filePath": "filePath",
+              "httpUrl": "httpUrl",
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "storageContainerUrl": "storageContainerUrl"
+            }
+          ],
+          "retentionTime": "PT17M",
+          "userIdentity": {
+            "autoUser": {
+              "elevationLevel": "nonadmin",
+              "scope": "task"
+            },
+            "username": "username"
+          }
+        },
+        "lastModified": "2026-11-01T00:01:00Z",
+        "maxParallelTasks": 6,
+        "metadata": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "networkConfiguration": {
+          "subnetId": "subnetId"
+        },
+        "onAllTasksComplete": "noaction",
+        "onTaskFailure": "noaction",
+        "poolInfo": {
+          "autoPoolSpecification": {
+            "autoPoolIdPrefix": "autoPoolIdPrefix",
+            "keepAlive": true,
+            "pool": {
+              "applicationPackageReferences": [
+                {
+                  "applicationId": "applicationId",
+                  "version": "version"
+                }
+              ],
+              "autoScaleEvaluationInterval": "PT25M",
+              "autoScaleFormula": "autoScaleFormula",
+              "displayName": "displayName",
+              "enableAutoScale": true,
+              "enableInterNodeCommunication": true,
+              "metadata": [
+                {
+                  "name": "name",
+                  "value": "value"
+                }
+              ],
+              "mountConfiguration": [
+                {
+                  "azureBlobFileSystemConfiguration": {
+                    "accountKey": "accountKey",
+                    "accountName": "accountName",
+                    "blobfuseOptions": "blobfuseOptions",
+                    "containerName": "containerName",
+                    "identityReference": {
+                      "resourceId": "resourceId"
+                    },
+                    "relativeMountPath": "relativeMountPath",
+                    "sasKey": "sasKey"
+                  },
+                  "azureFileShareConfiguration": {
+                    "accountKey": "accountKey",
+                    "accountName": "accountName",
+                    "azureFileUrl": "azureFileUrl",
+                    "mountOptions": "mountOptions",
+                    "relativeMountPath": "relativeMountPath"
+                  },
+                  "cifsMountConfiguration": {
+                    "mountOptions": "mountOptions",
+                    "password": "password",
+                    "relativeMountPath": "relativeMountPath",
+                    "source": "source",
+                    "username": "username"
+                  },
+                  "nfsMountConfiguration": {
+                    "mountOptions": "mountOptions",
+                    "relativeMountPath": "relativeMountPath",
+                    "source": "source"
+                  }
+                }
+              ],
+              "networkConfiguration": {
+                "dynamicVnetAssignmentScope": "none",
+                "enableAcceleratedNetworking": true,
+                "endpointConfiguration": {
+                  "inboundNatPools": [
+                    {
+                      "backendPort": 26,
+                      "frontendPortRangeEnd": 28,
+                      "frontendPortRangeStart": 27,
+                      "name": "name",
+                      "networkSecurityGroupRules": [
+                        {
+                          "access": "allow",
+                          "priority": 29,
+                          "sourceAddressPrefix": "sourceAddressPrefix",
+                          "sourcePortRanges": [
+                            "sourcePortRanges"
+                          ]
+                        }
+                      ],
+                      "protocol": "tcp"
+                    }
+                  ]
+                },
+                "publicIpAddressConfiguration": {
+                  "ipAddressIds": [
+                    "ipAddressIds"
+                  ],
+                  "provision": "batchmanaged"
+                },
+                "subnetId": "subnetId"
+              },
+              "resizeTimeout": "PT22M",
+              "startTask": {
+                "commandLine": "commandLine",
+                "containerSettings": {
+                  "containerRunOptions": "containerRunOptions",
+                  "imageName": "imageName",
+                  "registry": {
+                    "identityReference": {
+                      "resourceId": "resourceId"
+                    },
+                    "password": "password",
+                    "registryServer": "registryServer",
+                    "username": "username"
+                  },
+                  "workingDirectory": "taskWorkingDirectory"
+                },
+                "environmentSettings": [
+                  {
+                    "name": "name",
+                    "value": "value"
+                  }
+                ],
+                "maxTaskRetryCount": 30,
+                "resourceFiles": [
+                  {
+                    "autoStorageContainerName": "autoStorageContainerName",
+                    "blobPrefix": "blobPrefix",
+                    "fileMode": "fileMode",
+                    "filePath": "filePath",
+                    "httpUrl": "httpUrl",
+                    "identityReference": {
+                      "resourceId": "resourceId"
+                    },
+                    "storageContainerUrl": "storageContainerUrl"
+                  }
+                ],
+                "userIdentity": {
+                  "autoUser": {
+                    "elevationLevel": "nonadmin",
+                    "scope": "task"
+                  },
+                  "username": "username"
+                },
+                "waitForSuccess": true
+              },
+              "targetDedicatedNodes": 23,
+              "targetLowPriorityNodes": 24,
+              "taskSchedulingPolicy": {
+                "nodeFillType": "spread"
+              },
+              "taskSlotsPerNode": 21,
+              "upgradePolicy": {
+                "automaticOsUpgradePolicy": {
+                  "disableAutomaticRollback": true,
+                  "enableAutomaticOsUpgrade": true,
+                  "osRollingUpgradeDeferral": true,
+                  "useRollingUpgradePolicy": true
+                },
+                "mode": "automatic",
+                "rollingUpgradePolicy": {
+                  "enableCrossZoneUpgrade": true,
+                  "maxBatchInstancePercent": 33,
+                  "maxUnhealthyInstancePercent": 34,
+                  "maxUnhealthyUpgradedInstancePercent": 35,
+                  "pauseTimeBetweenBatches": "PT36M",
+                  "prioritizeUnhealthyInstances": true,
+                  "rollbackFailedInstancesOnPolicyBreach": true
+                }
+              },
+              "userAccounts": [
+                {
+                  "elevationLevel": "nonadmin",
+                  "linuxUserConfiguration": {
+                    "gid": 32,
+                    "sshPrivateKey": "sshPrivateKey",
+                    "uid": 31
+                  },
+                  "name": "name",
+                  "password": "password",
+                  "windowsUserConfiguration": {
+                    "loginMode": "batch"
+                  }
+                }
+              ],
+              "virtualMachineConfiguration": {
+                "containerConfiguration": {
+                  "containerImageNames": [
+                    "containerImageNames"
+                  ],
+                  "containerRegistries": [
+                    {
+                      "identityReference": {
+                        "resourceId": "resourceId"
+                      },
+                      "password": "password",
+                      "registryServer": "registryServer",
+                      "username": "username"
+                    }
+                  ],
+                  "type": "dockerCompatible"
+                },
+                "dataDisks": [
+                  {
+                    "caching": "none",
+                    "diskSizeGb": 19,
+                    "logicalUnitNumber": 18,
+                    "storageAccountType": "standard_lrs"
+                  }
+                ],
+                "diskEncryptionConfiguration": {
+                  "targets": [
+                    "osdisk"
+                  ]
+                },
+                "extensions": [
+                  {
+                    "autoUpgradeMinorVersion": true,
+                    "enableAutomaticUpgrade": true,
+                    "name": "name",
+                    "protectedSettings": {
+                      "key1": "protectedSettings"
+                    },
+                    "provisionAfterExtensions": [
+                      "provisionAfterExtensions"
+                    ],
+                    "publisher": "publisher",
+                    "settings": {
+                      "key1": "settings"
+                    },
+                    "type": "type",
+                    "typeHandlerVersion": "typeHandlerVersion"
+                  }
+                ],
+                "imageReference": {
+                  "exactVersion": "exactVersion",
+                  "offer": "offer",
+                  "publisher": "publisher",
+                  "sku": "sku",
+                  "version": "version",
+                  "virtualMachineImageId": "virtualMachineImageId"
+                },
+                "licenseType": "licenseType",
+                "nodeAgentSkuId": "nodeAgentSKUId",
+                "nodePlacementConfiguration": {
+                  "policy": "regional"
+                },
+                "osDisk": {
+                  "caching": "none",
+                  "diskSizeGb": 20,
+                  "ephemeralOsDiskSettings": {
+                    "placement": "cachedisk"
+                  },
+                  "managedDisk": {
+                    "storageAccountType": "standard_lrs"
+                  },
+                  "writeAcceleratorEnabled": true
+                },
+                "securityProfile": {
+                  "encryptionAtHost": true,
+                  "securityType": "trustedLaunch",
+                  "uefiSettings": {
+                    "secureBootEnabled": true,
+                    "vTpmEnabled": true
+                  }
+                },
+                "serviceArtifactReference": {
+                  "id": "id"
+                },
+                "windowsConfiguration": {
+                  "enableAutomaticUpdates": true
+                }
+              },
+              "vmSize": "vmSize"
+            },
+            "poolLifetimeOption": "jobschedule"
+          },
+          "poolId": "poolId"
+        },
+        "previousState": "active",
+        "previousStateTransitionTime": "2026-11-01T00:04:00Z",
+        "priority": 5,
+        "state": "active",
+        "stateTransitionTime": "2026-11-01T00:03:00Z",
+        "stats": {
+          "kernelCpuTime": "PT42M",
+          "lastUpdateTime": "2026-11-01T00:40:00Z",
+          "numFailedTasks": 49,
+          "numSucceededTasks": 48,
+          "numTaskRetries": 50,
+          "readIoGiB": 46.5,
+          "readIops": 44,
+          "startTime": "2026-11-01T00:39:00Z",
+          "url": "url",
+          "userCpuTime": "PT41M",
+          "waitTime": "PT51M",
+          "wallClockTime": "PT43M",
+          "writeIoGiB": 47.5,
+          "writeIops": 45
+        },
+        "url": "url",
+        "usesTaskDependencies": true
+      }
+    ],
+    "table": [
+      "Job Id    State    Previous State    Execution Pool",
+      "--------  -------  ----------------  ----------------",
+      "id        active   active            poolId"
+    ]
+  },
+  "batch job prep-release-status list --job-id job1": {
+    "json": [
+      {
+        "jobPreparationTaskExecutionInfo": {
+          "containerInfo": {
+            "containerId": "containerId",
+            "error": "error",
+            "state": "state"
+          },
+          "endTime": "2026-11-01T00:02:00Z",
+          "exitCode": 3,
+          "failureInfo": {
+            "category": "usererror",
+            "code": "code",
+            "details": [
+              {
+                "name": "name",
+                "value": "value"
+              }
+            ],
+            "message": "message"
+          },
+          "lastRetryTime": "2026-11-01T00:05:00Z",
+          "result": "success",
+          "retryCount": 4,
+          "startTime": "2026-11-01T00:01:00Z",
+          "state": "running",
+          "taskRootDirectory": "taskRootDirectory",
+          "taskRootDirectoryUrl": "taskRootDirectoryUrl"
+        },
+        "jobReleaseTaskExecutionInfo": {
+          "containerInfo": {
+            "containerId": "containerId",
+            "error": "error",
+            "state": "state"
+          },
+          "endTime": "2026-11-01T00:07:00Z",
+          "exitCode": 8,
+          "failureInfo": {
+            "category": "usererror",
+            "code": "code",
+            "details": [
+              {
+                "name": "name",
+                "value": "value"
+              }
+            ],
+            "message": "message"
+          },
+          "result": "success",
+          "startTime": "2026-11-01T00:06:00Z",
+          "state": "running",
+          "taskRootDirectory": "taskRootDirectory",
+          "taskRootDirectoryUrl": "taskRootDirectoryUrl"
+        },
+        "nodeId": "nodeId",
+        "nodeUrl": "nodeUrl",
+        "poolId": "poolId"
+      }
+    ],
+    "table": [
+      "NodeId    NodeUrl    PoolId",
+      "--------  ---------  --------",
+      "nodeId    nodeUrl    poolId"
+    ]
+  },
+  "batch job show --job-id job1": {
+    "json": {
+      "allowTaskPreemption": true,
+      "commonEnvironmentSettings": [
+        {
+          "name": "name",
+          "value": "value"
+        }
+      ],
+      "constraints": {
+        "maxTaskRetryCount": 8,
+        "maxWallClockTime": "PT7M"
+      },
+      "creationTime": "2026-11-01T00:02:00Z",
+      "displayName": "displayName",
+      "eTag": "eTag",
+      "executionInfo": {
+        "endTime": "2026-11-01T00:38:00Z",
+        "poolId": "poolId",
+        "schedulingError": {
+          "category": "usererror",
+          "code": "code",
+          "details": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "message": "message"
+        },
+        "startTime": "2026-11-01T00:37:00Z",
+        "terminateReason": "terminateReason"
+      },
+      "id": "id",
+      "jobManagerTask": {
+        "allowLowPriorityNode": true,
+        "applicationPackageReferences": [
+          {
+            "applicationId": "applicationId",
+            "version": "version"
+          }
+        ],
+        "authenticationTokenSettings": {
+          "access": [
+            "job"
+          ]
+        },
+        "commandLine": "commandLine",
+        "constraints": {
+          "maxTaskRetryCount": 11,
+          "maxWallClockTime": "PT9M",
+          "retentionTime": "PT10M"
+        },
+        "containerSettings": {
+          "containerRunOptions": "containerRunOptions",
+          "imageName": "imageName",
+          "registry": {
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "password": "password",
+            "registryServer": "registryServer",
+            "username": "username"
+          },
+          "workingDirectory": "taskWorkingDirectory"
+        },
+        "displayName": "displayName",
+        "environmentSettings": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "id": "id",
+        "killJobOnCompletion": true,
+        "outputFiles": [
+          {
+            "destination": {
+              "container": {
+                "containerUrl": "containerUrl",
+                "identityReference": {
+                  "resourceId": "resourceId"
+                },
+                "path": "path",
+                "uploadHeaders": [
+                  {
+                    "name": "name",
+                    "value": "value"
+                  }
+                ]
+              }
+            },
+            "filePattern": "filePattern",
+            "uploadOptions": {
+              "uploadCondition": "tasksuccess"
+            }
+          }
+        ],
+        "requiredSlots": 12,
+        "resourceFiles": [
+          {
+            "autoStorageContainerName": "autoStorageContainerName",
+            "blobPrefix": "blobPrefix",
+            "fileMode": "fileMode",
+            "filePath": "filePath",
+            "httpUrl": "httpUrl",
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "storageContainerUrl": "storageContainerUrl"
+          }
+        ],
+        "runExclusive": true,
+        "userIdentity": {
+          "autoUser": {
+            "elevationLevel": "nonadmin",
+            "scope": "task"
+          },
+          "username": "username"
+        }
+      },
+      "jobPreparationTask": {
+        "commandLine": "commandLine",
+        "constraints": {
+          "maxTaskRetryCount": 15,
+          "maxWallClockTime": "PT13M",
+          "retentionTime": "PT14M"
+        },
+        "containerSettings": {
+          "containerRunOptions": "containerRunOptions",
+          "imageName": "imageName",
+          "registry": {
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "password": "password",
+            "registryServer": "registryServer",
+            "username": "username"
+          },
+          "workingDirectory": "taskWorkingDirectory"
+        },
+        "environmentSettings": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "id": "id",
+        "rerunOnNodeRebootAfterSuccess": true,
+        "resourceFiles": [
+          {
+            "autoStorageContainerName": "autoStorageContainerName",
+            "blobPrefix": "blobPrefix",
+            "fileMode": "fileMode",
+            "filePath": "filePath",
+            "httpUrl": "httpUrl",
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "storageContainerUrl": "storageContainerUrl"
+          }
+        ],
+        "userIdentity": {
+          "autoUser": {
+            "elevationLevel": "nonadmin",
+            "scope": "task"
+          },
+          "username": "username"
+        },
+        "waitForSuccess": true
+      },
+      "jobReleaseTask": {
+        "commandLine": "commandLine",
+        "containerSettings": {
+          "containerRunOptions": "containerRunOptions",
+          "imageName": "imageName",
+          "registry": {
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "password": "password",
+            "registryServer": "registryServer",
+            "username": "username"
+          },
+          "workingDirectory": "taskWorkingDirectory"
+        },
+        "environmentSettings": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "id": "id",
+        "maxWallClockTime": "PT16M",
+        "resourceFiles": [
+          {
+            "autoStorageContainerName": "autoStorageContainerName",
+            "blobPrefix": "blobPrefix",
+            "fileMode": "fileMode",
+            "filePath": "filePath",
+            "httpUrl": "httpUrl",
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "storageContainerUrl": "storageContainerUrl"
+          }
+        ],
+        "retentionTime": "PT17M",
+        "userIdentity": {
+          "autoUser": {
+            "elevationLevel": "nonadmin",
+            "scope": "task"
+          },
+          "username": "username"
+        }
+      },
+      "lastModified": "2026-11-01T00:01:00Z",
+      "maxParallelTasks": 6,
+      "metadata": [
+        {
+          "name": "name",
+          "value": "value"
+        }
+      ],
+      "networkConfiguration": {
+        "subnetId": "subnetId"
+      },
+      "odata.metadata": "https://test1.westus.batch.azure.com/$metadata#BatchJob/@Element",
+      "onAllTasksComplete": "noaction",
+      "onTaskFailure": "noaction",
+      "poolInfo": {
+        "autoPoolSpecification": {
+          "autoPoolIdPrefix": "autoPoolIdPrefix",
+          "keepAlive": true,
+          "pool": {
+            "applicationPackageReferences": [
+              {
+                "applicationId": "applicationId",
+                "version": "version"
+              }
+            ],
+            "autoScaleEvaluationInterval": "PT25M",
+            "autoScaleFormula": "autoScaleFormula",
+            "displayName": "displayName",
+            "enableAutoScale": true,
+            "enableInterNodeCommunication": true,
+            "metadata": [
+              {
+                "name": "name",
+                "value": "value"
+              }
+            ],
+            "mountConfiguration": [
+              {
+                "azureBlobFileSystemConfiguration": {
+                  "accountKey": "accountKey",
+                  "accountName": "accountName",
+                  "blobfuseOptions": "blobfuseOptions",
+                  "containerName": "containerName",
+                  "identityReference": {
+                    "resourceId": "resourceId"
+                  },
+                  "relativeMountPath": "relativeMountPath",
+                  "sasKey": "sasKey"
+                },
+                "azureFileShareConfiguration": {
+                  "accountKey": "accountKey",
+                  "accountName": "accountName",
+                  "azureFileUrl": "azureFileUrl",
+                  "mountOptions": "mountOptions",
+                  "relativeMountPath": "relativeMountPath"
+                },
+                "cifsMountConfiguration": {
+                  "mountOptions": "mountOptions",
+                  "password": "password",
+                  "relativeMountPath": "relativeMountPath",
+                  "source": "source",
+                  "username": "username"
+                },
+                "nfsMountConfiguration": {
+                  "mountOptions": "mountOptions",
+                  "relativeMountPath": "relativeMountPath",
+                  "source": "source"
+                }
+              }
+            ],
+            "networkConfiguration": {
+              "dynamicVnetAssignmentScope": "none",
+              "enableAcceleratedNetworking": true,
+              "endpointConfiguration": {
+                "inboundNatPools": [
+                  {
+                    "backendPort": 26,
+                    "frontendPortRangeEnd": 28,
+                    "frontendPortRangeStart": 27,
+                    "name": "name",
+                    "networkSecurityGroupRules": [
+                      {
+                        "access": "allow",
+                        "priority": 29,
+                        "sourceAddressPrefix": "sourceAddressPrefix",
+                        "sourcePortRanges": [
+                          "sourcePortRanges"
+                        ]
+                      }
+                    ],
+                    "protocol": "tcp"
+                  }
+                ]
+              },
+              "publicIpAddressConfiguration": {
+                "ipAddressIds": [
+                  "ipAddressIds"
+                ],
+                "provision": "batchmanaged"
+              },
+              "subnetId": "subnetId"
+            },
+            "resizeTimeout": "PT22M",
+            "startTask": {
+              "commandLine": "commandLine",
+              "containerSettings": {
+                "containerRunOptions": "containerRunOptions",
+                "imageName": "imageName",
+                "registry": {
+                  "identityReference": {
+                    "resourceId": "resourceId"
+                  },
+                  "password": "password",
+                  "registryServer": "registryServer",
+                  "username": "username"
+                },
+                "workingDirectory": "taskWorkingDirectory"
+              },
+              "environmentSettings": [
+                {
+                  "name": "name",
+                  "value": "value"
+                }
+              ],
+              "maxTaskRetryCount": 30,
+              "resourceFiles": [
+                {
+                  "autoStorageContainerName": "autoStorageContainerName",
+                  "blobPrefix": "blobPrefix",
+                  "fileMode": "fileMode",
+                  "filePath": "filePath",
+                  "httpUrl": "httpUrl",
+                  "identityReference": {
+                    "resourceId": "resourceId"
+                  },
+                  "storageContainerUrl": "storageContainerUrl"
+                }
+              ],
+              "userIdentity": {
+                "autoUser": {
+                  "elevationLevel": "nonadmin",
+                  "scope": "task"
+                },
+                "username": "username"
+              },
+              "waitForSuccess": true
+            },
+            "targetDedicatedNodes": 23,
+            "targetLowPriorityNodes": 24,
+            "taskSchedulingPolicy": {
+              "nodeFillType": "spread"
+            },
+            "taskSlotsPerNode": 21,
+            "upgradePolicy": {
+              "automaticOsUpgradePolicy": {
+                "disableAutomaticRollback": true,
+                "enableAutomaticOsUpgrade": true,
+                "osRollingUpgradeDeferral": true,
+                "useRollingUpgradePolicy": true
+              },
+              "mode": "automatic",
+              "rollingUpgradePolicy": {
+                "enableCrossZoneUpgrade": true,
+                "maxBatchInstancePercent": 33,
+                "maxUnhealthyInstancePercent": 34,
+                "maxUnhealthyUpgradedInstancePercent": 35,
+                "pauseTimeBetweenBatches": "PT36M",
+                "prioritizeUnhealthyInstances": true,
+                "rollbackFailedInstancesOnPolicyBreach": true
+              }
+            },
+            "userAccounts": [
+              {
+                "elevationLevel": "nonadmin",
+                "linuxUserConfiguration": {
+                  "gid": 32,
+                  "sshPrivateKey": "sshPrivateKey",
+                  "uid": 31
+                },
+                "name": "name",
+                "password": "password",
+                "windowsUserConfiguration": {
+                  "loginMode": "batch"
+                }
+              }
+            ],
+            "virtualMachineConfiguration": {
+              "containerConfiguration": {
+                "containerImageNames": [
+                  "containerImageNames"
+                ],
+                "containerRegistries": [
+                  {
+                    "identityReference": {
+                      "resourceId": "resourceId"
+                    },
+                    "password": "password",
+                    "registryServer": "registryServer",
+                    "username": "username"
+                  }
+                ],
+                "type": "dockerCompatible"
+              },
+              "dataDisks": [
+                {
+                  "caching": "none",
+                  "diskSizeGb": 19,
+                  "logicalUnitNumber": 18,
+                  "storageAccountType": "standard_lrs"
+                }
+              ],
+              "diskEncryptionConfiguration": {
+                "targets": [
+                  "osdisk"
+                ]
+              },
+              "extensions": [
+                {
+                  "autoUpgradeMinorVersion": true,
+                  "enableAutomaticUpgrade": true,
+                  "name": "name",
+                  "protectedSettings": {
+                    "key1": "protectedSettings"
+                  },
+                  "provisionAfterExtensions": [
+                    "provisionAfterExtensions"
+                  ],
+                  "publisher": "publisher",
+                  "settings": {
+                    "key1": "settings"
+                  },
+                  "type": "type",
+                  "typeHandlerVersion": "typeHandlerVersion"
+                }
+              ],
+              "imageReference": {
+                "exactVersion": "exactVersion",
+                "offer": "offer",
+                "publisher": "publisher",
+                "sku": "sku",
+                "version": "version",
+                "virtualMachineImageId": "virtualMachineImageId"
+              },
+              "licenseType": "licenseType",
+              "nodeAgentSkuId": "nodeAgentSKUId",
+              "nodePlacementConfiguration": {
+                "policy": "regional"
+              },
+              "osDisk": {
+                "caching": "none",
+                "diskSizeGb": 20,
+                "ephemeralOsDiskSettings": {
+                  "placement": "cachedisk"
+                },
+                "managedDisk": {
+                  "storageAccountType": "standard_lrs"
+                },
+                "writeAcceleratorEnabled": true
+              },
+              "securityProfile": {
+                "encryptionAtHost": true,
+                "securityType": "trustedLaunch",
+                "uefiSettings": {
+                  "secureBootEnabled": true,
+                  "vTpmEnabled": true
+                }
+              },
+              "serviceArtifactReference": {
+                "id": "id"
+              },
+              "windowsConfiguration": {
+                "enableAutomaticUpdates": true
+              }
+            },
+            "vmSize": "vmSize"
+          },
+          "poolLifetimeOption": "jobschedule"
+        },
+        "poolId": "poolId"
+      },
+      "previousState": "active",
+      "previousStateTransitionTime": "2026-11-01T00:04:00Z",
+      "priority": 5,
+      "state": "active",
+      "stateTransitionTime": "2026-11-01T00:03:00Z",
+      "stats": {
+        "kernelCpuTime": "PT42M",
+        "lastUpdateTime": "2026-11-01T00:40:00Z",
+        "numFailedTasks": 49,
+        "numSucceededTasks": 48,
+        "numTaskRetries": 50,
+        "readIoGiB": 46.5,
+        "readIops": 44,
+        "startTime": "2026-11-01T00:39:00Z",
+        "url": "url",
+        "userCpuTime": "PT41M",
+        "waitTime": "PT51M",
+        "wallClockTime": "PT43M",
+        "writeIoGiB": 47.5,
+        "writeIops": 45
+      },
+      "url": "url",
+      "usesTaskDependencies": true
+    },
+    "table": [
+      "AllowTaskPreemption    CreationTime          DisplayName    ETag    LastModified          MaxParallelTasks    Odata.metadata                                                    OnAllTasksComplete    OnTaskFailure    PreviousState    PreviousStateTransitionTime    Priority    State    StateTransitionTime    Url    UsesTaskDependencies",
+      "---------------------  --------------------  -------------  ------  --------------------  ------------------  ----------------------------------------------------------------  --------------------  ---------------  ---------------  -----------------------------  ----------  -------  ---------------------  -----  ----------------------",
+      "True                   2026-11-01T00:02:00Z  displayName    eTag    2026-11-01T00:01:00Z  6                   https://test1.westus.batch.azure.com/$metadata#BatchJob/@Element  noaction              noaction         active           2026-11-01T00:04:00Z           5           active   2026-11-01T00:03:00Z   url    True"
+    ]
+  },
+  "batch job task-counts show --job-id job1": {
+    "json": {
+      "odata.metadata": "https://test1.westus.batch.azure.com/$metadata#BatchTaskCountsResult/@Element",
+      "taskCounts": {
+        "active": 1,
+        "completed": 3,
+        "failed": 5,
+        "running": 2,
+        "succeeded": 4
+      },
+      "taskSlotCounts": {
+        "active": 6,
+        "completed": 8,
+        "failed": 10,
+        "running": 7,
+        "succeeded": 9
+      }
+    },
+    "table": [
+      "Odata.metadata",
+      "-----------------------------------------------------------------------------",
+      "https://test1.westus.batch.azure.com/$metadata#BatchTaskCountsResult/@Element"
+    ]
+  },
+  "batch job-schedule list": {
+    "json": [
+      {
+        "creationTime": "2026-11-01T00:02:00Z",
+        "displayName": "displayName",
+        "eTag": "eTag",
+        "executionInfo": {
+          "endTime": "2026-11-01T00:42:00Z",
+          "nextRunTime": "2026-11-01T00:41:00Z",
+          "recentJob": {
+            "id": "id",
+            "url": "url"
+          }
+        },
+        "id": "id",
+        "jobSpecification": {
+          "allowTaskPreemption": true,
+          "commonEnvironmentSettings": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "constraints": {
+            "maxTaskRetryCount": 12,
+            "maxWallClockTime": "PT11M"
+          },
+          "displayName": "displayName",
+          "jobManagerTask": {
+            "allowLowPriorityNode": true,
+            "applicationPackageReferences": [
+              {
+                "applicationId": "applicationId",
+                "version": "version"
+              }
+            ],
+            "authenticationTokenSettings": {
+              "access": [
+                "job"
+              ]
+            },
+            "commandLine": "commandLine",
+            "constraints": {
+              "maxTaskRetryCount": 15,
+              "maxWallClockTime": "PT13M",
+              "retentionTime": "PT14M"
+            },
+            "containerSettings": {
+              "containerRunOptions": "containerRunOptions",
+              "imageName": "imageName",
+              "registry": {
+                "identityReference": {
+                  "resourceId": "resourceId"
+                },
+                "password": "password",
+                "registryServer": "registryServer",
+                "username": "username"
+              },
+              "workingDirectory": "taskWorkingDirectory"
+            },
+            "displayName": "displayName",
+            "environmentSettings": [
+              {
+                "name": "name",
+                "value": "value"
+              }
+            ],
+            "id": "id",
+            "killJobOnCompletion": true,
+            "outputFiles": [
+              {
+                "destination": {
+                  "container": {
+                    "containerUrl": "containerUrl",
+                    "identityReference": {
+                      "resourceId": "resourceId"
+                    },
+                    "path": "path",
+                    "uploadHeaders": [
+                      {
+                        "name": "name",
+                        "value": "value"
+                      }
+                    ]
+                  }
+                },
+                "filePattern": "filePattern",
+                "uploadOptions": {
+                  "uploadCondition": "tasksuccess"
+                }
+              }
+            ],
+            "requiredSlots": 16,
+            "resourceFiles": [
+              {
+                "autoStorageContainerName": "autoStorageContainerName",
+                "blobPrefix": "blobPrefix",
+                "fileMode": "fileMode",
+                "filePath": "filePath",
+                "httpUrl": "httpUrl",
+                "identityReference": {
+                  "resourceId": "resourceId"
+                },
+                "storageContainerUrl": "storageContainerUrl"
+              }
+            ],
+            "runExclusive": true,
+            "userIdentity": {
+              "autoUser": {
+                "elevationLevel": "nonadmin",
+                "scope": "task"
+              },
+              "username": "username"
+            }
+          },
+          "jobPreparationTask": {
+            "commandLine": "commandLine",
+            "constraints": {
+              "maxTaskRetryCount": 19,
+              "maxWallClockTime": "PT17M",
+              "retentionTime": "PT18M"
+            },
+            "containerSettings": {
+              "containerRunOptions": "containerRunOptions",
+              "imageName": "imageName",
+              "registry": {
+                "identityReference": {
+                  "resourceId": "resourceId"
+                },
+                "password": "password",
+                "registryServer": "registryServer",
+                "username": "username"
+              },
+              "workingDirectory": "taskWorkingDirectory"
+            },
+            "environmentSettings": [
+              {
+                "name": "name",
+                "value": "value"
+              }
+            ],
+            "id": "id",
+            "rerunOnNodeRebootAfterSuccess": true,
+            "resourceFiles": [
+              {
+                "autoStorageContainerName": "autoStorageContainerName",
+                "blobPrefix": "blobPrefix",
+                "fileMode": "fileMode",
+                "filePath": "filePath",
+                "httpUrl": "httpUrl",
+                "identityReference": {
+                  "resourceId": "resourceId"
+                },
+                "storageContainerUrl": "storageContainerUrl"
+              }
+            ],
+            "userIdentity": {
+              "autoUser": {
+                "elevationLevel": "nonadmin",
+                "scope": "task"
+              },
+              "username": "username"
+            },
+            "waitForSuccess": true
+          },
+          "jobReleaseTask": {
+            "commandLine": "commandLine",
+            "containerSettings": {
+              "containerRunOptions": "containerRunOptions",
+              "imageName": "imageName",
+              "registry": {
+                "identityReference": {
+                  "resourceId": "resourceId"
+                },
+                "password": "password",
+                "registryServer": "registryServer",
+                "username": "username"
+              },
+              "workingDirectory": "taskWorkingDirectory"
+            },
+            "environmentSettings": [
+              {
+                "name": "name",
+                "value": "value"
+              }
+            ],
+            "id": "id",
+            "maxWallClockTime": "PT20M",
+            "resourceFiles": [
+              {
+                "autoStorageContainerName": "autoStorageContainerName",
+                "blobPrefix": "blobPrefix",
+                "fileMode": "fileMode",
+                "filePath": "filePath",
+                "httpUrl": "httpUrl",
+                "identityReference": {
+                  "resourceId": "resourceId"
+                },
+                "storageContainerUrl": "storageContainerUrl"
+              }
+            ],
+            "retentionTime": "PT21M",
+            "userIdentity": {
+              "autoUser": {
+                "elevationLevel": "nonadmin",
+                "scope": "task"
+              },
+              "username": "username"
+            }
+          },
+          "maxParallelTasks": 10,
+          "metadata": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "networkConfiguration": {
+            "subnetId": "subnetId"
+          },
+          "onAllTasksComplete": "noaction",
+          "onTaskFailure": "noaction",
+          "poolInfo": {
+            "autoPoolSpecification": {
+              "autoPoolIdPrefix": "autoPoolIdPrefix",
+              "keepAlive": true,
+              "pool": {
+                "applicationPackageReferences": [
+                  {
+                    "applicationId": "applicationId",
+                    "version": "version"
+                  }
+                ],
+                "autoScaleEvaluationInterval": "PT29M",
+                "autoScaleFormula": "autoScaleFormula",
+                "displayName": "displayName",
+                "enableAutoScale": true,
+                "enableInterNodeCommunication": true,
+                "metadata": [
+                  {
+                    "name": "name",
+                    "value": "value"
+                  }
+                ],
+                "mountConfiguration": [
+                  {
+                    "azureBlobFileSystemConfiguration": {
+                      "accountKey": "accountKey",
+                      "accountName": "accountName",
+                      "blobfuseOptions": "blobfuseOptions",
+                      "containerName": "containerName",
+                      "identityReference": {
+                        "resourceId": "resourceId"
+                      },
+                      "relativeMountPath": "relativeMountPath",
+                      "sasKey": "sasKey"
+                    },
+                    "azureFileShareConfiguration": {
+                      "accountKey": "accountKey",
+                      "accountName": "accountName",
+                      "azureFileUrl": "azureFileUrl",
+                      "mountOptions": "mountOptions",
+                      "relativeMountPath": "relativeMountPath"
+                    },
+                    "cifsMountConfiguration": {
+                      "mountOptions": "mountOptions",
+                      "password": "password",
+                      "relativeMountPath": "relativeMountPath",
+                      "source": "source",
+                      "username": "username"
+                    },
+                    "nfsMountConfiguration": {
+                      "mountOptions": "mountOptions",
+                      "relativeMountPath": "relativeMountPath",
+                      "source": "source"
+                    }
+                  }
+                ],
+                "networkConfiguration": {
+                  "dynamicVnetAssignmentScope": "none",
+                  "enableAcceleratedNetworking": true,
+                  "endpointConfiguration": {
+                    "inboundNatPools": [
+                      {
+                        "backendPort": 30,
+                        "frontendPortRangeEnd": 32,
+                        "frontendPortRangeStart": 31,
+                        "name": "name",
+                        "networkSecurityGroupRules": [
+                          {
+                            "access": "allow",
+                            "priority": 33,
+                            "sourceAddressPrefix": "sourceAddressPrefix",
+                            "sourcePortRanges": [
+                              "sourcePortRanges"
+                            ]
+                          }
+                        ],
+                        "protocol": "tcp"
+                      }
+                    ]
+                  },
+                  "publicIpAddressConfiguration": {
+                    "ipAddressIds": [
+                      "ipAddressIds"
+                    ],
+                    "provision": "batchmanaged"
+                  },
+                  "subnetId": "subnetId"
+                },
+                "resizeTimeout": "PT26M",
+                "startTask": {
+                  "commandLine": "commandLine",
+                  "containerSettings": {
+                    "containerRunOptions": "containerRunOptions",
+                    "imageName": "imageName",
+                    "registry": {
+                      "identityReference": {
+                        "resourceId": "resourceId"
+                      },
+                      "password": "password",
+                      "registryServer": "registryServer",
+                      "username": "username"
+                    },
+                    "workingDirectory": "taskWorkingDirectory"
+                  },
+                  "environmentSettings": [
+                    {
+                      "name": "name",
+                      "value": "value"
+                    }
+                  ],
+                  "maxTaskRetryCount": 34,
+                  "resourceFiles": [
+                    {
+                      "autoStorageContainerName": "autoStorageContainerName",
+                      "blobPrefix": "blobPrefix",
+                      "fileMode": "fileMode",
+                      "filePath": "filePath",
+                      "httpUrl": "httpUrl",
+                      "identityReference": {
+                        "resourceId": "resourceId"
+                      },
+                      "storageContainerUrl": "storageContainerUrl"
+                    }
+                  ],
+                  "userIdentity": {
+                    "autoUser": {
+                      "elevationLevel": "nonadmin",
+                      "scope": "task"
+                    },
+                    "username": "username"
+                  },
+                  "waitForSuccess": true
+                },
+                "targetDedicatedNodes": 27,
+                "targetLowPriorityNodes": 28,
+                "taskSchedulingPolicy": {
+                  "nodeFillType": "spread"
+                },
+                "taskSlotsPerNode": 25,
+                "upgradePolicy": {
+                  "automaticOsUpgradePolicy": {
+                    "disableAutomaticRollback": true,
+                    "enableAutomaticOsUpgrade": true,
+                    "osRollingUpgradeDeferral": true,
+                    "useRollingUpgradePolicy": true
+                  },
+                  "mode": "automatic",
+                  "rollingUpgradePolicy": {
+                    "enableCrossZoneUpgrade": true,
+                    "maxBatchInstancePercent": 37,
+                    "maxUnhealthyInstancePercent": 38,
+                    "maxUnhealthyUpgradedInstancePercent": 39,
+                    "pauseTimeBetweenBatches": "PT40M",
+                    "prioritizeUnhealthyInstances": true,
+                    "rollbackFailedInstancesOnPolicyBreach": true
+                  }
+                },
+                "userAccounts": [
+                  {
+                    "elevationLevel": "nonadmin",
+                    "linuxUserConfiguration": {
+                      "gid": 36,
+                      "sshPrivateKey": "sshPrivateKey",
+                      "uid": 35
+                    },
+                    "name": "name",
+                    "password": "password",
+                    "windowsUserConfiguration": {
+                      "loginMode": "batch"
+                    }
+                  }
+                ],
+                "virtualMachineConfiguration": {
+                  "containerConfiguration": {
+                    "containerImageNames": [
+                      "containerImageNames"
+                    ],
+                    "containerRegistries": [
+                      {
+                        "identityReference": {
+                          "resourceId": "resourceId"
+                        },
+                        "password": "password",
+                        "registryServer": "registryServer",
+                        "username": "username"
+                      }
+                    ],
+                    "type": "dockerCompatible"
+                  },
+                  "dataDisks": [
+                    {
+                      "caching": "none",
+                      "diskSizeGb": 23,
+                      "logicalUnitNumber": 22,
+                      "storageAccountType": "standard_lrs"
+                    }
+                  ],
+                  "diskEncryptionConfiguration": {
+                    "targets": [
+                      "osdisk"
+                    ]
+                  },
+                  "extensions": [
+                    {
+                      "autoUpgradeMinorVersion": true,
+                      "enableAutomaticUpgrade": true,
+                      "name": "name",
+                      "protectedSettings": {
+                        "key1": "protectedSettings"
+                      },
+                      "provisionAfterExtensions": [
+                        "provisionAfterExtensions"
+                      ],
+                      "publisher": "publisher",
+                      "settings": {
+                        "key1": "settings"
+                      },
+                      "type": "type",
+                      "typeHandlerVersion": "typeHandlerVersion"
+                    }
+                  ],
+                  "imageReference": {
+                    "exactVersion": "exactVersion",
+                    "offer": "offer",
+                    "publisher": "publisher",
+                    "sku": "sku",
+                    "version": "version",
+                    "virtualMachineImageId": "virtualMachineImageId"
+                  },
+                  "licenseType": "licenseType",
+                  "nodeAgentSkuId": "nodeAgentSKUId",
+                  "nodePlacementConfiguration": {
+                    "policy": "regional"
+                  },
+                  "osDisk": {
+                    "caching": "none",
+                    "diskSizeGb": 24,
+                    "ephemeralOsDiskSettings": {
+                      "placement": "cachedisk"
+                    },
+                    "managedDisk": {
+                      "storageAccountType": "standard_lrs"
+                    },
+                    "writeAcceleratorEnabled": true
+                  },
+                  "securityProfile": {
+                    "encryptionAtHost": true,
+                    "securityType": "trustedLaunch",
+                    "uefiSettings": {
+                      "secureBootEnabled": true,
+                      "vTpmEnabled": true
+                    }
+                  },
+                  "serviceArtifactReference": {
+                    "id": "id"
+                  },
+                  "windowsConfiguration": {
+                    "enableAutomaticUpdates": true
+                  }
+                },
+                "vmSize": "vmSize"
+              },
+              "poolLifetimeOption": "jobschedule"
+            },
+            "poolId": "poolId"
+          },
+          "priority": 9,
+          "usesTaskDependencies": true
+        },
+        "lastModified": "2026-11-01T00:01:00Z",
+        "metadata": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "previousState": "active",
+        "previousStateTransitionTime": "2026-11-01T00:04:00Z",
+        "schedule": {
+          "doNotRunAfter": "2026-11-01T00:06:00Z",
+          "doNotRunUntil": "2026-11-01T00:05:00Z",
+          "recurrenceInterval": "PT8M",
+          "startWindow": "PT7M"
+        },
+        "state": "active",
+        "stateTransitionTime": "2026-11-01T00:03:00Z",
+        "stats": {
+          "kernelCpuTime": "PT46M",
+          "lastUpdateTime": "2026-11-01T00:44:00Z",
+          "numFailedTasks": 53,
+          "numSucceededTasks": 52,
+          "numTaskRetries": 54,
+          "readIoGiB": 50.5,
+          "readIops": 48,
+          "startTime": "2026-11-01T00:43:00Z",
+          "url": "url",
+          "userCpuTime": "PT45M",
+          "waitTime": "PT55M",
+          "wallClockTime": "PT47M",
+          "writeIoGiB": 51.5,
+          "writeIops": 49
+        },
+        "url": "url"
+      }
+    ],
+    "table": [
+      "CreationTime          DisplayName    ETag    LastModified          PreviousState    PreviousStateTransitionTime    State    StateTransitionTime    Url",
+      "--------------------  -------------  ------  --------------------  ---------------  -----------------------------  -------  ---------------------  -----",
+      "2026-11-01T00:02:00Z  displayName    eTag    2026-11-01T00:01:00Z  active           2026-11-01T00:04:00Z           active   2026-11-01T00:03:00Z   url"
+    ]
+  },
+  "batch job-schedule show --job-schedule-id schedule1": {
+    "json": {
+      "creationTime": "2026-11-01T00:02:00Z",
+      "displayName": "displayName",
+      "eTag": "eTag",
+      "executionInfo": {
+        "endTime": "2026-11-01T00:42:00Z",
+        "nextRunTime": "2026-11-01T00:41:00Z",
+        "recentJob": {
+          "id": "id",
+          "url": "url"
+        }
+      },
+      "id": "id",
+      "jobSpecification": {
+        "allowTaskPreemption": true,
+        "commonEnvironmentSettings": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "constraints": {
+          "maxTaskRetryCount": 12,
+          "maxWallClockTime": "PT11M"
+        },
+        "displayName": "displayName",
+        "jobManagerTask": {
+          "allowLowPriorityNode": true,
+          "applicationPackageReferences": [
+            {
+              "applicationId": "applicationId",
+              "version": "version"
+            }
+          ],
+          "authenticationTokenSettings": {
+            "access": [
+              "job"
+            ]
+          },
+          "commandLine": "commandLine",
+          "constraints": {
+            "maxTaskRetryCount": 15,
+            "maxWallClockTime": "PT13M",
+            "retentionTime": "PT14M"
+          },
+          "containerSettings": {
+            "containerRunOptions": "containerRunOptions",
+            "imageName": "imageName",
+            "registry": {
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "password": "password",
+              "registryServer": "registryServer",
+              "username": "username"
+            },
+            "workingDirectory": "taskWorkingDirectory"
+          },
+          "displayName": "displayName",
+          "environmentSettings": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "id": "id",
+          "killJobOnCompletion": true,
+          "outputFiles": [
+            {
+              "destination": {
+                "container": {
+                  "containerUrl": "containerUrl",
+                  "identityReference": {
+                    "resourceId": "resourceId"
+                  },
+                  "path": "path",
+                  "uploadHeaders": [
+                    {
+                      "name": "name",
+                      "value": "value"
+                    }
+                  ]
+                }
+              },
+              "filePattern": "filePattern",
+              "uploadOptions": {
+                "uploadCondition": "tasksuccess"
+              }
+            }
+          ],
+          "requiredSlots": 16,
+          "resourceFiles": [
+            {
+              "autoStorageContainerName": "autoStorageContainerName",
+              "blobPrefix": "blobPrefix",
+              "fileMode": "fileMode",
+              "filePath": "filePath",
+              "httpUrl": "httpUrl",
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "storageContainerUrl": "storageContainerUrl"
+            }
+          ],
+          "runExclusive": true,
+          "userIdentity": {
+            "autoUser": {
+              "elevationLevel": "nonadmin",
+              "scope": "task"
+            },
+            "username": "username"
+          }
+        },
+        "jobPreparationTask": {
+          "commandLine": "commandLine",
+          "constraints": {
+            "maxTaskRetryCount": 19,
+            "maxWallClockTime": "PT17M",
+            "retentionTime": "PT18M"
+          },
+          "containerSettings": {
+            "containerRunOptions": "containerRunOptions",
+            "imageName": "imageName",
+            "registry": {
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "password": "password",
+              "registryServer": "registryServer",
+              "username": "username"
+            },
+            "workingDirectory": "taskWorkingDirectory"
+          },
+          "environmentSettings": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "id": "id",
+          "rerunOnNodeRebootAfterSuccess": true,
+          "resourceFiles": [
+            {
+              "autoStorageContainerName": "autoStorageContainerName",
+              "blobPrefix": "blobPrefix",
+              "fileMode": "fileMode",
+              "filePath": "filePath",
+              "httpUrl": "httpUrl",
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "storageContainerUrl": "storageContainerUrl"
+            }
+          ],
+          "userIdentity": {
+            "autoUser": {
+              "elevationLevel": "nonadmin",
+              "scope": "task"
+            },
+            "username": "username"
+          },
+          "waitForSuccess": true
+        },
+        "jobReleaseTask": {
+          "commandLine": "commandLine",
+          "containerSettings": {
+            "containerRunOptions": "containerRunOptions",
+            "imageName": "imageName",
+            "registry": {
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "password": "password",
+              "registryServer": "registryServer",
+              "username": "username"
+            },
+            "workingDirectory": "taskWorkingDirectory"
+          },
+          "environmentSettings": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "id": "id",
+          "maxWallClockTime": "PT20M",
+          "resourceFiles": [
+            {
+              "autoStorageContainerName": "autoStorageContainerName",
+              "blobPrefix": "blobPrefix",
+              "fileMode": "fileMode",
+              "filePath": "filePath",
+              "httpUrl": "httpUrl",
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "storageContainerUrl": "storageContainerUrl"
+            }
+          ],
+          "retentionTime": "PT21M",
+          "userIdentity": {
+            "autoUser": {
+              "elevationLevel": "nonadmin",
+              "scope": "task"
+            },
+            "username": "username"
+          }
+        },
+        "maxParallelTasks": 10,
+        "metadata": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "networkConfiguration": {
+          "subnetId": "subnetId"
+        },
+        "onAllTasksComplete": "noaction",
+        "onTaskFailure": "noaction",
+        "poolInfo": {
+          "autoPoolSpecification": {
+            "autoPoolIdPrefix": "autoPoolIdPrefix",
+            "keepAlive": true,
+            "pool": {
+              "applicationPackageReferences": [
+                {
+                  "applicationId": "applicationId",
+                  "version": "version"
+                }
+              ],
+              "autoScaleEvaluationInterval": "PT29M",
+              "autoScaleFormula": "autoScaleFormula",
+              "displayName": "displayName",
+              "enableAutoScale": true,
+              "enableInterNodeCommunication": true,
+              "metadata": [
+                {
+                  "name": "name",
+                  "value": "value"
+                }
+              ],
+              "mountConfiguration": [
+                {
+                  "azureBlobFileSystemConfiguration": {
+                    "accountKey": "accountKey",
+                    "accountName": "accountName",
+                    "blobfuseOptions": "blobfuseOptions",
+                    "containerName": "containerName",
+                    "identityReference": {
+                      "resourceId": "resourceId"
+                    },
+                    "relativeMountPath": "relativeMountPath",
+                    "sasKey": "sasKey"
+                  },
+                  "azureFileShareConfiguration": {
+                    "accountKey": "accountKey",
+                    "accountName": "accountName",
+                    "azureFileUrl": "azureFileUrl",
+                    "mountOptions": "mountOptions",
+                    "relativeMountPath": "relativeMountPath"
+                  },
+                  "cifsMountConfiguration": {
+                    "mountOptions": "mountOptions",
+                    "password": "password",
+                    "relativeMountPath": "relativeMountPath",
+                    "source": "source",
+                    "username": "username"
+                  },
+                  "nfsMountConfiguration": {
+                    "mountOptions": "mountOptions",
+                    "relativeMountPath": "relativeMountPath",
+                    "source": "source"
+                  }
+                }
+              ],
+              "networkConfiguration": {
+                "dynamicVnetAssignmentScope": "none",
+                "enableAcceleratedNetworking": true,
+                "endpointConfiguration": {
+                  "inboundNatPools": [
+                    {
+                      "backendPort": 30,
+                      "frontendPortRangeEnd": 32,
+                      "frontendPortRangeStart": 31,
+                      "name": "name",
+                      "networkSecurityGroupRules": [
+                        {
+                          "access": "allow",
+                          "priority": 33,
+                          "sourceAddressPrefix": "sourceAddressPrefix",
+                          "sourcePortRanges": [
+                            "sourcePortRanges"
+                          ]
+                        }
+                      ],
+                      "protocol": "tcp"
+                    }
+                  ]
+                },
+                "publicIpAddressConfiguration": {
+                  "ipAddressIds": [
+                    "ipAddressIds"
+                  ],
+                  "provision": "batchmanaged"
+                },
+                "subnetId": "subnetId"
+              },
+              "resizeTimeout": "PT26M",
+              "startTask": {
+                "commandLine": "commandLine",
+                "containerSettings": {
+                  "containerRunOptions": "containerRunOptions",
+                  "imageName": "imageName",
+                  "registry": {
+                    "identityReference": {
+                      "resourceId": "resourceId"
+                    },
+                    "password": "password",
+                    "registryServer": "registryServer",
+                    "username": "username"
+                  },
+                  "workingDirectory": "taskWorkingDirectory"
+                },
+                "environmentSettings": [
+                  {
+                    "name": "name",
+                    "value": "value"
+                  }
+                ],
+                "maxTaskRetryCount": 34,
+                "resourceFiles": [
+                  {
+                    "autoStorageContainerName": "autoStorageContainerName",
+                    "blobPrefix": "blobPrefix",
+                    "fileMode": "fileMode",
+                    "filePath": "filePath",
+                    "httpUrl": "httpUrl",
+                    "identityReference": {
+                      "resourceId": "resourceId"
+                    },
+                    "storageContainerUrl": "storageContainerUrl"
+                  }
+                ],
+                "userIdentity": {
+                  "autoUser": {
+                    "elevationLevel": "nonadmin",
+                    "scope": "task"
+                  },
+                  "username": "username"
+                },
+                "waitForSuccess": true
+              },
+              "targetDedicatedNodes": 27,
+              "targetLowPriorityNodes": 28,
+              "taskSchedulingPolicy": {
+                "nodeFillType": "spread"
+              },
+              "taskSlotsPerNode": 25,
+              "upgradePolicy": {
+                "automaticOsUpgradePolicy": {
+                  "disableAutomaticRollback": true,
+                  "enableAutomaticOsUpgrade": true,
+                  "osRollingUpgradeDeferral": true,
+                  "useRollingUpgradePolicy": true
+                },
+                "mode": "automatic",
+                "rollingUpgradePolicy": {
+                  "enableCrossZoneUpgrade": true,
+                  "maxBatchInstancePercent": 37,
+                  "maxUnhealthyInstancePercent": 38,
+                  "maxUnhealthyUpgradedInstancePercent": 39,
+                  "pauseTimeBetweenBatches": "PT40M",
+                  "prioritizeUnhealthyInstances": true,
+                  "rollbackFailedInstancesOnPolicyBreach": true
+                }
+              },
+              "userAccounts": [
+                {
+                  "elevationLevel": "nonadmin",
+                  "linuxUserConfiguration": {
+                    "gid": 36,
+                    "sshPrivateKey": "sshPrivateKey",
+                    "uid": 35
+                  },
+                  "name": "name",
+                  "password": "password",
+                  "windowsUserConfiguration": {
+                    "loginMode": "batch"
+                  }
+                }
+              ],
+              "virtualMachineConfiguration": {
+                "containerConfiguration": {
+                  "containerImageNames": [
+                    "containerImageNames"
+                  ],
+                  "containerRegistries": [
+                    {
+                      "identityReference": {
+                        "resourceId": "resourceId"
+                      },
+                      "password": "password",
+                      "registryServer": "registryServer",
+                      "username": "username"
+                    }
+                  ],
+                  "type": "dockerCompatible"
+                },
+                "dataDisks": [
+                  {
+                    "caching": "none",
+                    "diskSizeGb": 23,
+                    "logicalUnitNumber": 22,
+                    "storageAccountType": "standard_lrs"
+                  }
+                ],
+                "diskEncryptionConfiguration": {
+                  "targets": [
+                    "osdisk"
+                  ]
+                },
+                "extensions": [
+                  {
+                    "autoUpgradeMinorVersion": true,
+                    "enableAutomaticUpgrade": true,
+                    "name": "name",
+                    "protectedSettings": {
+                      "key1": "protectedSettings"
+                    },
+                    "provisionAfterExtensions": [
+                      "provisionAfterExtensions"
+                    ],
+                    "publisher": "publisher",
+                    "settings": {
+                      "key1": "settings"
+                    },
+                    "type": "type",
+                    "typeHandlerVersion": "typeHandlerVersion"
+                  }
+                ],
+                "imageReference": {
+                  "exactVersion": "exactVersion",
+                  "offer": "offer",
+                  "publisher": "publisher",
+                  "sku": "sku",
+                  "version": "version",
+                  "virtualMachineImageId": "virtualMachineImageId"
+                },
+                "licenseType": "licenseType",
+                "nodeAgentSkuId": "nodeAgentSKUId",
+                "nodePlacementConfiguration": {
+                  "policy": "regional"
+                },
+                "osDisk": {
+                  "caching": "none",
+                  "diskSizeGb": 24,
+                  "ephemeralOsDiskSettings": {
+                    "placement": "cachedisk"
+                  },
+                  "managedDisk": {
+                    "storageAccountType": "standard_lrs"
+                  },
+                  "writeAcceleratorEnabled": true
+                },
+                "securityProfile": {
+                  "encryptionAtHost": true,
+                  "securityType": "trustedLaunch",
+                  "uefiSettings": {
+                    "secureBootEnabled": true,
+                    "vTpmEnabled": true
+                  }
+                },
+                "serviceArtifactReference": {
+                  "id": "id"
+                },
+                "windowsConfiguration": {
+                  "enableAutomaticUpdates": true
+                }
+              },
+              "vmSize": "vmSize"
+            },
+            "poolLifetimeOption": "jobschedule"
+          },
+          "poolId": "poolId"
+        },
+        "priority": 9,
+        "usesTaskDependencies": true
+      },
+      "lastModified": "2026-11-01T00:01:00Z",
+      "metadata": [
+        {
+          "name": "name",
+          "value": "value"
+        }
+      ],
+      "odata.metadata": "https://test1.westus.batch.azure.com/$metadata#BatchJobSchedule/@Element",
+      "previousState": "active",
+      "previousStateTransitionTime": "2026-11-01T00:04:00Z",
+      "schedule": {
+        "doNotRunAfter": "2026-11-01T00:06:00Z",
+        "doNotRunUntil": "2026-11-01T00:05:00Z",
+        "recurrenceInterval": "PT8M",
+        "startWindow": "PT7M"
+      },
+      "state": "active",
+      "stateTransitionTime": "2026-11-01T00:03:00Z",
+      "stats": {
+        "kernelCpuTime": "PT46M",
+        "lastUpdateTime": "2026-11-01T00:44:00Z",
+        "numFailedTasks": 53,
+        "numSucceededTasks": 52,
+        "numTaskRetries": 54,
+        "readIoGiB": 50.5,
+        "readIops": 48,
+        "startTime": "2026-11-01T00:43:00Z",
+        "url": "url",
+        "userCpuTime": "PT45M",
+        "waitTime": "PT55M",
+        "wallClockTime": "PT47M",
+        "writeIoGiB": 51.5,
+        "writeIops": 49
+      },
+      "url": "url"
+    },
+    "table": [
+      "CreationTime          DisplayName    ETag    LastModified          Odata.metadata                                                            PreviousState    PreviousStateTransitionTime    State    StateTransitionTime    Url",
+      "--------------------  -------------  ------  --------------------  ------------------------------------------------------------------------  ---------------  -----------------------------  -------  ---------------------  -----",
+      "2026-11-01T00:02:00Z  displayName    eTag    2026-11-01T00:01:00Z  https://test1.westus.batch.azure.com/$metadata#BatchJobSchedule/@Element  active           2026-11-01T00:04:00Z           active   2026-11-01T00:03:00Z   url"
+    ]
+  },
+  "batch location list-skus -l westus": {
+    "json": [
+      {
+        "batchSupportEndOfLife": "2026-11-01T00:01:00+00:00",
+        "capabilities": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "familyName": "familyName",
+        "name": "name"
+      }
+    ],
+    "table": [
+      "BatchSupportEndOfLife      FamilyName    Name",
+      "-------------------------  ------------  ------",
+      "2026-11-01T00:01:00+00:00  familyName    name"
+    ]
+  },
+  "batch location quotas show -l westus": {
+    "json": {
+      "accountQuota": 1
+    },
+    "table": [
+      "AccountQuota",
+      "--------------",
+      "1"
+    ]
+  },
+  "batch node file list --pool-id pool1 --node-id node1": {
+    "json": [
+      {
+        "isDirectory": true,
+        "name": "name",
+        "properties": {
+          "contentLength": 3,
+          "contentType": "contentType",
+          "creationTime": "2026-11-01T00:01:00Z",
+          "fileMode": "fileMode",
+          "lastModified": "2026-11-01T00:02:00Z"
+        },
+        "url": "url"
+      }
+    ],
+    "table": [
+      "IsDirectory    Name    Url",
+      "-------------  ------  -----",
+      "True           name    url"
+    ]
+  },
+  "batch node file show --pool-id pool1 --node-id node1 --file-path stdout.txt": {
+    "json": {
+      "contentLength": 17,
+      "contentType": "text/plain",
+      "creationTime": "2026-11-17T08:00:00+00:00",
+      "fileMode": "0o100644",
+      "isDirectory": false,
+      "lastModified": "2026-11-17T09:30:00+00:00",
+      "url": "https://test1.westus.batch.azure.com/jobs/job1/tasks/task1/files/stdout.txt"
+    },
+    "table": [
+      "ContentLength    ContentType    CreationTime               FileMode    IsDirectory    LastModified               Url",
+      "---------------  -------------  -------------------------  ----------  -------------  -------------------------  ---------------------------------------------------------------------------",
+      "17               text/plain     2026-11-17T08:00:00+00:00  0o100644    False          2026-11-17T09:30:00+00:00  https://test1.westus.batch.azure.com/jobs/job1/tasks/task1/files/stdout.txt"
+    ]
+  },
+  "batch node list --pool-id pool1": {
+    "json": [
+      {
+        "affinityId": "affinityId",
+        "allocationTime": "2026-11-01T00:03:00Z",
+        "endpointConfiguration": {
+          "inboundEndpoints": [
+            {
+              "backendPort": 23,
+              "frontendPort": 22,
+              "name": "name",
+              "protocol": "tcp",
+              "publicFQDN": "publicFQDN",
+              "publicIpAddress": "publicIPAddress"
+            }
+          ]
+        },
+        "errors": [
+          {
+            "code": "code",
+            "errorDetails": [
+              {
+                "name": "name",
+                "value": "value"
+              }
+            ],
+            "message": "message"
+          }
+        ],
+        "id": "id",
+        "ipAddress": "ipAddress",
+        "isDedicated": true,
+        "lastBootTime": "2026-11-01T00:02:00Z",
+        "nodeAgentInfo": {
+          "lastUpdateTime": "2026-11-01T00:24:00Z",
+          "version": "version"
+        },
+        "recentTasks": [
+          {
+            "executionInfo": {
+              "containerInfo": {
+                "containerId": "containerId",
+                "error": "error",
+                "state": "state"
+              },
+              "endTime": "2026-11-01T00:10:00+00:00",
+              "exitCode": 11,
+              "failureInfo": {
+                "category": "usererror",
+                "code": "code",
+                "details": [
+                  {
+                    "name": "name",
+                    "value": "value"
+                  }
+                ],
+                "message": "message"
+              },
+              "lastRequeueTime": "2026-11-01T00:15:00+00:00",
+              "lastRetryTime": "2026-11-01T00:13:00+00:00",
+              "requeueCount": 14,
+              "result": "success",
+              "retryCount": 12,
+              "startTime": "2026-11-01T00:09:00+00:00"
+            },
+            "jobId": "jobId",
+            "subtaskId": 8,
+            "taskId": "taskId",
+            "taskState": "active",
+            "taskUrl": "taskUrl"
+          }
+        ],
+        "runningTaskSlotsCount": 6,
+        "runningTasksCount": 5,
+        "schedulingState": "enabled",
+        "startTask": {
+          "commandLine": "commandLine",
+          "containerSettings": {
+            "containerRunOptions": "containerRunOptions",
+            "imageName": "imageName",
+            "registry": {
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "password": "password",
+              "registryServer": "registryServer",
+              "username": "username"
+            },
+            "workingDirectory": "taskWorkingDirectory"
+          },
+          "environmentSettings": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "maxTaskRetryCount": 16,
+          "resourceFiles": [
+            {
+              "autoStorageContainerName": "autoStorageContainerName",
+              "blobPrefix": "blobPrefix",
+              "fileMode": "fileMode",
+              "filePath": "filePath",
+              "httpUrl": "httpUrl",
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "storageContainerUrl": "storageContainerUrl"
+            }
+          ],
+          "userIdentity": {
+            "autoUser": {
+              "elevationLevel": "nonadmin",
+              "scope": "task"
+            },
+            "username": "username"
+          },
+          "waitForSuccess": true
+        },
+        "startTaskInfo": {
+          "containerInfo": {
+            "containerId": "containerId",
+            "error": "error",
+            "state": "state"
+          },
+          "endTime": "2026-11-01T00:18:00Z",
+          "exitCode": 19,
+          "failureInfo": {
+            "category": "usererror",
+            "code": "code",
+            "details": [
+              {
+                "name": "name",
+                "value": "value"
+              }
+            ],
+            "message": "message"
+          },
+          "lastRetryTime": "2026-11-01T00:21:00Z",
+          "result": "success",
+          "retryCount": 20,
+          "startTime": "2026-11-01T00:17:00Z",
+          "state": "running"
+        },
+        "state": "idle",
+        "stateTransitionTime": "2026-11-01T00:01:00Z",
+        "totalTasksRun": 4,
+        "totalTasksSucceeded": 7,
+        "url": "url",
+        "virtualMachineInfo": {
+          "imageReference": {
+            "exactVersion": "exactVersion",
+            "offer": "offer",
+            "publisher": "publisher",
+            "sku": "sku",
+            "version": "version",
+            "virtualMachineImageId": "virtualMachineImageId"
+          },
+          "scaleSetVmResourceId": "scaleSetVmResourceId"
+        },
+        "vmSize": "vmSize"
+      }
+    ],
+    "table": [
+      "AffinityId    AllocationTime        IpAddress    IsDedicated    LastBootTime          RunningTaskSlotsCount    RunningTasksCount    SchedulingState    State    StateTransitionTime    TotalTasksRun    TotalTasksSucceeded    Url    VmSize",
+      "------------  --------------------  -----------  -------------  --------------------  -----------------------  -------------------  -----------------  -------  ---------------------  ---------------  ---------------------  -----  --------",
+      "affinityId    2026-11-01T00:03:00Z  ipAddress    True           2026-11-01T00:02:00Z  6                        5                    enabled            idle     2026-11-01T00:01:00Z   4                7                      url    vmSize"
+    ]
+  },
+  "batch node remote-login-settings show --pool-id pool1 --node-id node1": {
+    "json": {
+      "odata.metadata": "https://test1.westus.batch.azure.com/$metadata#BatchNodeRemoteLoginSettings/@Element",
+      "remoteLoginIpAddress": "remoteLoginIPAddress",
+      "remoteLoginPort": 1
+    },
+    "table": [
+      "Odata.metadata                                                                        RemoteLoginIpAddress    RemoteLoginPort",
+      "------------------------------------------------------------------------------------  ----------------------  -----------------",
+      "https://test1.westus.batch.azure.com/$metadata#BatchNodeRemoteLoginSettings/@Element  remoteLoginIPAddress    1"
+    ]
+  },
+  "batch node service-logs upload --pool-id pool1 --node-id node1 --container-url https://account1.blob.core.windows.net/logs --start-time 2026-11-01T00:00:00Z": {
+    "json": {
+      "numberOfFilesUploaded": 1,
+      "odata.metadata": "https://test1.westus.batch.azure.com/$metadata#UploadBatchServiceLogsResult/@Element",
+      "virtualDirectoryName": "virtualDirectoryName"
+    },
+    "table": [
+      "NumberOfFilesUploaded    Odata.metadata                                                                        VirtualDirectoryName",
+      "-----------------------  ------------------------------------------------------------------------------------  ----------------------",
+      "1                        https://test1.westus.batch.azure.com/$metadata#UploadBatchServiceLogsResult/@Element  virtualDirectoryName"
+    ]
+  },
+  "batch node show --pool-id pool1 --node-id node1": {
+    "json": {
+      "affinityId": "affinityId",
+      "allocationTime": "2026-11-01T00:03:00Z",
+      "endpointConfiguration": {
+        "inboundEndpoints": [
+          {
+            "backendPort": 23,
+            "frontendPort": 22,
+            "name": "name",
+            "protocol": "tcp",
+            "publicFQDN": "publicFQDN",
+            "publicIpAddress": "publicIPAddress"
+          }
+        ]
+      },
+      "errors": [
+        {
+          "code": "code",
+          "errorDetails": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "message": "message"
+        }
+      ],
+      "id": "id",
+      "ipAddress": "ipAddress",
+      "isDedicated": true,
+      "lastBootTime": "2026-11-01T00:02:00Z",
+      "nodeAgentInfo": {
+        "lastUpdateTime": "2026-11-01T00:24:00Z",
+        "version": "version"
+      },
+      "odata.metadata": "https://test1.westus.batch.azure.com/$metadata#BatchNode/@Element",
+      "recentTasks": [
+        {
+          "executionInfo": {
+            "containerInfo": {
+              "containerId": "containerId",
+              "error": "error",
+              "state": "state"
+            },
+            "endTime": "2026-11-01T00:10:00+00:00",
+            "exitCode": 11,
+            "failureInfo": {
+              "category": "usererror",
+              "code": "code",
+              "details": [
+                {
+                  "name": "name",
+                  "value": "value"
+                }
+              ],
+              "message": "message"
+            },
+            "lastRequeueTime": "2026-11-01T00:15:00+00:00",
+            "lastRetryTime": "2026-11-01T00:13:00+00:00",
+            "requeueCount": 14,
+            "result": "success",
+            "retryCount": 12,
+            "startTime": "2026-11-01T00:09:00+00:00"
+          },
+          "jobId": "jobId",
+          "subtaskId": 8,
+          "taskId": "taskId",
+          "taskState": "active",
+          "taskUrl": "taskUrl"
+        }
+      ],
+      "runningTaskSlotsCount": 6,
+      "runningTasksCount": 5,
+      "schedulingState": "enabled",
+      "startTask": {
+        "commandLine": "commandLine",
+        "containerSettings": {
+          "containerRunOptions": "containerRunOptions",
+          "imageName": "imageName",
+          "registry": {
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "password": "password",
+            "registryServer": "registryServer",
+            "username": "username"
+          },
+          "workingDirectory": "taskWorkingDirectory"
+        },
+        "environmentSettings": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "maxTaskRetryCount": 16,
+        "resourceFiles": [
+          {
+            "autoStorageContainerName": "autoStorageContainerName",
+            "blobPrefix": "blobPrefix",
+            "fileMode": "fileMode",
+            "filePath": "filePath",
+            "httpUrl": "httpUrl",
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "storageContainerUrl": "storageContainerUrl"
+          }
+        ],
+        "userIdentity": {
+          "autoUser": {
+            "elevationLevel": "nonadmin",
+            "scope": "task"
+          },
+          "username": "username"
+        },
+        "waitForSuccess": true
+      },
+      "startTaskInfo": {
+        "containerInfo": {
+          "containerId": "containerId",
+          "error": "error",
+          "state": "state"
+        },
+        "endTime": "2026-11-01T00:18:00Z",
+        "exitCode": 19,
+        "failureInfo": {
+          "category": "usererror",
+          "code": "code",
+          "details": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "message": "message"
+        },
+        "lastRetryTime": "2026-11-01T00:21:00Z",
+        "result": "success",
+        "retryCount": 20,
+        "startTime": "2026-11-01T00:17:00Z",
+        "state": "running"
+      },
+      "state": "idle",
+      "stateTransitionTime": "2026-11-01T00:01:00Z",
+      "totalTasksRun": 4,
+      "totalTasksSucceeded": 7,
+      "url": "url",
+      "virtualMachineInfo": {
+        "imageReference": {
+          "exactVersion": "exactVersion",
+          "offer": "offer",
+          "publisher": "publisher",
+          "sku": "sku",
+          "version": "version",
+          "virtualMachineImageId": "virtualMachineImageId"
+        },
+        "scaleSetVmResourceId": "scaleSetVmResourceId"
+      },
+      "vmSize": "vmSize"
+    },
+    "table": [
+      "AffinityId    AllocationTime        IpAddress    IsDedicated    LastBootTime          Odata.metadata                                                     RunningTaskSlotsCount    RunningTasksCount    SchedulingState    State    StateTransitionTime    TotalTasksRun    TotalTasksSucceeded    Url    VmSize",
+      "------------  --------------------  -----------  -------------  --------------------  -----------------------------------------------------------------  -----------------------  -------------------  -----------------  -------  ---------------------  ---------------  ---------------------  -----  --------",
+      "affinityId    2026-11-01T00:03:00Z  ipAddress    True           2026-11-01T00:02:00Z  https://test1.westus.batch.azure.com/$metadata#BatchNode/@Element  6                        5                    enabled            idle     2026-11-01T00:01:00Z   4                7                      url    vmSize"
+    ]
+  },
+  "batch pool autoscale evaluate --pool-id pool1 --auto-scale-formula $TargetDedicatedNodes=1": {
+    "json": {
+      "error": {
+        "code": "code",
+        "message": "message",
+        "values": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ]
+      },
+      "odata.metadata": "https://test1.westus.batch.azure.com/$metadata#AutoScaleRun/@Element",
+      "results": "results",
+      "timestamp": "2026-11-01T00:01:00Z"
+    },
+    "table": [
+      "Odata.metadata                                                        Results    Timestamp",
+      "--------------------------------------------------------------------  ---------  --------------------",
+      "https://test1.westus.batch.azure.com/$metadata#AutoScaleRun/@Element  results    2026-11-01T00:01:00Z"
+    ]
+  },
+  "batch pool list": {
+    "json": [
+      {
+        "allocationState": "steady",
+        "allocationStateTransitionTime": "2026-11-01T00:04:00Z",
+        "applicationPackageReferences": [
+          {
+            "applicationId": "applicationId",
+            "version": "version"
+          }
+        ],
+        "autoScaleEvaluationInterval": "PT13M",
+        "autoScaleFormula": "autoScaleFormula",
+        "autoScaleRun": {
+          "error": {
+            "code": "code",
+            "message": "message",
+            "values": [
+              {
+                "name": "name",
+                "value": "value"
+              }
+            ]
+          },
+          "results": "results",
+          "timestamp": "2026-11-01T00:14:00Z"
+        },
+        "creationTime": "2026-11-01T00:02:00Z",
+        "currentDedicatedNodes": 9,
+        "currentLowPriorityNodes": 10,
+        "displayName": "displayName",
+        "eTag": "eTag",
+        "enableAutoScale": true,
+        "enableInterNodeCommunication": true,
+        "id": "id",
+        "identity": {
+          "type": "UserAssigned",
+          "userAssignedIdentities": [
+            {
+              "clientId": "clientId",
+              "principalId": "principalId",
+              "resourceId": "resourceId"
+            }
+          ]
+        },
+        "lastModified": "2026-11-01T00:01:00Z",
+        "metadata": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "mountConfiguration": [
+          {
+            "azureBlobFileSystemConfiguration": {
+              "accountKey": "accountKey",
+              "accountName": "accountName",
+              "blobfuseOptions": "blobfuseOptions",
+              "containerName": "containerName",
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "relativeMountPath": "relativeMountPath",
+              "sasKey": "sasKey"
+            },
+            "azureFileShareConfiguration": {
+              "accountKey": "accountKey",
+              "accountName": "accountName",
+              "azureFileUrl": "azureFileUrl",
+              "mountOptions": "mountOptions",
+              "relativeMountPath": "relativeMountPath"
+            },
+            "cifsMountConfiguration": {
+              "mountOptions": "mountOptions",
+              "password": "password",
+              "relativeMountPath": "relativeMountPath",
+              "source": "source",
+              "username": "username"
+            },
+            "nfsMountConfiguration": {
+              "mountOptions": "mountOptions",
+              "relativeMountPath": "relativeMountPath",
+              "source": "source"
+            }
+          }
+        ],
+        "networkConfiguration": {
+          "dynamicVnetAssignmentScope": "none",
+          "enableAcceleratedNetworking": true,
+          "endpointConfiguration": {
+            "inboundNatPools": [
+              {
+                "backendPort": 15,
+                "frontendPortRangeEnd": 17,
+                "frontendPortRangeStart": 16,
+                "name": "name",
+                "networkSecurityGroupRules": [
+                  {
+                    "access": "allow",
+                    "priority": 18,
+                    "sourceAddressPrefix": "sourceAddressPrefix",
+                    "sourcePortRanges": [
+                      "sourcePortRanges"
+                    ]
+                  }
+                ],
+                "protocol": "tcp"
+              }
+            ]
+          },
+          "publicIpAddressConfiguration": {
+            "ipAddressIds": [
+              "ipAddressIds"
+            ],
+            "provision": "batchmanaged"
+          },
+          "subnetId": "subnetId"
+        },
+        "resizeErrors": [
+          {
+            "code": "code",
+            "message": "message",
+            "valuesProperty": [
+              {
+                "name": "name",
+                "value": "value"
+              }
+            ]
+          }
+        ],
+        "resizeTimeout": "PT8M",
+        "startTask": {
+          "commandLine": "commandLine",
+          "containerSettings": {
+            "containerRunOptions": "containerRunOptions",
+            "imageName": "imageName",
+            "registry": {
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "password": "password",
+              "registryServer": "registryServer",
+              "username": "username"
+            },
+            "workingDirectory": "taskWorkingDirectory"
+          },
+          "environmentSettings": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "maxTaskRetryCount": 19,
+          "resourceFiles": [
+            {
+              "autoStorageContainerName": "autoStorageContainerName",
+              "blobPrefix": "blobPrefix",
+              "fileMode": "fileMode",
+              "filePath": "filePath",
+              "httpUrl": "httpUrl",
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "storageContainerUrl": "storageContainerUrl"
+            }
+          ],
+          "userIdentity": {
+            "autoUser": {
+              "elevationLevel": "nonadmin",
+              "scope": "task"
+            },
+            "username": "username"
+          },
+          "waitForSuccess": true
+        },
+        "state": "active",
+        "stateTransitionTime": "2026-11-01T00:03:00Z",
+        "stats": {
+          "lastUpdateTime": "2026-11-01T00:24:00Z",
+          "resourceStats": {
+            "avgCpuPercentage": 30.5,
+            "avgDiskGiB": 33.5,
+            "avgMemoryGiB": 31.5,
+            "diskReadGiB": 37.5,
+            "diskReadIops": 35,
+            "diskWriteGiB": 38.5,
+            "diskWriteIops": 36,
+            "lastUpdateTime": "2026-11-01T00:29:00Z",
+            "networkReadGiB": 39.5,
+            "networkWriteGiB": 40.5,
+            "peakDiskGiB": 34.5,
+            "peakMemoryGiB": 32.5,
+            "startTime": "2026-11-01T00:28:00Z"
+          },
+          "startTime": "2026-11-01T00:23:00Z",
+          "url": "url",
+          "usageStats": {
+            "dedicatedCoreTime": "PT27M",
+            "lastUpdateTime": "2026-11-01T00:26:00Z",
+            "startTime": "2026-11-01T00:25:00Z"
+          }
+        },
+        "targetDedicatedNodes": 11,
+        "targetLowPriorityNodes": 12,
+        "taskSchedulingPolicy": {
+          "nodeFillType": "spread"
+        },
+        "taskSlotsPerNode": 20,
+        "upgradePolicy": {
+          "automaticOsUpgradePolicy": {
+            "disableAutomaticRollback": true,
+            "enableAutomaticOsUpgrade": true,
+            "osRollingUpgradeDeferral": true,
+            "useRollingUpgradePolicy": true
+          },
+          "mode": "automatic",
+          "rollingUpgradePolicy": {
+            "enableCrossZoneUpgrade": true,
+            "maxBatchInstancePercent": 41,
+            "maxUnhealthyInstancePercent": 42,
+            "maxUnhealthyUpgradedInstancePercent": 43,
+            "pauseTimeBetweenBatches": "PT44M",
+            "prioritizeUnhealthyInstances": true,
+            "rollbackFailedInstancesOnPolicyBreach": true
+          }
+        },
+        "url": "url",
+        "userAccounts": [
+          {
+            "elevationLevel": "nonadmin",
+            "linuxUserConfiguration": {
+              "gid": 22,
+              "sshPrivateKey": "sshPrivateKey",
+              "uid": 21
+            },
+            "name": "name",
+            "password": "password",
+            "windowsUserConfiguration": {
+              "loginMode": "batch"
+            }
+          }
+        ],
+        "virtualMachineConfiguration": {
+          "containerConfiguration": {
+            "containerImageNames": [
+              "containerImageNames"
+            ],
+            "containerRegistries": [
+              {
+                "identityReference": {
+                  "resourceId": "resourceId"
+                },
+                "password": "password",
+                "registryServer": "registryServer",
+                "username": "username"
+              }
+            ],
+            "type": "dockerCompatible"
+          },
+          "dataDisks": [
+            {
+              "caching": "none",
+              "diskSizeGb": 6,
+              "logicalUnitNumber": 5,
+              "storageAccountType": "standard_lrs"
+            }
+          ],
+          "diskEncryptionConfiguration": {
+            "targets": [
+              "osdisk"
+            ]
+          },
+          "extensions": [
+            {
+              "autoUpgradeMinorVersion": true,
+              "enableAutomaticUpgrade": true,
+              "name": "name",
+              "protectedSettings": {
+                "key1": "protectedSettings"
+              },
+              "provisionAfterExtensions": [
+                "provisionAfterExtensions"
+              ],
+              "publisher": "publisher",
+              "settings": {
+                "key1": "settings"
+              },
+              "type": "type",
+              "typeHandlerVersion": "typeHandlerVersion"
+            }
+          ],
+          "imageReference": {
+            "exactVersion": "exactVersion",
+            "offer": "offer",
+            "publisher": "publisher",
+            "sku": "sku",
+            "version": "version",
+            "virtualMachineImageId": "virtualMachineImageId"
+          },
+          "licenseType": "licenseType",
+          "nodeAgentSkuId": "nodeAgentSKUId",
+          "nodePlacementConfiguration": {
+            "policy": "regional"
+          },
+          "osDisk": {
+            "caching": "none",
+            "diskSizeGb": 7,
+            "ephemeralOsDiskSettings": {
+              "placement": "cachedisk"
+            },
+            "managedDisk": {
+              "storageAccountType": "standard_lrs"
+            },
+            "writeAcceleratorEnabled": true
+          },
+          "securityProfile": {
+            "encryptionAtHost": true,
+            "securityType": "trustedLaunch",
+            "uefiSettings": {
+              "secureBootEnabled": true,
+              "vTpmEnabled": true
+            }
+          },
+          "serviceArtifactReference": {
+            "id": "id"
+          },
+          "windowsConfiguration": {
+            "enableAutomaticUpdates": true
+          }
+        },
+        "vmSize": "vmSize"
+      },
+      {
+        "displayName": "Pool 2",
+        "id": "pool2",
+        "vmSize": "standard_d2s_v3"
+      }
+    ],
+    "table": [
+      "AllocationState    AllocationStateTransitionTime    AutoScaleEvaluationInterval    AutoScaleFormula    CreationTime          CurrentDedicatedNodes    CurrentLowPriorityNodes    DisplayName    ETag    EnableAutoScale    EnableInterNodeCommunication    LastModified          ResizeTimeout    State    StateTransitionTime    TargetDedicatedNodes    TargetLowPriorityNodes    TaskSlotsPerNode    Url    VmSize",
+      "-----------------  -------------------------------  -----------------------------  ------------------  --------------------  -----------------------  -------------------------  -------------  ------  -----------------  ------------------------------  --------------------  ---------------  -------  ---------------------  ----------------------  ------------------------  ------------------  -----  ---------------",
+      "steady             2026-11-01T00:04:00Z             PT13M                          autoScaleFormula    2026-11-01T00:02:00Z  9                        10                         displayName    eTag    True               True                            2026-11-01T00:01:00Z  PT8M             active   2026-11-01T00:03:00Z   11                      12                        20                  url    vmSize",
+      "                                                                                                                                                                                 Pool 2                                                                                                                                                                                                                        standard_d2s_v3"
+    ]
+  },
+  "batch pool node-counts list": {
+    "json": [
+      {
+        "dedicated": {
+          "creating": 1,
+          "idle": 2,
+          "leavingPool": 10,
+          "offline": 3,
+          "preempted": 4,
+          "rebooting": 5,
+          "reimaging": 6,
+          "running": 7,
+          "startTaskFailed": 9,
+          "starting": 8,
+          "total": 14,
+          "unknown": 11,
+          "unusable": 12,
+          "upgradingOs": 15,
+          "waitingForStartTask": 13
+        },
+        "lowPriority": {
+          "creating": 16,
+          "idle": 17,
+          "leavingPool": 25,
+          "offline": 18,
+          "preempted": 19,
+          "rebooting": 20,
+          "reimaging": 21,
+          "running": 22,
+          "startTaskFailed": 24,
+          "starting": 23,
+          "total": 29,
+          "unknown": 26,
+          "unusable": 27,
+          "upgradingOs": 30,
+          "waitingForStartTask": 28
+        },
+        "poolId": "poolId"
+      }
+    ],
+    "table": [
+      "Pool Id    Dedicated Starting    Dedicated Idle    Dedicated Running    Dedicated Total    LowPri Starting    LowPri Idle    LowPri Running    LowPri Total",
+      "---------  --------------------  ----------------  -------------------  -----------------  -----------------  -------------  ----------------  --------------",
+      "poolId     8                     2                 7                    14                 23                 17             22                29"
+    ]
+  },
+  "batch pool reset --pool-id pool1 --start-task-command-line hostname": {
+    "json": {
+      "allocationState": "steady",
+      "allocationStateTransitionTime": "2026-11-01T00:04:00+00:00",
+      "applicationPackageReferences": [
+        {
+          "applicationId": "applicationId",
+          "version": "version"
+        }
+      ],
+      "autoScaleEvaluationInterval": "0:13:00",
+      "autoScaleFormula": "autoScaleFormula",
+      "autoScaleRun": {
+        "error": {
+          "code": "code",
+          "message": "message",
+          "valuesProperty": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ]
+        },
+        "results": "results",
+        "timestamp": "2026-11-01T00:14:00+00:00"
+      },
+      "creationTime": "2026-11-01T00:02:00+00:00",
+      "currentDedicatedNodes": 9,
+      "currentLowPriorityNodes": 10,
+      "currentNodeCommunicationMode": "default",
+      "displayName": "displayName",
+      "eTag": "eTag",
+      "enableAutoScale": true,
+      "enableInterNodeCommunication": true,
+      "id": "id",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": [
+          {
+            "clientId": "clientId",
+            "principalId": "principalId",
+            "resourceId": "resourceId"
+          }
+        ]
+      },
+      "lastModified": "2026-11-01T00:01:00+00:00",
+      "metadata": [
+        {
+          "name": "name",
+          "value": "value"
+        }
+      ],
+      "mountConfiguration": [
+        {
+          "azureBlobFileSystemConfiguration": {
+            "accountKey": "accountKey",
+            "accountName": "accountName",
+            "blobfuseOptions": "blobfuseOptions",
+            "containerName": "containerName",
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "relativeMountPath": "relativeMountPath",
+            "sasKey": "sasKey"
+          },
+          "azureFileShareConfiguration": {
+            "accountKey": "accountKey",
+            "accountName": "accountName",
+            "azureFileUrl": "azureFileUrl",
+            "mountOptions": "mountOptions",
+            "relativeMountPath": "relativeMountPath"
+          },
+          "cifsMountConfiguration": {
+            "mountOptions": "mountOptions",
+            "password": "password",
+            "relativeMountPath": "relativeMountPath",
+            "source": "source",
+            "username": "username"
+          },
+          "nfsMountConfiguration": {
+            "mountOptions": "mountOptions",
+            "relativeMountPath": "relativeMountPath",
+            "source": "source"
+          }
+        }
+      ],
+      "networkConfiguration": {
+        "dynamicVNetAssignmentScope": "none",
+        "enableAcceleratedNetworking": true,
+        "endpointConfiguration": {
+          "inboundNatPools": [
+            {
+              "backendPort": 15,
+              "frontendPortRangeEnd": 17,
+              "frontendPortRangeStart": 16,
+              "name": "name",
+              "networkSecurityGroupRules": [
+                {
+                  "access": "allow",
+                  "priority": 18,
+                  "sourceAddressPrefix": "sourceAddressPrefix",
+                  "sourcePortRanges": [
+                    "sourcePortRanges"
+                  ]
+                }
+              ],
+              "protocol": "tcp"
+            }
+          ]
+        },
+        "publicIpAddressConfiguration": {
+          "ipAddressIds": [
+            "ipAddressIds"
+          ],
+          "ipAddressProvisioningType": "batchmanaged"
+        },
+        "subnetId": "subnetId"
+      },
+      "resizeErrors": [
+        {
+          "code": "code",
+          "message": "message",
+          "valuesProperty": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ]
+        }
+      ],
+      "resizeTimeout": "0:08:00",
+      "resourceTags": {
+        "key1": "resourceTags"
+      },
+      "startTask": {
+        "commandLine": "commandLine",
+        "containerSettings": {
+          "containerRunOptions": "containerRunOptions",
+          "imageName": "imageName",
+          "registry": {
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "password": "password",
+            "registryServer": "registryServer",
+            "username": "username"
+          },
+          "workingDirectory": "taskWorkingDirectory"
+        },
+        "environmentSettings": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "maxTaskRetryCount": 19,
+        "resourceFiles": [
+          {
+            "autoStorageContainerName": "autoStorageContainerName",
+            "blobPrefix": "blobPrefix",
+            "fileMode": "fileMode",
+            "filePath": "filePath",
+            "httpUrl": "httpUrl",
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "storageContainerUrl": "storageContainerUrl"
+          }
+        ],
+        "userIdentity": {
+          "autoUser": {
+            "elevationLevel": "nonadmin",
+            "scope": "task"
+          },
+          "username": "username"
+        },
+        "waitForSuccess": true
+      },
+      "state": "active",
+      "stateTransitionTime": "2026-11-01T00:03:00+00:00",
+      "stats": {
+        "lastUpdateTime": "2026-11-01T00:24:00+00:00",
+        "resourceStats": {
+          "avgCpuPercentage": 30.5,
+          "avgDiskGiB": 33.5,
+          "avgMemoryGiB": 31.5,
+          "diskReadGiB": 37.5,
+          "diskReadIOps": 35,
+          "diskWriteGiB": 38.5,
+          "diskWriteIOps": 36,
+          "lastUpdateTime": "2026-11-01T00:29:00+00:00",
+          "networkReadGiB": 39.5,
+          "networkWriteGiB": 40.5,
+          "peakDiskGiB": 34.5,
+          "peakMemoryGiB": 32.5,
+          "startTime": "2026-11-01T00:28:00+00:00"
+        },
+        "startTime": "2026-11-01T00:23:00+00:00",
+        "url": "url",
+        "usageStats": {
+          "dedicatedCoreTime": "0:27:00",
+          "lastUpdateTime": "2026-11-01T00:26:00+00:00",
+          "startTime": "2026-11-01T00:25:00+00:00"
+        }
+      },
+      "targetDedicatedNodes": 11,
+      "targetLowPriorityNodes": 12,
+      "targetNodeCommunicationMode": "default",
+      "taskSchedulingPolicy": {
+        "nodeFillType": "spread"
+      },
+      "taskSlotsPerNode": 20,
+      "upgradePolicy": {
+        "automaticOsUpgradePolicy": {
+          "disableAutomaticRollback": true,
+          "enableAutomaticOsUpgrade": true,
+          "osRollingUpgradeDeferral": true,
+          "useRollingUpgradePolicy": true
+        },
+        "mode": "automatic",
+        "rollingUpgradePolicy": {
+          "enableCrossZoneUpgrade": true,
+          "maxBatchInstancePercent": 41,
+          "maxUnhealthyInstancePercent": 42,
+          "maxUnhealthyUpgradedInstancePercent": 43,
+          "pauseTimeBetweenBatches": "0:44:00",
+          "prioritizeUnhealthyInstances": true,
+          "rollbackFailedInstancesOnPolicyBreach": true
+        }
+      },
+      "url": "url",
+      "userAccounts": [
+        {
+          "elevationLevel": "nonadmin",
+          "linuxUserConfiguration": {
+            "gid": 22,
+            "sshPrivateKey": "sshPrivateKey",
+            "uid": 21
+          },
+          "name": "name",
+          "password": "password",
+          "windowsUserConfiguration": {
+            "loginMode": "batch"
+          }
+        }
+      ],
+      "virtualMachineConfiguration": {
+        "containerConfiguration": {
+          "containerImageNames": [
+            "containerImageNames"
+          ],
+          "containerRegistries": [
+            {
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "password": "password",
+              "registryServer": "registryServer",
+              "username": "username"
+            }
+          ],
+          "type": "dockerCompatible"
+        },
+        "dataDisks": [
+          {
+            "caching": "none",
+            "diskSizeGb": 6,
+            "logicalUnitNumber": 5,
+            "storageAccountType": "standard_lrs"
+          }
+        ],
+        "diskEncryptionConfiguration": {
+          "targets": [
+            "osdisk"
+          ]
+        },
+        "extensions": [
+          {
+            "autoUpgradeMinorVersion": true,
+            "enableAutomaticUpgrade": true,
+            "name": "name",
+            "protectedSettings": {
+              "key1": "protectedSettings"
+            },
+            "provisionAfterExtensions": [
+              "provisionAfterExtensions"
+            ],
+            "publisher": "publisher",
+            "settings": {
+              "key1": "settings"
+            },
+            "type": "type",
+            "typeHandlerVersion": "typeHandlerVersion"
+          }
+        ],
+        "imageReference": {
+          "exactVersion": "exactVersion",
+          "offer": "offer",
+          "publisher": "publisher",
+          "sku": "sku",
+          "version": "version",
+          "virtualMachineImageId": "virtualMachineImageId"
+        },
+        "licenseType": "licenseType",
+        "nodeAgentSkuId": "nodeAgentSKUId",
+        "nodePlacementConfiguration": {
+          "policy": "regional"
+        },
+        "osDisk": {
+          "caching": "none",
+          "diskSizeGB": 7,
+          "ephemeralOSDiskSettings": {
+            "placement": "cachedisk"
+          },
+          "managedDisk": {
+            "storageAccountType": "standard_lrs"
+          },
+          "writeAcceleratorEnabled": true
+        },
+        "securityProfile": {
+          "encryptionAtHost": true,
+          "securityType": "trustedLaunch",
+          "uefiSettings": {
+            "secureBootEnabled": true,
+            "vTpmEnabled": true
+          }
+        },
+        "serviceArtifactReference": {
+          "id": "id"
+        },
+        "windowsConfiguration": {
+          "enableAutomaticUpdates": true
+        }
+      },
+      "vmSize": "vmSize"
+    },
+    "table": [
+      "AllocationState    AllocationStateTransitionTime    AutoScaleEvaluationInterval    AutoScaleFormula    CreationTime               CurrentDedicatedNodes    CurrentLowPriorityNodes    CurrentNodeCommunicationMode    DisplayName    ETag    EnableAutoScale    EnableInterNodeCommunication    LastModified               ResizeTimeout    State    StateTransitionTime        TargetDedicatedNodes    TargetLowPriorityNodes    TargetNodeCommunicationMode    TaskSlotsPerNode    Url    VmSize",
+      "-----------------  -------------------------------  -----------------------------  ------------------  -------------------------  -----------------------  -------------------------  ------------------------------  -------------  ------  -----------------  ------------------------------  -------------------------  ---------------  -------  -------------------------  ----------------------  ------------------------  -----------------------------  ------------------  -----  --------",
+      "steady             2026-11-01T00:04:00+00:00        0:13:00                        autoScaleFormula    2026-11-01T00:02:00+00:00  9                        10                         default                         displayName    eTag    True               True                            2026-11-01T00:01:00+00:00  0:08:00          active   2026-11-01T00:03:00+00:00  11                      12                        default                        20                  url    vmSize"
+    ]
+  },
+  "batch pool show --pool-id pool1": {
+    "json": {
+      "allocationState": "steady",
+      "allocationStateTransitionTime": "2026-11-01T00:04:00Z",
+      "applicationPackageReferences": [
+        {
+          "applicationId": "applicationId",
+          "version": "version"
+        }
+      ],
+      "autoScaleEvaluationInterval": "PT13M",
+      "autoScaleFormula": "autoScaleFormula",
+      "autoScaleRun": {
+        "error": {
+          "code": "code",
+          "message": "message",
+          "values": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ]
+        },
+        "results": "results",
+        "timestamp": "2026-11-01T00:14:00Z"
+      },
+      "creationTime": "2026-11-01T00:02:00Z",
+      "currentDedicatedNodes": 9,
+      "currentLowPriorityNodes": 10,
+      "displayName": "displayName",
+      "eTag": "eTag",
+      "enableAutoScale": true,
+      "enableInterNodeCommunication": true,
+      "id": "id",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": [
+          {
+            "clientId": "clientId",
+            "principalId": "principalId",
+            "resourceId": "resourceId"
+          }
+        ]
+      },
+      "lastModified": "2026-11-01T00:01:00Z",
+      "metadata": [
+        {
+          "name": "name",
+          "value": "value"
+        }
+      ],
+      "mountConfiguration": [
+        {
+          "azureBlobFileSystemConfiguration": {
+            "accountKey": "accountKey",
+            "accountName": "accountName",
+            "blobfuseOptions": "blobfuseOptions",
+            "containerName": "containerName",
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "relativeMountPath": "relativeMountPath",
+            "sasKey": "sasKey"
+          },
+          "azureFileShareConfiguration": {
+            "accountKey": "accountKey",
+            "accountName": "accountName",
+            "azureFileUrl": "azureFileUrl",
+            "mountOptions": "mountOptions",
+            "relativeMountPath": "relativeMountPath"
+          },
+          "cifsMountConfiguration": {
+            "mountOptions": "mountOptions",
+            "password": "password",
+            "relativeMountPath": "relativeMountPath",
+            "source": "source",
+            "username": "username"
+          },
+          "nfsMountConfiguration": {
+            "mountOptions": "mountOptions",
+            "relativeMountPath": "relativeMountPath",
+            "source": "source"
+          }
+        }
+      ],
+      "networkConfiguration": {
+        "dynamicVnetAssignmentScope": "none",
+        "enableAcceleratedNetworking": true,
+        "endpointConfiguration": {
+          "inboundNatPools": [
+            {
+              "backendPort": 15,
+              "frontendPortRangeEnd": 17,
+              "frontendPortRangeStart": 16,
+              "name": "name",
+              "networkSecurityGroupRules": [
+                {
+                  "access": "allow",
+                  "priority": 18,
+                  "sourceAddressPrefix": "sourceAddressPrefix",
+                  "sourcePortRanges": [
+                    "sourcePortRanges"
+                  ]
+                }
+              ],
+              "protocol": "tcp"
+            }
+          ]
+        },
+        "publicIpAddressConfiguration": {
+          "ipAddressIds": [
+            "ipAddressIds"
+          ],
+          "provision": "batchmanaged"
+        },
+        "subnetId": "subnetId"
+      },
+      "odata.metadata": "https://test1.westus.batch.azure.com/$metadata#BatchPool/@Element",
+      "resizeErrors": [
+        {
+          "code": "code",
+          "message": "message",
+          "valuesProperty": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ]
+        }
+      ],
+      "resizeTimeout": "PT8M",
+      "startTask": {
+        "commandLine": "commandLine",
+        "containerSettings": {
+          "containerRunOptions": "containerRunOptions",
+          "imageName": "imageName",
+          "registry": {
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "password": "password",
+            "registryServer": "registryServer",
+            "username": "username"
+          },
+          "workingDirectory": "taskWorkingDirectory"
+        },
+        "environmentSettings": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "maxTaskRetryCount": 19,
+        "resourceFiles": [
+          {
+            "autoStorageContainerName": "autoStorageContainerName",
+            "blobPrefix": "blobPrefix",
+            "fileMode": "fileMode",
+            "filePath": "filePath",
+            "httpUrl": "httpUrl",
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "storageContainerUrl": "storageContainerUrl"
+          }
+        ],
+        "userIdentity": {
+          "autoUser": {
+            "elevationLevel": "nonadmin",
+            "scope": "task"
+          },
+          "username": "username"
+        },
+        "waitForSuccess": true
+      },
+      "state": "active",
+      "stateTransitionTime": "2026-11-01T00:03:00Z",
+      "stats": {
+        "lastUpdateTime": "2026-11-01T00:24:00Z",
+        "resourceStats": {
+          "avgCpuPercentage": 30.5,
+          "avgDiskGiB": 33.5,
+          "avgMemoryGiB": 31.5,
+          "diskReadGiB": 37.5,
+          "diskReadIops": 35,
+          "diskWriteGiB": 38.5,
+          "diskWriteIops": 36,
+          "lastUpdateTime": "2026-11-01T00:29:00Z",
+          "networkReadGiB": 39.5,
+          "networkWriteGiB": 40.5,
+          "peakDiskGiB": 34.5,
+          "peakMemoryGiB": 32.5,
+          "startTime": "2026-11-01T00:28:00Z"
+        },
+        "startTime": "2026-11-01T00:23:00Z",
+        "url": "url",
+        "usageStats": {
+          "dedicatedCoreTime": "PT27M",
+          "lastUpdateTime": "2026-11-01T00:26:00Z",
+          "startTime": "2026-11-01T00:25:00Z"
+        }
+      },
+      "targetDedicatedNodes": 11,
+      "targetLowPriorityNodes": 12,
+      "taskSchedulingPolicy": {
+        "nodeFillType": "spread"
+      },
+      "taskSlotsPerNode": 20,
+      "upgradePolicy": {
+        "automaticOsUpgradePolicy": {
+          "disableAutomaticRollback": true,
+          "enableAutomaticOsUpgrade": true,
+          "osRollingUpgradeDeferral": true,
+          "useRollingUpgradePolicy": true
+        },
+        "mode": "automatic",
+        "rollingUpgradePolicy": {
+          "enableCrossZoneUpgrade": true,
+          "maxBatchInstancePercent": 41,
+          "maxUnhealthyInstancePercent": 42,
+          "maxUnhealthyUpgradedInstancePercent": 43,
+          "pauseTimeBetweenBatches": "PT44M",
+          "prioritizeUnhealthyInstances": true,
+          "rollbackFailedInstancesOnPolicyBreach": true
+        }
+      },
+      "url": "url",
+      "userAccounts": [
+        {
+          "elevationLevel": "nonadmin",
+          "linuxUserConfiguration": {
+            "gid": 22,
+            "sshPrivateKey": "sshPrivateKey",
+            "uid": 21
+          },
+          "name": "name",
+          "password": "password",
+          "windowsUserConfiguration": {
+            "loginMode": "batch"
+          }
+        }
+      ],
+      "virtualMachineConfiguration": {
+        "containerConfiguration": {
+          "containerImageNames": [
+            "containerImageNames"
+          ],
+          "containerRegistries": [
+            {
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "password": "password",
+              "registryServer": "registryServer",
+              "username": "username"
+            }
+          ],
+          "type": "dockerCompatible"
+        },
+        "dataDisks": [
+          {
+            "caching": "none",
+            "diskSizeGb": 6,
+            "logicalUnitNumber": 5,
+            "storageAccountType": "standard_lrs"
+          }
+        ],
+        "diskEncryptionConfiguration": {
+          "targets": [
+            "osdisk"
+          ]
+        },
+        "extensions": [
+          {
+            "autoUpgradeMinorVersion": true,
+            "enableAutomaticUpgrade": true,
+            "name": "name",
+            "protectedSettings": {
+              "key1": "protectedSettings"
+            },
+            "provisionAfterExtensions": [
+              "provisionAfterExtensions"
+            ],
+            "publisher": "publisher",
+            "settings": {
+              "key1": "settings"
+            },
+            "type": "type",
+            "typeHandlerVersion": "typeHandlerVersion"
+          }
+        ],
+        "imageReference": {
+          "exactVersion": "exactVersion",
+          "offer": "offer",
+          "publisher": "publisher",
+          "sku": "sku",
+          "version": "version",
+          "virtualMachineImageId": "virtualMachineImageId"
+        },
+        "licenseType": "licenseType",
+        "nodeAgentSkuId": "nodeAgentSKUId",
+        "nodePlacementConfiguration": {
+          "policy": "regional"
+        },
+        "osDisk": {
+          "caching": "none",
+          "diskSizeGb": 7,
+          "ephemeralOsDiskSettings": {
+            "placement": "cachedisk"
+          },
+          "managedDisk": {
+            "storageAccountType": "standard_lrs"
+          },
+          "writeAcceleratorEnabled": true
+        },
+        "securityProfile": {
+          "encryptionAtHost": true,
+          "securityType": "trustedLaunch",
+          "uefiSettings": {
+            "secureBootEnabled": true,
+            "vTpmEnabled": true
+          }
+        },
+        "serviceArtifactReference": {
+          "id": "id"
+        },
+        "windowsConfiguration": {
+          "enableAutomaticUpdates": true
+        }
+      },
+      "vmSize": "vmSize"
+    },
+    "table": [
+      "AllocationState    AllocationStateTransitionTime    AutoScaleEvaluationInterval    AutoScaleFormula    CreationTime          CurrentDedicatedNodes    CurrentLowPriorityNodes    DisplayName    ETag    EnableAutoScale    EnableInterNodeCommunication    LastModified          Odata.metadata                                                     ResizeTimeout    State    StateTransitionTime    TargetDedicatedNodes    TargetLowPriorityNodes    TaskSlotsPerNode    Url    VmSize",
+      "-----------------  -------------------------------  -----------------------------  ------------------  --------------------  -----------------------  -------------------------  -------------  ------  -----------------  ------------------------------  --------------------  -----------------------------------------------------------------  ---------------  -------  ---------------------  ----------------------  ------------------------  ------------------  -----  --------",
+      "steady             2026-11-01T00:04:00Z             PT13M                          autoScaleFormula    2026-11-01T00:02:00Z  9                        10                         displayName    eTag    True               True                            2026-11-01T00:01:00Z  https://test1.westus.batch.azure.com/$metadata#BatchPool/@Element  PT8M             active   2026-11-01T00:03:00Z   11                      12                        20                  url    vmSize"
+    ]
+  },
+  "batch pool supported-images list": {
+    "json": [
+      {
+        "batchSupportEndOfLife": "2026-11-01T00:01:00Z",
+        "capabilities": [
+          "capabilities"
+        ],
+        "imageReference": {
+          "exactVersion": "exactVersion",
+          "offer": "offer",
+          "publisher": "publisher",
+          "sku": "sku",
+          "version": "version",
+          "virtualMachineImageId": "virtualMachineImageId"
+        },
+        "nodeAgentSkuId": "nodeAgentSKUId",
+        "osType": "linux",
+        "verificationType": "verified"
+      }
+    ],
+    "table": [
+      "OS Type    Node Agent Sku    Publisher    Offer    Sku    Version    VerificationType",
+      "---------  ----------------  -----------  -------  -----  ---------  ------------------",
+      "linux      nodeAgentSKUId    publisher    offer    sku    version    verified"
+    ]
+  },
+  "batch private-endpoint-connection list -g rg1 --account-name account1": {
+    "json": [
+      {
+        "etag": "etag",
+        "groupIds": [
+          "groupIds"
+        ],
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account1/privateEndpointConnections/connection1",
+        "name": "name",
+        "privateEndpoint": {
+          "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg3/providers/Microsoft.Network/privateEndpoints/endpoint1",
+          "resourceGroup": "rg3"
+        },
+        "privateLinkServiceConnectionState": {
+          "actionsRequired": "actionsRequired",
+          "description": "description",
+          "status": "Approved"
+        },
+        "provisioningState": "Creating",
+        "resourceGroup": "rg1",
+        "systemData": {
+          "createdAt": "2026-11-01T00:01:00+00:00",
+          "createdBy": "createdBy",
+          "createdByType": "User",
+          "lastModifiedAt": "2026-11-01T00:02:00+00:00",
+          "lastModifiedBy": "lastModifiedBy",
+          "lastModifiedByType": "User"
+        },
+        "tags": {
+          "key1": "tags"
+        },
+        "type": "type"
+      }
+    ],
+    "table": [
+      "Name    ProvisioningState    ResourceGroup",
+      "------  -------------------  ---------------",
+      "name    Creating             rg1"
+    ]
+  },
+  "batch private-endpoint-connection show -g rg1 --account-name account1 -n connection1": {
+    "json": {
+      "etag": "etag",
+      "groupIds": [
+        "groupIds"
+      ],
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account1/privateEndpointConnections/connection1",
+      "name": "name",
+      "privateEndpoint": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg3/providers/Microsoft.Network/privateEndpoints/endpoint1",
+        "resourceGroup": "rg3"
+      },
+      "privateLinkServiceConnectionState": {
+        "actionsRequired": "actionsRequired",
+        "description": "description",
+        "status": "Approved"
+      },
+      "provisioningState": "Creating",
+      "resourceGroup": "rg1",
+      "systemData": {
+        "createdAt": "2026-11-01T00:01:00+00:00",
+        "createdBy": "createdBy",
+        "createdByType": "User",
+        "lastModifiedAt": "2026-11-01T00:02:00+00:00",
+        "lastModifiedBy": "lastModifiedBy",
+        "lastModifiedByType": "User"
+      },
+      "tags": {
+        "key1": "tags"
+      },
+      "type": "type"
+    },
+    "table": [
+      "Name    ProvisioningState    ResourceGroup",
+      "------  -------------------  ---------------",
+      "name    Creating             rg1"
+    ]
+  },
+  "batch private-link-resource list -g rg1 --account-name account1": {
+    "json": [
+      {
+        "etag": "etag",
+        "groupId": "groupId",
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account1/privateLinkResources/batchAccount",
+        "name": "name",
+        "requiredMembers": [
+          "requiredMembers"
+        ],
+        "requiredZoneNames": [
+          "requiredZoneNames"
+        ],
+        "resourceGroup": "rg1",
+        "systemData": {
+          "createdAt": "2026-11-01T00:01:00+00:00",
+          "createdBy": "createdBy",
+          "createdByType": "User",
+          "lastModifiedAt": "2026-11-01T00:02:00+00:00",
+          "lastModifiedBy": "lastModifiedBy",
+          "lastModifiedByType": "User"
+        },
+        "tags": {
+          "key1": "tags"
+        },
+        "type": "type"
+      }
+    ],
+    "table": [
+      "GroupId    Name    ResourceGroup",
+      "---------  ------  ---------------",
+      "groupId    name    rg1"
+    ]
+  },
+  "batch private-link-resource show -g rg1 --account-name account1 -n batchAccount": {
+    "json": {
+      "etag": "etag",
+      "groupId": "groupId",
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Batch/batchAccounts/account1/privateLinkResources/batchAccount",
+      "name": "name",
+      "requiredMembers": [
+        "requiredMembers"
+      ],
+      "requiredZoneNames": [
+        "requiredZoneNames"
+      ],
+      "resourceGroup": "rg1",
+      "systemData": {
+        "createdAt": "2026-11-01T00:01:00+00:00",
+        "createdBy": "createdBy",
+        "createdByType": "User",
+        "lastModifiedAt": "2026-11-01T00:02:00+00:00",
+        "lastModifiedBy": "lastModifiedBy",
+        "lastModifiedByType": "User"
+      },
+      "tags": {
+        "key1": "tags"
+      },
+      "type": "type"
+    },
+    "table": [
+      "GroupId    Name    ResourceGroup",
+      "---------  ------  ---------------",
+      "groupId    name    rg1"
+    ]
+  },
+  "batch task create --job-id job1 --json-file {data}/batchCreateMultiTasks.json": {
+    "json": [
+      {
+        "eTag": "eTag",
+        "error": {
+          "code": "code",
+          "message": {
+            "lang": "lang",
+            "value": "value"
+          },
+          "values": [
+            {
+              "key": "key",
+              "value": "value"
+            }
+          ]
+        },
+        "lastModified": "2026-11-01T00:01:00Z",
+        "location": "location",
+        "status": "success",
+        "taskId": "taskId"
+      }
+    ],
+    "table": [
+      "Task Id    Submission Status    Error",
+      "---------  -------------------  -------",
+      "taskId     success              code"
+    ]
+  },
+  "batch task create --job-id job1 --task-id task1 --command-line hostname": {
+    "json": {
+      "affinityInfo": {
+        "affinityId": "affinityId"
+      },
+      "applicationPackageReferences": [
+        {
+          "applicationId": "applicationId",
+          "version": "version"
+        }
+      ],
+      "authenticationTokenSettings": {
+        "access": [
+          "job"
+        ]
+      },
+      "commandLine": "commandLine",
+      "constraints": {
+        "maxTaskRetryCount": 10,
+        "maxWallClockTime": "PT8M",
+        "retentionTime": "PT9M"
+      },
+      "containerSettings": {
+        "containerRunOptions": "containerRunOptions",
+        "imageName": "imageName",
+        "registry": {
+          "identityReference": {
+            "resourceId": "resourceId"
+          },
+          "password": "password",
+          "registryServer": "registryServer",
+          "username": "username"
+        },
+        "workingDirectory": "taskWorkingDirectory"
+      },
+      "creationTime": "2026-11-01T00:02:00Z",
+      "dependsOn": {
+        "taskIdRanges": [
+          {
+            "end": 31,
+            "start": 30
+          }
+        ],
+        "taskIds": [
+          "taskIds"
+        ]
+      },
+      "displayName": "displayName",
+      "eTag": "eTag",
+      "environmentSettings": [
+        {
+          "name": "name",
+          "value": "value"
+        }
+      ],
+      "executionInfo": {
+        "containerInfo": {
+          "containerId": "containerId",
+          "error": "error",
+          "state": "state"
+        },
+        "endTime": "2026-11-01T00:13:00Z",
+        "exitCode": 14,
+        "failureInfo": {
+          "category": "usererror",
+          "code": "code",
+          "details": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "message": "message"
+        },
+        "lastRequeueTime": "2026-11-01T00:18:00Z",
+        "lastRetryTime": "2026-11-01T00:16:00Z",
+        "requeueCount": 17,
+        "result": "success",
+        "retryCount": 15,
+        "startTime": "2026-11-01T00:12:00Z"
+      },
+      "exitConditions": {
+        "default": {
+          "dependencyAction": "satisfy",
+          "jobAction": "none"
+        },
+        "exitCodeRanges": [
+          {
+            "end": 5,
+            "exitOptions": {
+              "dependencyAction": "satisfy",
+              "jobAction": "none"
+            },
+            "start": 4
+          }
+        ],
+        "exitCodes": [
+          {
+            "code": 3,
+            "exitOptions": {
+              "dependencyAction": "satisfy",
+              "jobAction": "none"
+            }
+          }
+        ],
+        "fileUploadError": {
+          "dependencyAction": "satisfy",
+          "jobAction": "none"
+        },
+        "preProcessingError": {
+          "dependencyAction": "satisfy",
+          "jobAction": "none"
+        }
+      },
+      "id": "id",
+      "lastModified": "2026-11-01T00:01:00Z",
+      "multiInstanceSettings": {
+        "commonResourceFiles": [
+          {
+            "autoStorageContainerName": "autoStorageContainerName",
+            "blobPrefix": "blobPrefix",
+            "fileMode": "fileMode",
+            "filePath": "filePath",
+            "httpUrl": "httpUrl",
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "storageContainerUrl": "storageContainerUrl"
+          }
+        ],
+        "coordinationCommandLine": "coordinationCommandLine",
+        "numberOfInstances": 19
+      },
+      "nodeInfo": {
+        "affinityId": "affinityId",
+        "nodeId": "nodeId",
+        "nodeUrl": "nodeUrl",
+        "poolId": "poolId",
+        "taskRootDirectory": "taskRootDirectory",
+        "taskRootDirectoryUrl": "taskRootDirectoryUrl"
+      },
+      "odata.metadata": "https://test1.westus.batch.azure.com/$metadata#BatchTask/@Element",
+      "outputFiles": [
+        {
+          "destination": {
+            "container": {
+              "containerUrl": "containerUrl",
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "path": "path",
+              "uploadHeaders": [
+                {
+                  "name": "name",
+                  "value": "value"
+                }
+              ]
+            }
+          },
+          "filePattern": "filePattern",
+          "uploadOptions": {
+            "uploadCondition": "tasksuccess"
+          }
+        }
+      ],
+      "previousState": "active",
+      "previousStateTransitionTime": "2026-11-01T00:07:00Z",
+      "requiredSlots": 11,
+      "resourceFiles": [
+        {
+          "autoStorageContainerName": "autoStorageContainerName",
+          "blobPrefix": "blobPrefix",
+          "fileMode": "fileMode",
+          "filePath": "filePath",
+          "httpUrl": "httpUrl",
+          "identityReference": {
+            "resourceId": "resourceId"
+          },
+          "storageContainerUrl": "storageContainerUrl"
+        }
+      ],
+      "state": "active",
+      "stateTransitionTime": "2026-11-01T00:06:00Z",
+      "stats": {
+        "kernelCpuTime": "PT23M",
+        "lastUpdateTime": "2026-11-01T00:21:00Z",
+        "readIoGiB": 27.5,
+        "readIops": 25,
+        "startTime": "2026-11-01T00:20:00Z",
+        "url": "url",
+        "userCpuTime": "PT22M",
+        "waitTime": "PT29M",
+        "wallClockTime": "PT24M",
+        "writeIoGiB": 28.5,
+        "writeIops": 26
+      },
+      "url": "url",
+      "userIdentity": {
+        "autoUser": {
+          "elevationLevel": "nonadmin",
+          "scope": "task"
+        },
+        "username": "username"
+      }
+    },
+    "table": [
+      "Task Id    Submission Status",
+      "---------  -------------------",
+      "id         success"
+    ]
+  },
+  "batch task file list --job-id job1 --task-id task1": {
+    "json": [
+      {
+        "isDirectory": true,
+        "name": "name",
+        "properties": {
+          "contentLength": 3,
+          "contentType": "contentType",
+          "creationTime": "2026-11-01T00:01:00Z",
+          "fileMode": "fileMode",
+          "lastModified": "2026-11-01T00:02:00Z"
+        },
+        "url": "url"
+      }
+    ],
+    "table": [
+      "IsDirectory    Name    Url",
+      "-------------  ------  -----",
+      "True           name    url"
+    ]
+  },
+  "batch task file show --job-id job1 --task-id task1 --file-path stdout.txt": {
+    "json": {
+      "contentLength": 17,
+      "contentType": "text/plain",
+      "creationTime": "2026-11-17T08:00:00+00:00",
+      "fileMode": "0o100644",
+      "isDirectory": false,
+      "lastModified": "2026-11-17T09:30:00+00:00",
+      "url": "https://test1.westus.batch.azure.com/jobs/job1/tasks/task1/files/stdout.txt"
+    },
+    "table": [
+      "ContentLength    ContentType    CreationTime               FileMode    IsDirectory    LastModified               Url",
+      "---------------  -------------  -------------------------  ----------  -------------  -------------------------  ---------------------------------------------------------------------------",
+      "17               text/plain     2026-11-17T08:00:00+00:00  0o100644    False          2026-11-17T09:30:00+00:00  https://test1.westus.batch.azure.com/jobs/job1/tasks/task1/files/stdout.txt"
+    ]
+  },
+  "batch task list --job-id job1": {
+    "json": [
+      {
+        "affinityInfo": {
+          "affinityId": "affinityId"
+        },
+        "applicationPackageReferences": [
+          {
+            "applicationId": "applicationId",
+            "version": "version"
+          }
+        ],
+        "authenticationTokenSettings": {
+          "access": [
+            "job"
+          ]
+        },
+        "commandLine": "commandLine",
+        "constraints": {
+          "maxTaskRetryCount": 10,
+          "maxWallClockTime": "PT8M",
+          "retentionTime": "PT9M"
+        },
+        "containerSettings": {
+          "containerRunOptions": "containerRunOptions",
+          "imageName": "imageName",
+          "registry": {
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "password": "password",
+            "registryServer": "registryServer",
+            "username": "username"
+          },
+          "workingDirectory": "taskWorkingDirectory"
+        },
+        "creationTime": "2026-11-01T00:02:00Z",
+        "dependsOn": {
+          "taskIdRanges": [
+            {
+              "end": 31,
+              "start": 30
+            }
+          ],
+          "taskIds": [
+            "taskIds"
+          ]
+        },
+        "displayName": "displayName",
+        "eTag": "eTag",
+        "environmentSettings": [
+          {
+            "name": "name",
+            "value": "value"
+          }
+        ],
+        "executionInfo": {
+          "containerInfo": {
+            "containerId": "containerId",
+            "error": "error",
+            "state": "state"
+          },
+          "endTime": "2026-11-01T00:13:00Z",
+          "exitCode": 14,
+          "failureInfo": {
+            "category": "usererror",
+            "code": "code",
+            "details": [
+              {
+                "name": "name",
+                "value": "value"
+              }
+            ],
+            "message": "message"
+          },
+          "lastRequeueTime": "2026-11-01T00:18:00Z",
+          "lastRetryTime": "2026-11-01T00:16:00Z",
+          "requeueCount": 17,
+          "result": "success",
+          "retryCount": 15,
+          "startTime": "2026-11-01T00:12:00Z"
+        },
+        "exitConditions": {
+          "default": {
+            "dependencyAction": "satisfy",
+            "jobAction": "none"
+          },
+          "exitCodeRanges": [
+            {
+              "end": 5,
+              "exitOptions": {
+                "dependencyAction": "satisfy",
+                "jobAction": "none"
+              },
+              "start": 4
+            }
+          ],
+          "exitCodes": [
+            {
+              "code": 3,
+              "exitOptions": {
+                "dependencyAction": "satisfy",
+                "jobAction": "none"
+              }
+            }
+          ],
+          "fileUploadError": {
+            "dependencyAction": "satisfy",
+            "jobAction": "none"
+          },
+          "preProcessingError": {
+            "dependencyAction": "satisfy",
+            "jobAction": "none"
+          }
+        },
+        "id": "id",
+        "lastModified": "2026-11-01T00:01:00Z",
+        "multiInstanceSettings": {
+          "commonResourceFiles": [
+            {
+              "autoStorageContainerName": "autoStorageContainerName",
+              "blobPrefix": "blobPrefix",
+              "fileMode": "fileMode",
+              "filePath": "filePath",
+              "httpUrl": "httpUrl",
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "storageContainerUrl": "storageContainerUrl"
+            }
+          ],
+          "coordinationCommandLine": "coordinationCommandLine",
+          "numberOfInstances": 19
+        },
+        "nodeInfo": {
+          "affinityId": "affinityId",
+          "nodeId": "nodeId",
+          "nodeUrl": "nodeUrl",
+          "poolId": "poolId",
+          "taskRootDirectory": "taskRootDirectory",
+          "taskRootDirectoryUrl": "taskRootDirectoryUrl"
+        },
+        "outputFiles": [
+          {
+            "destination": {
+              "container": {
+                "containerUrl": "containerUrl",
+                "identityReference": {
+                  "resourceId": "resourceId"
+                },
+                "path": "path",
+                "uploadHeaders": [
+                  {
+                    "name": "name",
+                    "value": "value"
+                  }
+                ]
+              }
+            },
+            "filePattern": "filePattern",
+            "uploadOptions": {
+              "uploadCondition": "tasksuccess"
+            }
+          }
+        ],
+        "previousState": "active",
+        "previousStateTransitionTime": "2026-11-01T00:07:00Z",
+        "requiredSlots": 11,
+        "resourceFiles": [
+          {
+            "autoStorageContainerName": "autoStorageContainerName",
+            "blobPrefix": "blobPrefix",
+            "fileMode": "fileMode",
+            "filePath": "filePath",
+            "httpUrl": "httpUrl",
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "storageContainerUrl": "storageContainerUrl"
+          }
+        ],
+        "state": "active",
+        "stateTransitionTime": "2026-11-01T00:06:00Z",
+        "stats": {
+          "kernelCpuTime": "PT23M",
+          "lastUpdateTime": "2026-11-01T00:21:00Z",
+          "readIoGiB": 27.5,
+          "readIops": 25,
+          "startTime": "2026-11-01T00:20:00Z",
+          "url": "url",
+          "userCpuTime": "PT22M",
+          "waitTime": "PT29M",
+          "wallClockTime": "PT24M",
+          "writeIoGiB": 28.5,
+          "writeIops": 26
+        },
+        "url": "url",
+        "userIdentity": {
+          "autoUser": {
+            "elevationLevel": "nonadmin",
+            "scope": "task"
+          },
+          "username": "username"
+        }
+      }
+    ],
+    "table": [
+      "CommandLine    CreationTime          DisplayName    ETag    LastModified          PreviousState    PreviousStateTransitionTime    RequiredSlots    State    StateTransitionTime    Url",
+      "-------------  --------------------  -------------  ------  --------------------  ---------------  -----------------------------  ---------------  -------  ---------------------  -----",
+      "commandLine    2026-11-01T00:02:00Z  displayName    eTag    2026-11-01T00:01:00Z  active           2026-11-01T00:07:00Z           11               active   2026-11-01T00:06:00Z   url"
+    ]
+  },
+  "batch task show --job-id job1 --task-id task1": {
+    "json": {
+      "affinityInfo": {
+        "affinityId": "affinityId"
+      },
+      "applicationPackageReferences": [
+        {
+          "applicationId": "applicationId",
+          "version": "version"
+        }
+      ],
+      "authenticationTokenSettings": {
+        "access": [
+          "job"
+        ]
+      },
+      "commandLine": "commandLine",
+      "constraints": {
+        "maxTaskRetryCount": 10,
+        "maxWallClockTime": "PT8M",
+        "retentionTime": "PT9M"
+      },
+      "containerSettings": {
+        "containerRunOptions": "containerRunOptions",
+        "imageName": "imageName",
+        "registry": {
+          "identityReference": {
+            "resourceId": "resourceId"
+          },
+          "password": "password",
+          "registryServer": "registryServer",
+          "username": "username"
+        },
+        "workingDirectory": "taskWorkingDirectory"
+      },
+      "creationTime": "2026-11-01T00:02:00Z",
+      "dependsOn": {
+        "taskIdRanges": [
+          {
+            "end": 31,
+            "start": 30
+          }
+        ],
+        "taskIds": [
+          "taskIds"
+        ]
+      },
+      "displayName": "displayName",
+      "eTag": "eTag",
+      "environmentSettings": [
+        {
+          "name": "name",
+          "value": "value"
+        }
+      ],
+      "executionInfo": {
+        "containerInfo": {
+          "containerId": "containerId",
+          "error": "error",
+          "state": "state"
+        },
+        "endTime": "2026-11-01T00:13:00Z",
+        "exitCode": 14,
+        "failureInfo": {
+          "category": "usererror",
+          "code": "code",
+          "details": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "message": "message"
+        },
+        "lastRequeueTime": "2026-11-01T00:18:00Z",
+        "lastRetryTime": "2026-11-01T00:16:00Z",
+        "requeueCount": 17,
+        "result": "success",
+        "retryCount": 15,
+        "startTime": "2026-11-01T00:12:00Z"
+      },
+      "exitConditions": {
+        "default": {
+          "dependencyAction": "satisfy",
+          "jobAction": "none"
+        },
+        "exitCodeRanges": [
+          {
+            "end": 5,
+            "exitOptions": {
+              "dependencyAction": "satisfy",
+              "jobAction": "none"
+            },
+            "start": 4
+          }
+        ],
+        "exitCodes": [
+          {
+            "code": 3,
+            "exitOptions": {
+              "dependencyAction": "satisfy",
+              "jobAction": "none"
+            }
+          }
+        ],
+        "fileUploadError": {
+          "dependencyAction": "satisfy",
+          "jobAction": "none"
+        },
+        "preProcessingError": {
+          "dependencyAction": "satisfy",
+          "jobAction": "none"
+        }
+      },
+      "id": "id",
+      "lastModified": "2026-11-01T00:01:00Z",
+      "multiInstanceSettings": {
+        "commonResourceFiles": [
+          {
+            "autoStorageContainerName": "autoStorageContainerName",
+            "blobPrefix": "blobPrefix",
+            "fileMode": "fileMode",
+            "filePath": "filePath",
+            "httpUrl": "httpUrl",
+            "identityReference": {
+              "resourceId": "resourceId"
+            },
+            "storageContainerUrl": "storageContainerUrl"
+          }
+        ],
+        "coordinationCommandLine": "coordinationCommandLine",
+        "numberOfInstances": 19
+      },
+      "nodeInfo": {
+        "affinityId": "affinityId",
+        "nodeId": "nodeId",
+        "nodeUrl": "nodeUrl",
+        "poolId": "poolId",
+        "taskRootDirectory": "taskRootDirectory",
+        "taskRootDirectoryUrl": "taskRootDirectoryUrl"
+      },
+      "odata.metadata": "https://test1.westus.batch.azure.com/$metadata#BatchTask/@Element",
+      "outputFiles": [
+        {
+          "destination": {
+            "container": {
+              "containerUrl": "containerUrl",
+              "identityReference": {
+                "resourceId": "resourceId"
+              },
+              "path": "path",
+              "uploadHeaders": [
+                {
+                  "name": "name",
+                  "value": "value"
+                }
+              ]
+            }
+          },
+          "filePattern": "filePattern",
+          "uploadOptions": {
+            "uploadCondition": "tasksuccess"
+          }
+        }
+      ],
+      "previousState": "active",
+      "previousStateTransitionTime": "2026-11-01T00:07:00Z",
+      "requiredSlots": 11,
+      "resourceFiles": [
+        {
+          "autoStorageContainerName": "autoStorageContainerName",
+          "blobPrefix": "blobPrefix",
+          "fileMode": "fileMode",
+          "filePath": "filePath",
+          "httpUrl": "httpUrl",
+          "identityReference": {
+            "resourceId": "resourceId"
+          },
+          "storageContainerUrl": "storageContainerUrl"
+        }
+      ],
+      "state": "active",
+      "stateTransitionTime": "2026-11-01T00:06:00Z",
+      "stats": {
+        "kernelCpuTime": "PT23M",
+        "lastUpdateTime": "2026-11-01T00:21:00Z",
+        "readIoGiB": 27.5,
+        "readIops": 25,
+        "startTime": "2026-11-01T00:20:00Z",
+        "url": "url",
+        "userCpuTime": "PT22M",
+        "waitTime": "PT29M",
+        "wallClockTime": "PT24M",
+        "writeIoGiB": 28.5,
+        "writeIops": 26
+      },
+      "url": "url",
+      "userIdentity": {
+        "autoUser": {
+          "elevationLevel": "nonadmin",
+          "scope": "task"
+        },
+        "username": "username"
+      }
+    },
+    "table": [
+      "CommandLine    CreationTime          DisplayName    ETag    LastModified          Odata.metadata                                                     PreviousState    PreviousStateTransitionTime    RequiredSlots    State    StateTransitionTime    Url",
+      "-------------  --------------------  -------------  ------  --------------------  -----------------------------------------------------------------  ---------------  -----------------------------  ---------------  -------  ---------------------  -----",
+      "commandLine    2026-11-01T00:02:00Z  displayName    eTag    2026-11-01T00:01:00Z  https://test1.westus.batch.azure.com/$metadata#BatchTask/@Element  active           2026-11-01T00:07:00Z           11               active   2026-11-01T00:06:00Z   url"
+    ]
+  },
+  "batch task subtask list --job-id job1 --task-id task1": {
+    "json": [
+      {
+        "containerInfo": {
+          "containerId": "containerId",
+          "error": "error",
+          "state": "state"
+        },
+        "endTime": "2026-11-01T00:03:00Z",
+        "exitCode": 4,
+        "failureInfo": {
+          "category": "usererror",
+          "code": "code",
+          "details": [
+            {
+              "name": "name",
+              "value": "value"
+            }
+          ],
+          "message": "message"
+        },
+        "id": 1,
+        "nodeInfo": {
+          "affinityId": "affinityId",
+          "nodeId": "nodeId",
+          "nodeUrl": "nodeUrl",
+          "poolId": "poolId",
+          "taskRootDirectory": "taskRootDirectory",
+          "taskRootDirectoryUrl": "taskRootDirectoryUrl"
+        },
+        "previousState": "preparing",
+        "previousStateTransitionTime": "2026-11-01T00:06:00Z",
+        "result": "success",
+        "startTime": "2026-11-01T00:02:00Z",
+        "state": "preparing",
+        "stateTransitionTime": "2026-11-01T00:05:00Z"
+      }
+    ],
+    "table": [
+      "EndTime               ExitCode    PreviousState    PreviousStateTransitionTime    Result    StartTime             State      StateTransitionTime",
+      "--------------------  ----------  ---------------  -----------------------------  --------  --------------------  ---------  ---------------------",
+      "2026-11-01T00:03:00Z  4           preparing        2026-11-01T00:06:00Z           success   2026-11-01T00:02:00Z  preparing  2026-11-01T00:05:00Z"
+    ]
+  }
+}

@@ -23,6 +23,7 @@ class TestStacksWhatIfResultFormatter(unittest.TestCase):
         what_if_result = self._get_stacks_what_if_result("what-if-1.json")
 
         formatted = DeploymentStacksWhatIfResultFormatter().format(what_if_result)
+        print(formatted)
         self.assertEqual(self.EXPECTED_STACKS_WHAT_IF_1, formatted)
 
         expected_no_color_result = self.EXPECTED_STACKS_WHAT_IF_1
@@ -36,6 +37,7 @@ class TestStacksWhatIfResultFormatter(unittest.TestCase):
         what_if_result = self._get_stacks_what_if_result("what-if-2.json")
 
         formatted = DeploymentStacksWhatIfResultFormatter().format(what_if_result)
+        print(formatted)
         self.assertEqual(self.EXPECTED_STACKS_WHAT_IF_2, formatted)
 
         expected_no_color_result = self.EXPECTED_STACKS_WHAT_IF_2
@@ -44,6 +46,38 @@ class TestStacksWhatIfResultFormatter(unittest.TestCase):
 
         self.assertEqual(
             expected_no_color_result, DeploymentStacksWhatIfResultFormatter(enable_color=False).format(what_if_result))
+
+    def test_array_paths_with_leading_underscore(self):
+        """Service may return array indices as "_0" instead of "0" (issue #34372)."""
+        what_if_json = self._get_stacks_what_if_json("what-if-1.json")
+
+        def underscore_array_indices(obj, in_array_children=False):
+            if isinstance(obj, dict):
+                out = {}
+                for key, value in obj.items():
+                    if key == "children" and obj.get("changeType") == "Array":
+                        out[key] = [underscore_array_indices(child, True) for child in value]
+                    else:
+                        out[key] = underscore_array_indices(value, False)
+                path = out.get("path")
+                if in_array_children and isinstance(path, str) and path.isdigit():
+                    out["path"] = "_" + path
+                return out
+            if isinstance(obj, list):
+                return [underscore_array_indices(item, in_array_children) for item in obj]
+            return obj
+
+        what_if_result = StackModels.DeploymentStacksWhatIfResult(
+            underscore_array_indices(what_if_json))
+        formatted = DeploymentStacksWhatIfResultFormatter(enable_color=False).format(what_if_result)
+
+        # Must not crash, and indices should still print as bare digits.
+        self.assertIn("DenySettings.ArrayOfMixed:", formatted)
+        self.assertIn("  ~ 0:", formatted)
+        self.assertIn("  + 1:", formatted)
+        self.assertIn("  - 2:", formatted)
+        self.assertNotIn("  ~ _0:", formatted)
+        self.assertNotIn("  + _1:", formatted)
 
     def _get_stacks_what_if_result(self, file_name: str):
         return StackModels.DeploymentStacksWhatIfResult(self._get_stacks_what_if_json(file_name))
@@ -62,6 +96,7 @@ class TestStacksWhatIfResultFormatter(unittest.TestCase):
   {Color.GREEN}+{Color.RESET} Create              ! Unsupported
   {Color.PURPLE}~{Color.RESET} Modify              {Color.RED}-{Color.RESET} Delete
   = NoChange            {Color.BLUE}v{Color.RESET} Detach
+  {Color.GRAY}x{Color.RESET} NoEffect            
 
 {Color.DARK_YELLOW}Changes to Stack /subscriptions/6d41d86d-eb6b-473a-b31d-bbd084e1814d/resourceGroups/503ace4c-9b1c-4059-a3e9-09553d24e9e1/providers/Microsoft.Resources/deploymentStacks/testStack_9ef16884f0dad7d0e5de3d3ec57:{Color.RESET}
 {Color.PURPLE}~{Color.RESET} DeploymentScope: {Color.PURPLE}"ThisIsBefore"{Color.RESET} => {Color.PURPLE}"ThisIsAfter"{Color.RESET}
@@ -154,12 +189,17 @@ Azure
     = Management Status: "Managed"
     {Color.PURPLE}~{Color.RESET} Deny Status: {Color.PURPLE}"None"{Color.RESET} => {Color.PURPLE}"DenyDelete"{Color.RESET}
     {Color.PURPLE}~{Color.RESET} properties.properties1: {Color.PURPLE}"resourceA-before"{Color.RESET} => {Color.PURPLE}"resourceA-after"{Color.RESET}
+    {Color.GRAY}x{Color.RESET} sku.tier: {Color.GRAY}"Standard"{Color.RESET}
   = /subscriptions/6d41d86d-eb6b-473a-b31d-bbd084e1814d/resourceGroups/503ace4c-9b1c-4059-a3e9-09553d24e9e1/providers/Microsoft.Test/testB/resourceB [2021-05-01]
     = Management Status: "Managed"
     {Color.PURPLE}~{Color.RESET} Deny Status: {Color.PURPLE}"None"{Color.RESET} => {Color.PURPLE}"DenyDelete"{Color.RESET}
   {Color.GREEN}+{Color.RESET} {Color.GREEN}/subscriptions/6d41d86d-eb6b-473a-b31d-bbd084e1814d/resourceGroups/503ace4c-9b1c-4059-a3e9-09553d24e9e1/providers/Microsoft.Test/testD/resourceD [2021-05-01]{Color.RESET}
     {Color.PURPLE}~{Color.RESET} Management Status: {Color.PURPLE}"NotManaged"{Color.RESET} => {Color.PURPLE}"Managed"{Color.RESET}
     {Color.PURPLE}~{Color.RESET} Deny Status: {Color.PURPLE}"None"{Color.RESET} => {Color.PURPLE}"DenyDelete"{Color.RESET}
+    {Color.GREEN}+{Color.RESET} location: {Color.GREEN}"westus"{Color.RESET}
+    {Color.GREEN}+{Color.RESET} properties: {Color.GREEN}{{{Color.RESET}
+      {Color.GREEN}  "property1": "resourceD"{Color.RESET}
+      {Color.GREEN}}}{Color.RESET}
 
   >> {Color.PURPLE}Potential Resource Changes (Learn more at https://aka.ms/whatIfPotentialChanges){Color.RESET}
   {Color.CYAN}?{Color.RESET}{Color.PURPLE}~{Color.RESET} {Color.CYAN}[Potential] {Color.RESET}{Color.PURPLE}/subscriptions/6d41d86d-eb6b-473a-b31d-bbd084e1814d/resourceGroups/503ace4c-9b1c-4059-a3e9-09553d24e9e1/providers/Microsoft.Test/testC/resourceC [2021-05-01]{Color.RESET}
@@ -193,6 +233,9 @@ Contoso@2.0.0
   {Color.RED}-{Color.RESET} {Color.RED}Contoso/example name="defResource"{Color.RESET}
     {Color.PURPLE}~{Color.RESET} Management Status: {Color.PURPLE}"Managed"{Color.RESET} => {Color.PURPLE}"Unmanaged"{Color.RESET}
     {Color.PURPLE}~{Color.RESET} Deny Status: {Color.PURPLE}"NotSupported"{Color.RESET} => {Color.PURPLE}"None"{Color.RESET}
+    {Color.RED}-{Color.RESET} properties: {Color.RED}{{{Color.RESET}
+      {Color.RED}  "property1": "resourceDef-before"{Color.RESET}
+      {Color.RED}}}{Color.RESET}
 
   >> {Color.PURPLE}Potential Resource Changes (Learn more at https://aka.ms/whatIfPotentialChanges){Color.RESET}
   {Color.CYAN}?{Color.RESET}! {Color.CYAN}[Potential] {Color.RESET}Contoso/noPreview 
@@ -203,7 +246,9 @@ Kubernetes@2.0.0 namespace="myNs", kubeconfig=<Secret 'mySecret' in key vault '/
   {Color.GREEN}+{Color.RESET} {Color.GREEN}app/Deployment name="kubeAppDeployment" [v1]{Color.RESET}
     {Color.PURPLE}~{Color.RESET} Management Status: {Color.PURPLE}null{Color.RESET} => {Color.PURPLE}"Managed"{Color.RESET}
     {Color.PURPLE}~{Color.RESET} Deny Status: {Color.PURPLE}null{Color.RESET} => {Color.PURPLE}"NotApplicable"{Color.RESET}
-    {Color.PURPLE}~{Color.RESET} properties.property1: {Color.PURPLE}"kubeAppDeployment-before"{Color.RESET} => {Color.PURPLE}"kubeAppDeployment-after"{Color.RESET}
+    {Color.GREEN}+{Color.RESET} properties: {Color.GREEN}{{{Color.RESET}
+      {Color.GREEN}  "property1": "kubeAppDeployment-after"{Color.RESET}
+      {Color.GREEN}}}{Color.RESET}
 
 {Color.RED}Deleting - {Color.RESET}Resources Marked for Deletion 2 total:
 
@@ -239,6 +284,7 @@ INFO: [InfoCode]
   {Color.GREEN}+{Color.RESET} Create              ! Unsupported
   {Color.PURPLE}~{Color.RESET} Modify              {Color.RED}-{Color.RESET} Delete
   = NoChange            {Color.BLUE}v{Color.RESET} Detach
+  {Color.GRAY}x{Color.RESET} NoEffect            
 
 {Color.DARK_YELLOW}Changes to Managed Resources:{Color.RESET}
 
@@ -288,6 +334,23 @@ Azure
   {Color.GREEN}+{Color.RESET} {Color.GREEN}/subscriptions/390ba170-3e2a-41c4-b372-15d9c5ae6e81/resourceGroups/whatif-change-40011/providers/Microsoft.Storage/storageAccounts/wvcreatemjwo5pow6lmvm [2023-05-01]{Color.RESET}
     {Color.PURPLE}~{Color.RESET} Management Status: {Color.PURPLE}"notManaged"{Color.RESET} => {Color.PURPLE}"managed"{Color.RESET}
     = Deny Status: "none"
+    {Color.GREEN}+{Color.RESET} kind: {Color.GREEN}"StorageV2"{Color.RESET}
+    {Color.GREEN}+{Color.RESET} location: {Color.GREEN}"westus2"{Color.RESET}
+    {Color.GREEN}+{Color.RESET} sku: {Color.GREEN}{{{Color.RESET}
+      {Color.GREEN}  "name": "Standard_LRS"{Color.RESET}
+      {Color.GREEN}}}{Color.RESET}
+    {Color.GREEN}+{Color.RESET} tags: {Color.GREEN}{{{Color.RESET}
+      {Color.GREEN}  "owner": "what-if-visual-validation",{Color.RESET}
+      {Color.GREEN}  "scenario": "definite-create"{Color.RESET}
+      {Color.GREEN}}}{Color.RESET}
+    {Color.GREEN}+{Color.RESET} properties: {Color.GREEN}{{{Color.RESET}
+      {Color.GREEN}  "allowBlobPublicAccess": false,{Color.RESET}
+      {Color.GREEN}  "allowSharedKeyAccess": false,{Color.RESET}
+      {Color.GREEN}  "defaultToOAuthAuthentication": true,{Color.RESET}
+      {Color.GREEN}  "minimumTlsVersion": "TLS1_2",{Color.RESET}
+      {Color.GREEN}  "publicNetworkAccess": "Disabled",{Color.RESET}
+      {Color.GREEN}  "supportsHttpsTrafficOnly": true{Color.RESET}
+      {Color.GREEN}}}{Color.RESET}
   {Color.PURPLE}~{Color.RESET} {Color.PURPLE}/subscriptions/390ba170-3e2a-41c4-b372-15d9c5ae6e81/resourceGroups/whatif-change-40011/providers/Microsoft.Storage/storageAccounts/wvmodmjwo5pow6lmvm [2023-05-01]{Color.RESET}
     = Management Status: "managed"
     = Deny Status: "none"
@@ -304,14 +367,38 @@ Azure
   {Color.GREEN}+{Color.RESET} {Color.GREEN}/subscriptions/390ba170-3e2a-41c4-b372-15d9c5ae6e81/resourceGroups/whatif-change-40011/providers/RP.Namespace/widgets/bar [1999-12-31]{Color.RESET}
     {Color.PURPLE}~{Color.RESET} Management Status: {Color.PURPLE}"notManaged"{Color.RESET} => {Color.PURPLE}"managed"{Color.RESET}
     = Deny Status: "none"
+    {Color.GREEN}+{Color.RESET} properties: {Color.GREEN}{{{Color.RESET}
+      {Color.GREEN}  "source": "duplicate-diagnostic.bicep"{Color.RESET}
+      {Color.GREEN}}}{Color.RESET}
   {Color.GREEN}+{Color.RESET} {Color.GREEN}/subscriptions/390ba170-3e2a-41c4-b372-15d9c5ae6e81/resourceGroups/whatif-change-40011/providers/RP.Namespace/widgets/foo [1999-12-31]{Color.RESET}
     {Color.PURPLE}~{Color.RESET} Management Status: {Color.PURPLE}"notManaged"{Color.RESET} => {Color.PURPLE}"managed"{Color.RESET}
     = Deny Status: "none"
+    {Color.GREEN}+{Color.RESET} properties: {Color.GREEN}{{{Color.RESET}
+      {Color.GREEN}  "source": "duplicate-diagnostic.bicep"{Color.RESET}
+      {Color.GREEN}}}{Color.RESET}
 
   >> {Color.PURPLE}Potential Resource Changes (Learn more at https://aka.ms/whatIfPotentialChanges){Color.RESET}
   {Color.CYAN}?{Color.RESET}{Color.GREEN}+{Color.RESET} {Color.CYAN}[Potential] {Color.RESET}{Color.GREEN}/subscriptions/390ba170-3e2a-41c4-b372-15d9c5ae6e81/resourceGroups/whatif-change-40011/providers/Microsoft.Storage/storageAccounts/wvpotcreatemjwo5pow6lmvm [2023-05-01]{Color.RESET}
     {Color.PURPLE}~{Color.RESET} Management Status: {Color.PURPLE}"notManaged"{Color.RESET} => {Color.PURPLE}"managed"{Color.RESET}
     = Deny Status: "none"
+    {Color.GREEN}+{Color.RESET} condition: {Color.GREEN}"[greater(int(utcNow('%f')), 4)]"{Color.RESET}
+    {Color.GREEN}+{Color.RESET} kind: {Color.GREEN}"StorageV2"{Color.RESET}
+    {Color.GREEN}+{Color.RESET} location: {Color.GREEN}"westus2"{Color.RESET}
+    {Color.GREEN}+{Color.RESET} sku: {Color.GREEN}{{{Color.RESET}
+      {Color.GREEN}  "name": "Standard_LRS"{Color.RESET}
+      {Color.GREEN}}}{Color.RESET}
+    {Color.GREEN}+{Color.RESET} tags: {Color.GREEN}{{{Color.RESET}
+      {Color.GREEN}  "owner": "what-if-visual-validation",{Color.RESET}
+      {Color.GREEN}  "scenario": "potential-create"{Color.RESET}
+      {Color.GREEN}}}{Color.RESET}
+    {Color.GREEN}+{Color.RESET} properties: {Color.GREEN}{{{Color.RESET}
+      {Color.GREEN}  "allowBlobPublicAccess": false,{Color.RESET}
+      {Color.GREEN}  "allowSharedKeyAccess": false,{Color.RESET}
+      {Color.GREEN}  "defaultToOAuthAuthentication": true,{Color.RESET}
+      {Color.GREEN}  "minimumTlsVersion": "TLS1_2",{Color.RESET}
+      {Color.GREEN}  "publicNetworkAccess": "Disabled",{Color.RESET}
+      {Color.GREEN}  "supportsHttpsTrafficOnly": true{Color.RESET}
+      {Color.GREEN}}}{Color.RESET}
   {Color.CYAN}?{Color.RESET}{Color.PURPLE}~{Color.RESET} {Color.CYAN}[Potential] {Color.RESET}{Color.PURPLE}/subscriptions/390ba170-3e2a-41c4-b372-15d9c5ae6e81/resourceGroups/whatif-change-40011/providers/Microsoft.Storage/storageAccounts/wvpotremovemjwo5pow6lmvm [2023-05-01]{Color.RESET}
     = Management Status: "managed"
     = Deny Status: "none"

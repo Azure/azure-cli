@@ -17,7 +17,7 @@ from azure.mgmt.core.tools import resource_id, is_valid_resource_id, parse_resou
 from azure.core.exceptions import ResourceNotFoundError, HttpResponseError
 from azure.cli.core.commands.client_factory import get_subscription_id
 from azure.cli.command_modules.mysql.random.generate import generate_username
-from azure.cli.core.util import CLIError, sdk_no_wait, user_confirmation, run_cmd
+from azure.cli.core.util import CLIError, sdk_no_wait, user_confirmation
 from azure.cli.core.local_context import ALL
 from azure.mgmt.mysqlflexibleservers import models
 from azure.cli.core.azclierror import ClientRequestError, RequiredArgumentMissingError, InvalidArgumentValueError, ValidationError
@@ -26,9 +26,9 @@ from ._client_factory import get_mysql_flexible_management_client, cf_mysql_flex
     cf_mysql_flexible_servers, cf_mysql_flexible_replica, cf_mysql_flexible_adadmin, cf_mysql_flexible_private_dns_zone_suffix_operations, cf_mysql_servers, \
     cf_mysql_firewall_rules, get_mysql_flexible_management_client_by_sub
 from ._util import resolve_poller, generate_missing_parameters, get_mysql_list_skus_info, generate_password, parse_maintenance_window, \
-    replace_memory_optimized_tier, build_identity_and_data_encryption, get_identity_and_data_encryption, get_tenant_id, run_subprocess, \
+    _get_list_from_paged_response, build_identity_and_data_encryption, get_identity_and_data_encryption, get_tenant_id, run_subprocess, \
     fill_action_template, get_git_root_dir, get_single_to_flex_sku_mapping, get_firewall_rules_from_paged_response, \
-    ImportFromStorageProgressHook, OperationProgressBar, GITHUB_ACTION_PATH
+    ImportFromStorageProgressHook, OperationProgressBar, GITHUB_ACTION_PATH, run_cmd
 from ._network import prepare_mysql_exist_private_dns_zone, prepare_mysql_exist_private_network, prepare_private_network, prepare_private_dns_zone, prepare_public_network
 from ._validators import mysql_arguments_validator, mysql_auto_grow_validator, mysql_georedundant_backup_validator, mysql_restore_tier_validator, mysql_accelerated_logs_validator, \
     mysql_retention_validator, mysql_sku_name_validator, mysql_storage_validator, validate_mysql_replica, validate_server_name, \
@@ -47,7 +47,9 @@ def flexible_server_advanced_threat_protection_update(cmd, client, resource_grou
     Updates an advanced threat protection setting. Custom update function to apply parameters to instance.
     '''
     parameters = {
-        'state': state
+        'properties': {
+            'state': state
+        }
     }
     return client.begin_update(resource_group_name, server_name, models.AdvancedThreatProtectionName.DEFAULT.value, parameters)
 
@@ -68,6 +70,35 @@ def flexible_server_stop(client, resource_group_name=None, server_name=None, no_
     logger.warning("Server will be automatically started after %d days "
                    "if you do not perform a manual start operation", days)
     return sdk_no_wait(no_wait, client.begin_stop, resource_group_name, server_name)
+
+
+def flexible_server_rename(cmd, client, resource_group_name, server_name, new_name, no_wait=False):
+    if not new_name:
+        raise InvalidArgumentValueError('--new-name must not be empty.')
+    new_name = new_name.lower()
+    if new_name == server_name.lower():
+        raise InvalidArgumentValueError('--new-name must differ from the current server name, ignoring case.')
+
+    source_server = client.get(resource_group_name, server_name)
+    db_context = DbContext(
+        cmd=cmd, cf_availability=cf_mysql_check_resource_availability,
+        cf_availability_without_location=cf_mysql_check_resource_availability_without_location,
+        location=source_server.location)
+    validate_server_name(db_context, new_name, DELEGATION_SERVICE_NAME)
+
+    parameters = models.Server(
+        location=source_server.location,
+        create_mode='Rename',
+        source_server_resource_id=source_server.id)
+    responses = []
+    client.begin_create(
+        resource_group_name, new_name, parameters, polling=False, raw_response_hook=responses.append)
+    response = responses[-1].http_response
+    return {
+        'statusCode': response.status_code,
+        'content': response.text(),
+        'azureAsyncOperation': response.headers.get('Azure-AsyncOperation')
+    }
 
 
 def flexible_server_update_set(client, resource_group_name, server_name, parameters):
@@ -123,11 +154,10 @@ def firewall_rule_create_func(cmd, client, resource_group_name, server_name, fir
             logger.warning('Configuring server firewall rule to accept connections from \'%s\' to \'%s\'...', start_ip_address,
                            end_ip_address)
 
-    parameters = {
-        'name': firewall_rule_name,
-        'start_ip_address': start_ip_address,
-        'end_ip_address': end_ip_address
-    }
+    parameters = models.FirewallRule(
+        start_ip_address=start_ip_address,
+        end_ip_address=end_ip_address
+    )
 
     return client.begin_create_or_update(
         resource_group_name,
@@ -241,7 +271,11 @@ def github_actions_run(action_name, branch):
 
 
 def gitcli_check_and_login():
-    output = run_cmd(["gh"], capture_output=True)
+    try:
+        output = run_cmd(["gh"], capture_output=True)
+    except FileNotFoundError as ex:
+        # A gh.exe in the project folder does not count as an installed GitHub CLI.
+        raise ClientRequestError('Please install "Github CLI" to run this command.') from ex
     if output.returncode:
         raise ClientRequestError('Please install "Github CLI" to run this command.')
 
@@ -322,7 +356,7 @@ def flexible_server_version_upgrade(cmd, client, resource_group_name, server_nam
                            "First upgrade {} server version to {} and try again.".format(replica.name, version_mapped))
 
     parameters = {
-        'version': version_mapped
+        'properties': {'version': version_mapped}
     }
 
     return resolve_poller(
@@ -348,7 +382,8 @@ def flexible_server_create(cmd, client,
                            high_availability=None, zone=None, standby_availability_zone=None,
                            iops=None, auto_grow=None, auto_scale_iops=None, accelerated_logs=None,
                            geo_redundant_backup=None, byok_identity=None, backup_byok_identity=None, byok_key=None, backup_byok_key=None,
-                           backup_interval=None, maintenance_policy_patch_strategy=None, yes=False):
+                           backup_interval=None, maintenance_policy_patch_strategy=None, yes=False,
+                           private_outbound_subnet=None):
     # Generate missing parameters
     location, resource_group_name, server_name = generate_missing_parameters(cmd, location, resource_group_name, server_name)
     db_context = DbContext(
@@ -361,9 +396,6 @@ def flexible_server_create(cmd, client,
     # Process parameters
     server_name = server_name.lower()
 
-    # MySQL chnged MemoryOptimized tier to BusinessCritical (only in client tool not in list-skus return)
-    if tier == 'BusinessCritical':
-        tier = 'MemoryOptimized'
     mysql_arguments_validator(db_context,
                               server_name=server_name,
                               location=location,
@@ -453,7 +485,8 @@ def flexible_server_create(cmd, client,
                                    availability_zone=zone,
                                    data_encryption=data_encryption,
                                    database_port=database_port,
-                                   maintenance_policy=maintenance_policy)
+                                   maintenance_policy=maintenance_policy,
+                                   private_outbound_subnet=private_outbound_subnet)
 
     # Adding firewall rule
     if start_ip != -1 and end_ip != -1:
@@ -568,9 +601,6 @@ def flexible_server_import_create(cmd, client,
     # Process parameters
     server_name = server_name.lower()
 
-    # MySQL changed MemoryOptimized tier to BusinessCritical (only in client tool not in list-skus return)
-    if tier == 'BusinessCritical':
-        tier = 'MemoryOptimized'
     mysql_arguments_validator(db_context,
                               data_source_type=data_source_type,
                               mode=mode,
@@ -946,8 +976,7 @@ def flexible_server_georestore(cmd, client, resource_group_name, server_name, so
 
         storage = models.Storage(storage_size_gb=storage_gb, iops=iops, auto_grow=auto_grow,
                                  auto_io_scaling=source_server_object.storage.auto_io_scaling,
-                                 log_on_disk=accelerated_logs,
-                                 storage_redundancy=source_server_object.storage.storage_redundancy)
+                                 log_on_disk=accelerated_logs)
 
         backup = models.Backup(backup_retention_days=backup_retention, geo_redundant_backup=geo_redundant_backup)
 
@@ -1009,7 +1038,11 @@ def flexible_server_update_custom_func(cmd, client, instance, sku_name=None, tie
                                        tags=None, replication_role=None, byok_identity=None, backup_byok_identity=None,
                                        byok_key=None, backup_byok_key=None, disable_data_encryption=False,
                                        public_access=None, maintenance_policy_patch_strategy=None, backup_interval=None,
-                                       maintenance_batch=None):
+                                       maintenance_batch=None, private_outbound_subnet=None):
+    if private_outbound_subnet is not None:
+        if instance.network and instance.network.delegated_subnet_resource_id:
+            raise InvalidArgumentValueError(
+                '--private-outbound-subnet cannot be used on a VNet-integrated server.')
     # validator
     location = ''.join(instance.location.lower().split())
     db_context = DbContext(
@@ -1018,9 +1051,6 @@ def flexible_server_update_custom_func(cmd, client, instance, sku_name=None, tie
         cf_availability_without_location=cf_mysql_check_resource_availability_without_location,
         logging_name='MySQL', command_group='mysql', server_client=client, location=instance.location)
 
-    # MySQL chnged MemoryOptimized tier to BusinessCritical (only in client tool not in list-skus return)
-    if tier == 'BusinessCritical':
-        tier = 'MemoryOptimized'
     mysql_arguments_validator(db_context,
                               location=location,
                               tier=tier,
@@ -1166,7 +1196,7 @@ def flexible_server_update_custom_func(cmd, client, instance, sku_name=None, tie
                              network=instance.network,
                              maintenance_policy=instance.maintenance_policy)
 
-    return params
+    return _with_private_outbound_subnet(params, private_outbound_subnet)
 
 
 def server_delete_func(cmd, client, resource_group_name, server_name, yes=None):
@@ -1469,14 +1499,22 @@ def flexible_server_mysql_get(cmd, resource_group_name, server_name):
 
 
 def flexible_list_skus(cmd, client, location):
-    result = client.list(location)
-    result = replace_memory_optimized_tier(result)
+    result = _get_list_from_paged_response(client.list(location))
     logger.warning('For prices please refer to https://aka.ms/mysql-pricing')
     return result
 
 
+def _with_private_outbound_subnet(parameters, subnet):
+    if subnet is None:
+        return parameters
+    # Retain this unmodeled RP property through the SDK's JSON mapping.
+    parameters['properties']['privateOutboundSubnetResourceId'] = subnet
+    return parameters
+
+
 def _create_server(db_context, cmd, resource_group_name, server_name, tags, location, sku, administrator_login, administrator_login_password,
-                   storage, backup, network, version, high_availability, availability_zone, identity, data_encryption, database_port, maintenance_policy):
+                   storage, backup, network, version, high_availability, availability_zone, identity, data_encryption, database_port, maintenance_policy,
+                   private_outbound_subnet=None):
     logging_name, server_client = db_context.logging_name, db_context.server_client
     logger.warning('Creating %s Server \'%s\' in group \'%s\'...', logging_name, server_name, resource_group_name)
 
@@ -1503,7 +1541,8 @@ def _create_server(db_context, cmd, resource_group_name, server_name, tags, loca
         create_mode="Create")
 
     return resolve_poller(
-        server_client.begin_create(resource_group_name, server_name, parameters), cmd.cli_ctx,
+        server_client.begin_create(resource_group_name, server_name,
+                                   _with_private_outbound_subnet(parameters, private_outbound_subnet)), cmd.cli_ctx,
         '{} Server Create'.format(logging_name))
 
 
@@ -1859,13 +1898,13 @@ def flexible_server_ad_admin_set(cmd, client, resource_group_name, server_name, 
                 parameters={'identity': id_param}),
             cmd.cli_ctx, 'Adding identity {} to server {}'.format(identity, server_name))
 
-    parameters = {
-        'administratorType': 'ActiveDirectory',
-        'login': login,
-        'sid': sid,
-        'tenant_id': get_tenant_id(),
-        'identity_resource_id': identity
-    }
+    parameters = models.AzureADAdministrator(
+        administrator_type='ActiveDirectory',
+        login=login,
+        sid=sid,
+        tenant_id=get_tenant_id(),
+        identity_resource_id=identity
+    )
 
     resolve_poller(client.begin_create_or_update(
         resource_group_name=resource_group_name,

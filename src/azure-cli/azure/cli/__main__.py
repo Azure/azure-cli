@@ -4,6 +4,10 @@
 # --------------------------------------------------------------------------------------------
 # pylint: disable=wrong-import-position
 
+import os
+# Run child Python processes in safe path mode as well (Python 3.11+).
+os.environ['PYTHONSAFEPATH'] = '1'
+
 import timeit
 # Log the start time
 start_time = timeit.default_timer()
@@ -12,12 +16,14 @@ import sys
 
 from azure.cli.core import telemetry
 from azure.cli.core import get_default_cli
+from azure.cli.core._output import apply_output_newline
 from azure.cli.core.intercept_survey import prompt_survey_message
 from knack.completion import ARGCOMPLETE_ENV_NAME
+from knack.events import EVENT_CLI_PRE_EXECUTE
 from knack.log import get_logger
 
 __author__ = "Microsoft Corporation <python@microsoft.com>"
-__version__ = "2.89.1"
+__version__ = "2.94.1"
 
 
 logger = get_logger(__name__)
@@ -28,6 +34,8 @@ def cli_main(cli, args):
 
 
 az_cli = get_default_cli()
+
+az_cli.register_event(EVENT_CLI_PRE_EXECUTE, apply_output_newline)
 
 telemetry.set_application(az_cli, ARGCOMPLETE_ENV_NAME)
 
@@ -96,7 +104,6 @@ finally:
                         else:
                             upgrade_exit_code = subprocess.call(cmd, shell=platform.system() == 'Windows')
                     else:
-                        import os
                         devnull = open(os.devnull, 'w')
                         cmd.append('-y')
                         upgrade_exit_code = subprocess.call(cmd, shell=platform.system() == 'Windows', stdout=devnull)

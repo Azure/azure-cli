@@ -1084,6 +1084,10 @@ examples:
   - name: Create a default Ubuntu2204 VM with automatic SSH authentication.
     text: >
         az vm create -n MyVm -g MyResourceGroup --image Ubuntu2204
+  - name: Create a Flow VM with a preferred size in a supported region.
+    text: >
+        az vm create -n MyVm -g MyResourceGroup --location eastus2 --image Ubuntu2204
+        --preferred-size Standard_D2s_v3 --generate-ssh-keys --nsg-rule NONE --public-ip-address ""
   - name: Create a default RedHat VM with automatic SSH authentication using an image URN.
     text: >
         az vm create -n MyVm -g MyResourceGroup --image RedHat:RHEL:7-RAW:7.4.2018010506
@@ -1121,6 +1125,12 @@ examples:
         az vm create -n MyVm -g MyResourceGroup --public-ip-address-dns-name MyUniqueDnsName \\
             --image Ubuntu2204 --data-disk-sizes-gb 10 20 --size Standard_DS2_v2 \\
             --generate-ssh-keys
+  - name: Create a VM in a single-zone Flexible VMSS with aligned OS and data disks.
+    text: |
+        az vm create -g MyResourceGroup -n MyVm --location eastus2 --vmss MyFlexibleVmss \\
+            --platform-fault-domain 0 --image Ubuntu2204 --size Standard_D4s_v5 \\
+            --data-disk-sizes-gb 10 --os-disk-storage-fd-alignment Aligned \\
+            --data-disk-storage-fd-alignment BestEffortAligned
   - name: Create a Debian11 VM using Key Vault secrets.
     text: >
         az keyvault certificate create --vault-name vaultname -n cert1 \\
@@ -1159,6 +1169,9 @@ examples:
   - name: Create a VM from community gallery image
     text: >
         az vm create -n MyVm -g MyResourceGroup --image /CommunityGalleries/{gallery_unique_name}/Images/{image}/Versions/{version}
+  - name: Create a VM that is not associated with any capacity reservation.
+    text: >
+        az vm create -n MyVm -g MyResourceGroup --image Ubuntu2204 --disable-capacity-reservation-assignment true
 """
 
 helps['vm diagnostics'] = """
@@ -1711,7 +1724,9 @@ examples:
 helps['vm list-skus'] = """
 type: command
 short-summary: Get details for compute-related resource SKUs.
-long-summary: This command incorporates subscription level restriction, offering the most accurate information.
+long-summary: >
+    This command incorporates subscription-level restrictions, offering the most accurate information.
+    Specify --location to filter SKUs on the server and avoid downloading SKUs for all regions.
 examples:
   - name: List all SKUs in the West US region.
     text: az vm list-skus -l westus
@@ -2131,6 +2146,10 @@ examples:
     text: az vm update -n name -g group --set tags.tagName=tagValue
   - name: Remove a tag.
     text: az vm update -n name -g group --remove tags.tagName
+  - name: Opt in to Flow VMs or change the preferred size.
+    text: az vm update -n MyVm -g MyResourceGroup --preferred-size Standard_D2s_v3
+  - name: Opt out of Flow VMs and pin a fixed size.
+    text: az vm update -n MyVm -g MyResourceGroup --size Standard_D2s_v3 --remove flexProfile
   - name: Set the primary NIC of a VM.
     text: az vm update -n name -g group --set networkProfile.networkInterfaces[1].primary=false networkProfile.networkInterfaces[0].primary=true
   - name: Add a new non-primary NIC to a VM.
@@ -2147,6 +2166,8 @@ examples:
         az vm deallocate -n name -g group
         az vm update -n name -g group --host-group my-host-group
         az vm start -n name -g group
+  - name: Opt out a VM from being associated with any capacity reservation.
+    text: az vm update -n name -g group --disable-capacity-reservation-assignment true
 """
 
 helps['vm user'] = """
@@ -2292,6 +2313,14 @@ examples:
     supported-profiles: latest
     text: >
         az vmss create -n MyVmss -g MyResourceGroup --image CentOS85Gen2 --zones 1
+  - name: Create a single-zone Flexible VMSS with aligned compute and storage fault domains.
+    text: |
+        az vmss create -g MyResourceGroup -n MyVmss --location eastus2 --zones 1 \\
+            --orchestration-mode Flexible --platform-fault-domain-count 3 \\
+            --zonal-fault-domain-align-mode BestEffortAligned \\
+            --os-disk-storage-fd-alignment Aligned --data-disk-sizes-gb 10 \\
+            --data-disk-storage-fd-alignment BestEffortAligned \\
+            --image Ubuntu2204 --vm-sku Standard_D4s_v5
   - name: Create a VMSS that supports SpotRestore.
     text: >
         az vmss create -n MyVmss -g MyResourceGroup  --location NorthEurope --instance-count 2 --image CentOS85Gen2 --priority Spot --eviction-policy Deallocate --single-placement-group --enable-spot-restore True --spot-restore-timeout PT1H
@@ -2301,6 +2330,9 @@ examples:
   - name: Create a VMSS from community gallery image.
     text: >
         az vmss create -n MyVmss -g MyResourceGroup --image /CommunityGalleries/{gallery_unique_name}/Images/{image}/Versions/{version}
+  - name: Create a VMSS that is not associated with any capacity reservation.
+    text: >
+        az vmss create -n MyVmss -g MyResourceGroup --image Ubuntu2204 --disable-capacity-reservation-assignment true
   - name: Create a Windows VMSS with patch mode 'Manual' (Currently patch mode 'AutomaticByPlatform' is not supported during VMSS creation as health extension which is required for 'AutomaticByPlatform' mode cannot be set during VMSS creation).
     text: >
         az vmss create -n MyVmss -g MyResourceGroup --image Win2019Datacenter --enable-agent --enable-auto-update false --patch-mode Manual --orchestration-mode Flexible
@@ -2854,6 +2886,8 @@ examples:
     text: >
         az vmss update -n MyVmss -g MyResourceGroup --security-posture-reference-id /CommunityGalleries/{communityGalleryName}/securityPostures/{securityPostureName}/versions/{version} \\
             --security-posture-reference-exclude-extensions "c:\\tmp\\exclude_extensions.json"
+  - name: Opt out a VMSS from being associated with any capacity reservation.
+    text: az vmss update -n MyVmss -g MyResourceGroup --disable-capacity-reservation-assignment true
 """
 
 helps['vmss update-instances'] = """
@@ -2979,6 +3013,8 @@ examples:
     text: |
         az capacity reservation group create -n ReservationGroupName -l centraluseuap \\
             -g MyResourceGroup --tags key=val --zones 1 2
+  - name: Create an open capacity reservation group.
+    text: az capacity reservation group create -n ReservationGroupName -g MyResourceGroup --reservation-type Open
 """
 
 helps['capacity reservation group update'] = """

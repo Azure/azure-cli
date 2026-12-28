@@ -11,7 +11,7 @@ import unittest
 from copy import deepcopy
 from unittest import mock
 
-from azure.cli.core._profile import (Profile, SubscriptionFinder, _attach_token_tenant,
+from azure.cli.core._profile import (Profile, SubscriptionFinder, _attach_token_tenant, _create_identity_instance,
                                      _transform_subscription_for_multiapi,
                                      _TENANT_LEVEL_ACCOUNT_NAME)
 from azure.cli.core.azclierror import AuthenticationError
@@ -1091,6 +1091,35 @@ class TestProfile(unittest.TestCase):
         self.assertEqual(tenant, self.tenant_id)
 
     @mock.patch('azure.cli.core.auth.util.now_timestamp', new=now_timestamp_mock)
+    @mock.patch('azure.cli.core.auth.identity.Identity.get_user_credential')
+    def test_get_raw_token_with_subscription_and_tenant(self, get_user_credential_mock):
+        credential_mock_temp = MsalCredentialStub()
+        get_user_credential_mock.return_value = credential_mock_temp
+        cli = DummyCli()
+        storage_mock = {'subscriptions': None}
+        profile = Profile(cli_ctx=cli, storage=storage_mock)
+        consolidated = profile._normalize_properties(self.user1,
+                                                     [self.subscription1],
+                                                     False, None, None)
+        profile._set_subscriptions(consolidated)
+
+        # The subscription's own tenant: both are accepted, in any case
+        creds, sub, tenant = profile.get_raw_token(resource=self.adal_resource,
+                                                   subscription=self.subscription1.subscription_id,
+                                                   tenant=self.tenant_id.upper())
+        assert credential_mock_temp.acquire_token_scopes == self.msal_scopes
+        self.assertEqual(creds[1], MOCK_ACCESS_TOKEN)
+        self.assertEqual(sub, self.subscription1.subscription_id)
+        self.assertEqual(tenant, self.tenant_id.upper())
+
+        # Another tenant: rejected
+        from azure.cli.core.azclierror import InvalidArgumentValueError
+        with self.assertRaisesRegex(InvalidArgumentValueError, 'not in the specified tenant'):
+            profile.get_raw_token(resource=self.adal_resource,
+                                  subscription=self.subscription1.subscription_id,
+                                  tenant='00000000-0000-0000-0000-000000000000')
+
+    @mock.patch('azure.cli.core.auth.util.now_timestamp', new=now_timestamp_mock)
     @mock.patch('azure.cli.core.auth.identity.Identity.get_service_principal_credential')
     def test_get_raw_token_for_sp(self, get_service_principal_credential_mock):
         credential_mock_temp = MsalCredentialStub()
@@ -1440,6 +1469,28 @@ class TestProfile(unittest.TestCase):
         # Make sure logout is attempted on both account types
         logout_all_users_mock.assert_called_once()
         logout_all_service_principal_mock.assert_called_once()
+
+    @mock.patch('azure.cli.core.auth.identity.Identity', autospec=True)
+    def test_create_identity_instance_broker_on_mac_default_opt_in(self, identity_mock):
+        # Verify that broker on macOS is opt-in: default is False unless user sets
+        # core.enable_broker_on_mac=true. See CLIPS#55.
+        cli = DummyCli()
+        _create_identity_instance(cli, authority='https://login.microsoftonline.com')
+        _, kwargs = identity_mock.call_args
+        self.assertEqual(kwargs['enable_broker_on_mac'], False)
+        # Windows broker remains opt-out (default True).
+        self.assertEqual(kwargs['enable_broker_on_windows'], True)
+
+    @mock.patch('azure.cli.core.auth.identity.Identity', autospec=True)
+    def test_create_identity_instance_broker_on_mac_opt_in_enabled(self, identity_mock):
+        cli = DummyCli()
+        cli.config.set_value('core', 'enable_broker_on_mac', 'true')
+        try:
+            _create_identity_instance(cli, authority='https://login.microsoftonline.com')
+        finally:
+            cli.config.remove_option('core', 'enable_broker_on_mac')
+        _, kwargs = identity_mock.call_args
+        self.assertEqual(kwargs['enable_broker_on_mac'], True)
 
     @mock.patch('azure.cli.core._profile.SubscriptionFinder._create_subscription_client', autospec=True)
     @mock.patch('azure.cli.core.auth.identity.Identity.get_user_credential', autospec=True)

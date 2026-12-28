@@ -6,7 +6,10 @@ The Azure Python CLI projects sources are located on GitHub (https://github.com/
 -    Create pull requests against the https://github.com/azure/azure-cli repository to get your code changes merged into the project repository.
 
 ## Preparing your machine
-1. Azdev is a tool to simplify the process of developing for CLI command modules and extensions. Follow the steps here: https://github.com/Azure/azure-cli-dev-tools#setting-up-your-development-environment
+
+Azure CLI requires Python 3.11 or later. See the [package metadata](../src/azure-cli/pyproject.toml) for the Python requirement.
+
+1. Install a supported Python version. Follow the [Azdev setup guide](https://github.com/Azure/azure-cli-dev-tools#setting-up-your-development-environment). Begin with the repository cloning step.
 2. Setup tab completion (OSX/Ubuntu ONLY).
 
     Open Bash or zsh window and run:
@@ -16,32 +19,15 @@ The Azure Python CLI projects sources are located on GitHub (https://github.com/
     ```
 
 ## Configuring your IDE
-#### Visual Studio (Windows only)
-1. Both VS 2015 and 2017 support Python development, but VS 2015 is more reliable, particular on the intellisense and "Test Explorer". VS 2019's Python support is being actively improved, and we will recommend it here once the evaluation result is promising.  
-2. Steps to setup VS 2015:
-
-   - You can install VS 2015 from https://visualstudio.microsoft.com/vs/older-downloads/#visual-studio-2015-family
-   - Click menu "View->Other Windows->Python Environment" and create a new one by pointing to a local installed Python like 3.7.0.
-   - Click menu "File->New Project", and in the dialog select "Python->From Existing Python Code". This will create a project from your local clone.
-   - Go through the wizard
-   - Once the project gets populated in the solution explorer, for better IDE performance, exclude folders not interested such as "bin", "build_scripts", "doc", etc. For the same performance reason, under \<root\>\src\azure-cli\azure\cli\command_modules exclude all unrelated command modules.
-   - In solution explorer, right click "Python Environments", and invoke "Add Virtual Environment".
-   - Save the new project and solution.
-   - Back to the command prompt, activate the virtual environment by running "env\scripts\activate".
-   - Run "pip install azdev"
-   - Run "azdev setup -c"
-   - Run "pip install ptvsd==2.2.0". This is to enable unit test executing & debugging through "Test Explorer"
-   - Back to the VS IDE, you are all set
-
 
 #### Visual Studio Code (Any platform)
 
 
 1. Install [VS Code](https://code.visualstudio.com/)
 2. Install (one of) the [python extension(s)](https://marketplace.visualstudio.com/items?itemName=ms-python.python) for VS Code
-3. Create a new [virtual environment](https://docs.python.org/3/library/venv.html)
+3. Create a new [virtual environment](https://docs.python.org/3/library/venv.html) with Python 3.11 or later.
     - The location for the environment does not matter, but it's recommended to create it as close to the root folder as possible
-    - If there is an existing virtual environment you wish to use, skip this step 
+    - If your existing virtual environment meets this requirement, skip this step.
 4.  Open the folder containing the clone of this repository in VS Code
 5. Set the [Python Interpreter](https://code.visualstudio.com/docs/python/environments#_select-and-activate-an-environment) to use as the python.exe located in your virtual environment
     - If your virtual environment's Python Interpreter is not shown, you may need to add the root folder it's located in to the extension's venv path. This will be under File -> Preferences -> Settings -> Python: Venv Path.
@@ -96,6 +82,3 @@ Style checkers: `azdev style mymodule` and `azdev linter mymodule`
 
 #### Visual Studio Code
   Click on the Debug icon in the Activity Bar on the side of Visual Studio Code, and select `Azdev Scripts` from the drop down menu. To execute `azdev` commands via Visual Studio Code, you will need to press the gear icon beside the drop down menu and modify the `args` field in `launch.json`. Make sure that any modification of `launch.json` is not included in your pull requests.
-
-#### Visual Studio
-  Select `Test > Windows > Test Explorer` and click `Run All` in the Test Explorer pane.

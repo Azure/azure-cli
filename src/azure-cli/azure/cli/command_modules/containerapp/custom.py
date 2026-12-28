@@ -19,6 +19,7 @@ from azure.cli.core.azclierror import (
     ResourceNotFoundError,
     CLIError,
     CLIInternalError,
+    FileOperationError,
     InvalidArgumentValueError,
     ArgumentUsageError,
     MutuallyExclusiveArgumentError)
@@ -77,7 +78,7 @@ from ._utils import (_validate_subscription_registered,
                      validate_container_app_name, _update_weights, register_provider_if_needed,
                      generate_randomized_cert_name, _get_name, load_cert_file, check_cert_name_availability,
                      validate_hostname, patch_new_custom_domain, get_custom_domains, _validate_revision_name, set_managed_identity,
-                     is_registry_msi_system, clean_null_values, _populate_secret_values,
+                     clean_null_values, _populate_secret_values,
                      safe_set, parse_metadata_flags, parse_auth_flags, set_ip_restrictions, certificate_matches,
                      ensure_workload_profile_supported, _generate_secret_volume_name,
                      trigger_workflow, AppType,
@@ -89,7 +90,7 @@ from ._ssh_utils import (SSH_DEFAULT_ENCODING, WebSocketConnection, read_ssh, ge
                          SSH_BACKUP_ENCODING)
 from ._constants import (MICROSOFT_SECRET_SETTING_NAME, FACEBOOK_SECRET_SETTING_NAME, GITHUB_SECRET_SETTING_NAME,
                          GOOGLE_SECRET_SETTING_NAME, TWITTER_SECRET_SETTING_NAME, APPLE_SECRET_SETTING_NAME, CONTAINER_APPS_RP,
-                         NAME_INVALID, NAME_ALREADY_EXISTS, HELLO_WORLD_IMAGE, LOG_TYPE_SYSTEM, LOG_TYPE_CONSOLE,
+                         NAME_INVALID, NAME_ALREADY_EXISTS, LOG_TYPE_SYSTEM, LOG_TYPE_CONSOLE,
                          MANAGED_CERTIFICATE_RT, PRIVATE_CERTIFICATE_RT, PENDING_STATUS, SUCCEEDED_STATUS, CONTAINER_APPS_SDK_MODELS,
                          BLOB_STORAGE_TOKEN_STORE_SECRET_SETTING_NAME, DEFAULT_PORT)
 
@@ -846,7 +847,7 @@ def delete_containerapp(cmd, name, resource_group_name, no_wait=False):
 def create_managed_environment(cmd,
                                name,
                                resource_group_name,
-                               logs_destination="log-analytics",
+                               logs_destination="azure-monitor",
                                storage_account=None,
                                logs_customer_id=None,
                                logs_key=None,
@@ -1443,7 +1444,7 @@ def update_containerappsjob_logic(cmd,
         r = ContainerAppsJobClient.update(
             cmd=cmd, resource_group_name=resource_group_name, name=name, containerapp_job_envelope=new_containerappsjob, no_wait=no_wait)
 
-        if "properties" in r and "provisioningState" in r["properties"] and r["properties"]["provisioningState"].lower() == "waiting" and not no_wait:
+        if not no_wait and "properties" in r and "provisioningState" in r["properties"] and r["properties"]["provisioningState"].lower() == "waiting":
             logger.warning('Containerapps job update in progress. Please monitor the update using `az containerapp job show -n {} -g {}`'.format(name, resource_group_name))
 
         return r
@@ -1574,7 +1575,7 @@ def start_containerappsjob(cmd,
 
         # If no image is provided, fetch the existing job's image
         if image is not None:
-            container_def["image"] = image if not is_registry_msi_system(registry_identity) else HELLO_WORLD_IMAGE
+            container_def["image"] = image
 
         if env_vars is not None:
             container_def["env"] = parse_env_var_flags(env_vars)
@@ -1653,7 +1654,8 @@ def stop_containerappsjob(cmd, resource_group_name, name, job_execution_name=Non
 
 def listexecution_containerappsjob(cmd, resource_group_name, name):
     try:
-        executions = ContainerAppsJobClient.get_executions(cmd=cmd, resource_group_name=resource_group_name, name=name)
+        executions = ContainerAppsJobClient.get_executions(
+            cmd=cmd, resource_group_name=resource_group_name, name=name)
         return executions['value']
     except CLIError as e:
         handle_raw_exception(e)
@@ -4916,7 +4918,24 @@ def create_containerapps_from_compose(cmd,  # pylint: disable=R0914
                                  resolve_memory_configuration_from_service,
                                  resolve_replicas_from_service,
                                  resolve_environment_from_service,
-                                 resolve_secret_from_service)
+                                 resolve_secret_from_service,
+                                 validate_compose_file_paths)
+
+    compose_yaml = load_yaml_file(compose_file_path)
+    parsed_compose_file = ComposeFile(compose_yaml)
+    validate_compose_file_paths(parsed_compose_file, compose_file_path)
+    logger.info(parsed_compose_file)
+    service_files = {}
+    for service_name in parsed_compose_file.ordered_services:
+        service = parsed_compose_file.services[service_name]
+        try:
+            environment = resolve_environment_from_service(service)
+            secret_vars, secret_env_ref = resolve_secret_from_service(service, parsed_compose_file.secrets)
+        except (OSError, UnicodeError) as ex:
+            raise FileOperationError(
+                f"Unable to read Compose files for service '{service_name}'. "
+                "Check file permissions and text encoding.") from ex
+        service_files[service_name] = (environment, secret_vars, secret_env_ref)
 
     # Validate managed environment
     parsed_managed_env = parse_resource_id(managed_env)
@@ -4937,9 +4956,6 @@ def create_containerapps_from_compose(cmd,  # pylint: disable=R0914
                                                                        tags=tags,
                                                                        location=location)
 
-    compose_yaml = load_yaml_file(compose_file_path)
-    parsed_compose_file = ComposeFile(compose_yaml)
-    logger.info(parsed_compose_file)
     containerapps_from_compose = []
     # Using the key to iterate to get the service name
     # pylint: disable=C0201,C0206
@@ -4963,8 +4979,7 @@ def create_containerapps_from_compose(cmd,  # pylint: disable=R0914
             managed_environment
         )
         replicas = resolve_replicas_from_service(service)
-        environment = resolve_environment_from_service(service)
-        secret_vars, secret_env_ref = resolve_secret_from_service(service, parsed_compose_file.secrets)
+        environment, secret_vars, secret_env_ref = service_files[service_name]
         if environment is not None and secret_env_ref is not None:
             environment.extend(secret_env_ref)
         elif secret_env_ref is not None:

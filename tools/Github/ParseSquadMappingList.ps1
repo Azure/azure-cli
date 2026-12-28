@@ -83,20 +83,27 @@ function GetSquadMappingFromWiki {
     $headers = @{ Authorization = "Basic {0}" -f ($token) }
 
     $response = Invoke-RestMethod 'https://dev.azure.com/azclitools/internal/_apis/wiki/wikis/internal.wiki/pages?path=/Squad%20Mapping&includeContent=true' -Headers $headers -ErrorAction Stop
-    $rows = ($response.content -split "\n") | Where-Object { $_ -like '|*' } | Select-Object -Skip 2
+    $rows = ($response.content -split '\r?\n') | Where-Object { $_ -like '|*' } | Select-Object -Skip 2
 
     $mapping = @{}
+    $rowNumber = 0
     foreach ($row in $rows) {
-        $columns = $row -split "\|"
-        if ($columns.Count -lt 3) {
-            continue
+        $rowNumber++
+        if ($row -notmatch '^\|([^|]+)\|([^|]+)\|?[ \t]*$') {
+            throw "Expected two cells in Squad Mapping data row $rowNumber."
         }
 
-        $label = $columns[1].Trim()
-        $squad = $columns[2].Trim()
-        if (![string]::IsNullOrWhiteSpace($label) -and ![string]::IsNullOrWhiteSpace($squad)) {
-            $mapping[$label] = $squad
+        $label = $Matches[1].Trim()
+        $squad = $Matches[2].Trim()
+        if ($label -cnotmatch '^[A-Za-z0-9][A-Za-z0-9 .&()/_-]*$' -or !(IsSquadValue -Value $squad)) {
+            throw "Invalid service label or squad in Squad Mapping data row $rowNumber."
         }
+
+        $squad = ToSquadLabel -Squad $squad
+        if ($mapping.ContainsKey($label) -and $mapping[$label] -ne $squad) {
+            throw "Conflicting squad for the same service in Squad Mapping data row $rowNumber."
+        }
+        $mapping[$label] = $squad
     }
 
     return $mapping
@@ -261,6 +268,17 @@ function ToSquadLabel {
     return $Squad
 }
 
+function FormatSquadYamlLine {
+    param([string] $Prefix, [string] $Value, [string] $ExistingLine)
+
+    if ($ExistingLine -ceq ($Prefix + $Value)) {
+        return $ExistingLine
+    }
+
+    # JSON strings are valid YAML scalars. Encode only changed values to preserve the rest of the policy.
+    return $Prefix + (ConvertTo-Json -InputObject $Value -Compress)
+}
+
 function NormalizeSquadTeamForms {
     [CmdletBinding()]
     param(
@@ -396,7 +414,7 @@ function AddSquadLabelsToYaml {
                     if ($lineAtC -match '^\s*-\s+(\S+)\s*$') {
                         if ($mentionItemIndent -lt 0) { $mentionItemIndent = $indentAtC }
                         $lastMentionLine = $c
-                        if (IsSquadValue -Value $Matches[1]) {
+                        if (IsSquadValue -Value $Matches[1].Trim('"', "'")) {
                             $mentioneeSquadLines.Add($c)
                         }
                     }
@@ -434,14 +452,15 @@ function AddSquadLabelsToYaml {
 
         $labelExtraLines = [System.Collections.Generic.List[string]]::new()
         for ($t = 0; $t -lt $targets.Count; $t++) {
-            $squadLabel = ToSquadLabel -Squad $targets[$t]
+            $squadLabel = $targets[$t]
             if ($t -lt $addLabelSquadLines.Count) {
                 $lineIndex = $addLabelSquadLines[$t]
                 $indent = " " * (GetIndentLength -Line $work[$lineIndex])
-                $work[$lineIndex] = "${indent}label: $squadLabel"
+                $work[$lineIndex] = FormatSquadYamlLine -Prefix "${indent}label: " -Value $squadLabel -ExistingLine $work[$lineIndex]
             } elseif ($lastAddLabelLine -ge 0) {
+                $indent = " " * $listIndentLength
                 $labelExtraLines.Add((" " * $listIndentLength) + "- addLabel:")
-                $labelExtraLines.Add((" " * $listIndentLength) + "    label: $squadLabel")
+                $labelExtraLines.Add((FormatSquadYamlLine -Prefix "${indent}    label: " -Value $squadLabel))
             }
         }
         if ($labelExtraLines.Count -gt 0) {
@@ -455,10 +474,11 @@ function AddSquadLabelsToYaml {
             if ($t -lt $reviewerSquadLines.Count) {
                 $lineIndex = $reviewerSquadLines[$t]
                 $indent = " " * (GetIndentLength -Line $work[$lineIndex])
-                $work[$lineIndex] = "${indent}reviewer: $reviewerTeam"
+                $work[$lineIndex] = FormatSquadYamlLine -Prefix "${indent}reviewer: " -Value $reviewerTeam -ExistingLine $work[$lineIndex]
             } elseif ($isPR -and $reviewerAnchor -ge 0) {
+                $indent = " " * ($listIndentLength + 4)
                 $reviewerExtraLines.Add((" " * $listIndentLength) + "- requestReview:")
-                $reviewerExtraLines.Add((" " * ($listIndentLength + 4)) + "reviewer: $reviewerTeam")
+                $reviewerExtraLines.Add((FormatSquadYamlLine -Prefix "${indent}reviewer: " -Value $reviewerTeam))
             }
         }
         if ($reviewerExtraLines.Count -gt 0) {
@@ -472,9 +492,10 @@ function AddSquadLabelsToYaml {
             if ($t -lt $mentioneeSquadLines.Count) {
                 $lineIndex = $mentioneeSquadLines[$t]
                 $indent = " " * (GetIndentLength -Line $work[$lineIndex])
-                $work[$lineIndex] = "${indent}- $mentionTeam"
+                $work[$lineIndex] = FormatSquadYamlLine -Prefix "${indent}- " -Value $mentionTeam -ExistingLine $work[$lineIndex]
             } elseif ($hasMentionees -and $lastMentionLine -ge 0) {
-                $mentionExtraLines.Add((" " * $mentionIndent) + "- $mentionTeam")
+                $indent = " " * $mentionIndent
+                $mentionExtraLines.Add((FormatSquadYamlLine -Prefix "${indent}- " -Value $mentionTeam))
             }
         }
         if ($mentionExtraLines.Count -gt 0) {

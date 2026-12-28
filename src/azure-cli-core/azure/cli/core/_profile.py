@@ -9,7 +9,7 @@ from copy import deepcopy
 from enum import Enum
 
 from azure.cli.core._session import ACCOUNT
-from azure.cli.core.azclierror import AuthenticationError
+from azure.cli.core.azclierror import AuthenticationError, InvalidArgumentValueError
 from azure.cli.core.cloud import get_active_cloud, set_cloud_subscription
 from azure.cli.core.auth.credential_adaptor import CredentialAdaptor
 from azure.cli.core.util import in_cloud_console, can_launch_browser, is_github_codespaces
@@ -387,10 +387,15 @@ class Profile:
         if not scopes:
             scopes = self._arm_scope
 
-        if subscription and tenant:
-            raise CLIError("Please specify only one of subscription and tenant, not both")
-
         account = self.get_subscription(subscription)
+
+        # A subscription and a tenant may be given together (SDKs do this when a service asks for a token
+        # in a specific tenant) as long as the subscription is in that tenant.
+        if subscription and tenant and tenant.lower() != account[_TENANT_ID].lower():
+            raise InvalidArgumentValueError(
+                f"Subscription {account[_SUBSCRIPTION_ID]} is in tenant {account[_TENANT_ID]}, not in the "
+                f"specified tenant {tenant}. Specify the tenant ID of the subscription, or only one of "
+                "subscription and tenant.")
 
         managed_identity_type, managed_identity_id = Profile._parse_managed_identity_account(account)
 
@@ -435,7 +440,7 @@ class Profile:
 
         # Return a tuple of (token_tuple, subscription, tenant)
         return (token_tuple,
-                None if tenant else str(account[_SUBSCRIPTION_ID]),
+                None if tenant and not subscription else str(account[_SUBSCRIPTION_ID]),
                 str(tenant if tenant else account[_TENANT_ID]))
 
     def get_msal_token(self, scopes, data):
@@ -975,8 +980,10 @@ def _create_identity_instance(cli_ctx, authority, tenant_id=None, client_id=None
 
     # On Windows, use core.enable_broker_on_windows=false to disable broker (WAM) for authentication.
     enable_broker_on_windows = cli_ctx.config.getboolean('core', 'enable_broker_on_windows', fallback=True)
+    # On macOS, broker authentication is opt-in. Use core.enable_broker_on_mac=true to enable it.
+    enable_broker_on_mac = cli_ctx.config.getboolean('core', 'enable_broker_on_mac', fallback=False)
     from .telemetry import set_broker_info
-    set_broker_info(enable_broker_on_windows)
+    set_broker_info(enable_broker_on_windows, enable_broker_on_mac)
 
     # PREVIEW: In Azure Stack environment, use core.instance_discovery=false to disable MSAL's instance discovery.
     instance_discovery = cli_ctx.config.getboolean('core', 'instance_discovery', True)
@@ -985,4 +992,5 @@ def _create_identity_instance(cli_ctx, authority, tenant_id=None, client_id=None
                     encrypt=encrypt,
                     use_msal_http_cache=use_msal_http_cache,
                     enable_broker_on_windows=enable_broker_on_windows,
+                    enable_broker_on_mac=enable_broker_on_mac,
                     instance_discovery=instance_discovery)
