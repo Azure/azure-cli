@@ -2,6 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
+import inspect
 import io
 import os
 import sys
@@ -1325,6 +1326,40 @@ class TestWebappMocked(unittest.TestCase):
         # point check some unrelated properties should stay at None
         self.assertEqual(site_config.use32_bit_worker_process, None)
         self.assertEqual(site_config.java_container, None)
+
+    @mock.patch('azure.cli.command_modules.appservice.custom.delete_app_settings', autospec=True)
+    @mock.patch('azure.cli.command_modules.appservice.custom.update_app_settings', autospec=True)
+    @mock.patch('azure.cli.command_modules.appservice.custom._generic_site_operation', autospec=True)
+    @mock.patch('azure.cli.command_modules.appservice.custom.is_centauri_functionapp', autospec=True)
+    def test_update_site_config_storage_setting_targets_slot(self, is_centauri_functionapp_mock, site_op_mock,
+                                                             update_app_settings_mock, delete_app_settings_mock):
+        """Regression test for GitHub issue #34421: the implicit WEBSITES_ENABLE_APP_SERVICE_STORAGE change
+        must be applied to the requested slot, not to the production app."""
+        cmd_mock = _get_test_cmd()
+        SiteConfig, StringDictionary = cmd_mock.get_models('SiteConfig', 'StringDictionary')
+        is_centauri_functionapp_mock.return_value = False
+
+        def site_operation(_, __, ___, operation_name, *args, **kwargs):
+            if operation_name == 'list_application_settings':
+                return StringDictionary(properties={'WEBSITES_ENABLE_APP_SERVICE_STORAGE': 'false'})
+            return SiteConfig()
+        site_op_mock.side_effect = site_operation
+
+        for slot in ('dev', None):
+            for linux_fx_version, called, not_called in [
+                    ('DOCKER|nginx', update_app_settings_mock, delete_app_settings_mock),
+                    ('SITECONTAINERS', update_app_settings_mock, delete_app_settings_mock),
+                    ('PYTHON|3.13', delete_app_settings_mock, update_app_settings_mock)]:
+                with self.subTest(slot=slot, linux_fx_version=linux_fx_version):
+                    update_app_settings_mock.reset_mock()
+                    delete_app_settings_mock.reset_mock()
+
+                    update_site_configs(cmd_mock, 'myRG', 'myweb', slot=slot, linux_fx_version=linux_fx_version)
+
+                    called.assert_called_once()
+                    bound_args = inspect.signature(called).bind(*called.call_args.args, **called.call_args.kwargs)
+                    self.assertEqual(bound_args.arguments.get('slot'), slot)
+                    not_called.assert_not_called()
 
     @mock.patch('azure.cli.command_modules.appservice.custom._generic_site_operation', autospec=True)
     @mock.patch('azure.cli.command_modules.appservice.custom.is_centauri_functionapp', autospec=True)
