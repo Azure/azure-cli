@@ -1490,7 +1490,7 @@ class WebappACRScenarioTest(ScenarioTest):
 
 
 class WebappContainerScenarioTests(ScenarioTest):
-    @ResourceGroupPreparer(location='eastus')
+    @ResourceGroupPreparer(location='westus2')
     @AllowLargeResponse()
     def test_linux_slot_container_settings_override(self, resource_group):
         app_name = self.create_random_name(prefix="", length=24)
