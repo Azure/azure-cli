@@ -41,6 +41,14 @@ from knack.log import get_logger
 logger = get_logger(__name__)
 
 
+def validate_install_azure_plugin(namespace):
+    """Validate install-cli's consent/host options before the command handler runs."""
+    from azure.cli.command_modules.acs._azure_plugin import validate_plugin_options
+
+    namespace.plugin_hosts = validate_plugin_options(
+        namespace.install_azure_plugin, namespace.plugin_hosts)
+
+
 def validate_ssh_key(namespace):
     if hasattr(namespace, 'no_ssh_key') and namespace.no_ssh_key:
         return
