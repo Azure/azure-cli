@@ -25,6 +25,43 @@ class CognitiveServicesConnectionLoadingTests(unittest.TestCase):
 class CognitiveServicesAccountConnectionsTests(ScenarioTest):
 
     INPUT_DATA_PATH: str = os.path.join(TEST_DIR, 'data')
+
+    @ResourceGroupPreparer(location='westus2')
+    def test_cognitiveservices_account_update_cost_control_connection(self, resource_group):
+        self.kwargs.update({
+            'account_name': self.create_random_name('cog', 16),
+            'location': 'westus2',
+            'template': os.path.join(self.INPUT_DATA_PATH, 'templates', 'cost_control_connection.json'),
+        })
+
+        # Use az resource create because az cognitiveservices account create does not
+        # expose disableLocalAuth, which some subscription policies require to be true.
+        self.cmd(
+            'resource create -g {rg} -n {account_name} '
+            '--resource-type Microsoft.CognitiveServices/accounts --api-version 2026-11-15-preview '
+            '--is-full-object --properties '
+            '\'{{"location":"{location}","kind":"AIServices","sku":{{"name":"S0"}},'
+            '"identity":{{"type":"SystemAssigned"}},'
+            '"properties":{{"customSubDomainName":"{account_name}","allowProjectManagement":true,'
+            '"disableLocalAuth":true}}}}\'',
+            checks=[self.check('properties.disableLocalAuth', True)],
+        )
+        deployment = self.cmd(
+            'deployment group create -g {rg} --template-file "{template}" --parameters accountName={account_name}'
+        ).get_output_in_json()
+        self.kwargs['connection_id'] = deployment['properties']['outputs']['connectionId']['value']
+
+        self.cmd('cognitiveservices account update -g {rg} -n {account_name} '
+                 '--cost-control-app-insights-connection {connection_id}')
+        self.cmd('cognitiveservices account show -g {rg} -n {account_name}', checks=[
+            self.check('properties.costControlConnections.appInsightsConnectionId', '{connection_id}',
+                       case_sensitive=False),
+        ])
+
+        self.cmd('cognitiveservices account update -g {rg} -n {account_name} --cc-app-insights null')
+        self.cmd('cognitiveservices account show -g {rg} -n {account_name}', checks=[
+            self.check('properties.costControlConnections.appInsightsConnectionId', None),
+        ])
     
     @ResourceGroupPreparer()
     def test_account_connections_from_file(self, resource_group):

@@ -401,6 +401,14 @@ def load_arguments(self, _):
         c.argument('kind',
                    arg_type=get_enum_type(data=['AIServices', 'OpenAI']),
                    help='The target API name to transform the existing account into.')
+        c.argument('cost_control_app_insights_connection',
+                   options_list=['--cost-control-app-insights-connection', '--cc-app-insights'],
+                   is_preview=True,
+                   help='Resource ID of an Application Insights connection on this account, used for cost-control '
+                        'telemetry. Format: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/'
+                        'providers/Microsoft.CognitiveServices/accounts/{accountName}/connections/{connectionName}. '
+                        'This is the connection ID, not the Application Insights component ID. '
+                        'Use "null" to remove the connection. Omit to leave it unchanged.')
 
     with self.argument_context('cognitiveservices account network-rule') as c:
         c.argument('ip_address', help='IPv4 address or CIDR range.')

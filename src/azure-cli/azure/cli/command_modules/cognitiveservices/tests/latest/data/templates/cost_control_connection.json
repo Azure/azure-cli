@@ -1,0 +1,76 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Test fixture for test_cognitiveservices_account_update_cost_control_connection in test_account_connections.py. Creates an Application Insights connection on an existing Cognitive Services account so the test can set and clear it with 'az cognitiveservices account update --cost-control-app-insights-connection'."
+  },
+  "parameters": {
+    "accountName": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of the existing Cognitive Services account created by the test. Also used to name the Log Analytics workspace and Application Insights component."
+      }
+    }
+  },
+  "variables": {
+    "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('accountName'))]",
+    "appInsightsId": "[resourceId('Microsoft.Insights/components', parameters('accountName'))]",
+    "connectionId": "[resourceId('Microsoft.CognitiveServices/accounts/connections', parameters('accountName'), 'app-insights')]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.OperationalInsights/workspaces",
+      "apiVersion": "2023-09-01",
+      "comments": "Log Analytics workspace backing the workspace-based Application Insights component.",
+      "name": "[parameters('accountName')]",
+      "location": "[resourceGroup().location]",
+      "properties": {
+        "sku": {
+          "name": "PerGB2018"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Insights/components",
+      "apiVersion": "2020-02-02",
+      "comments": "Application Insights component that the account connection points to.",
+      "name": "[parameters('accountName')]",
+      "location": "[resourceGroup().location]",
+      "kind": "web",
+      "dependsOn": ["[variables('workspaceId')]"],
+      "properties": {
+        "Application_Type": "web",
+        "WorkspaceResourceId": "[variables('workspaceId')]"
+      }
+    },
+    {
+      "type": "Microsoft.CognitiveServices/accounts/connections",
+      "apiVersion": "2025-04-01-preview",
+      "comments": "AppInsights account connection whose resource ID is passed to --cost-control-app-insights-connection.",
+      "name": "[format('{0}/app-insights', parameters('accountName'))]",
+      "dependsOn": ["[variables('appInsightsId')]"],
+      "properties": {
+        "category": "AppInsights",
+        "target": "[variables('appInsightsId')]",
+        "authType": "ApiKey",
+        "isSharedToAll": true,
+        "credentials": {
+          "key": "[reference(variables('appInsightsId'), '2020-02-02').ConnectionString]"
+        },
+        "metadata": {
+          "ApiType": "Azure",
+          "ResourceId": "[variables('appInsightsId')]"
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "connectionId": {
+      "type": "string",
+      "metadata": {
+        "description": "Full ARM resource ID of the AppInsights connection, read by the test."
+      },
+      "value": "[variables('connectionId')]"
+    }
+  }
+}

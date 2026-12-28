@@ -8,6 +8,7 @@ import re
 
 from knack.log import get_logger
 from azure.cli.core.util import sdk_no_wait
+from azure.core.serialization import NULL
 
 from azure.mgmt.cognitiveservices.models import Account as CognitiveServicesAccount, Sku, \
     VirtualNetworkRule, IpRule, NetworkRuleSet, NetworkRuleAction, \
@@ -15,7 +16,7 @@ from azure.mgmt.cognitiveservices.models import Account as CognitiveServicesAcco
     Identity, ResourceIdentityType as IdentityType, UserAssignedIdentity, \
     ManagedClusterAgentHostingConfiguration, \
     Deployment, DeploymentModel, DeploymentScaleSettings, DeploymentProperties, \
-    CommitmentPlan, CommitmentPlanProperties, CommitmentPeriod, \
+    CommitmentPlan, CommitmentPlanProperties, CommitmentPeriod, CostControlConnections, \
     ConnectionPropertiesV2BasicResource, ConnectionUpdateContent, \
     Project, ProjectProperties, \
     RegenerateKeyParameters, \
@@ -299,6 +300,7 @@ def update(
     encryption=None,
     allow_project_management=None,
     kind=None,
+    cost_control_app_insights_connection=None,
 ):
     """
     Update an Azure Cognitive Services account.
@@ -324,6 +326,22 @@ def update(
         properties.user_owned_storage = json.loads(storage)
     if encryption is not None:
         properties.encryption = json.loads(encryption)
+    if cost_control_app_insights_connection is not None:
+        from azure.mgmt.core.tools import is_valid_resource_id
+
+        if cost_control_app_insights_connection == 'null':
+            # Clear only this field so other cost-control connection properties are preserved.
+            app_insights_connection_id = NULL
+        elif is_valid_resource_id(cost_control_app_insights_connection):
+            app_insights_connection_id = cost_control_app_insights_connection
+        else:
+            raise InvalidArgumentValueError(
+                '--cost-control-app-insights-connection requires a full Application Insights connection '
+                'resource ID or null.'
+            )
+        properties.cost_control_connections = CostControlConnections(
+            app_insights_connection_id=app_insights_connection_id
+        )
 
     if kind is not None:
         if sa is None:
