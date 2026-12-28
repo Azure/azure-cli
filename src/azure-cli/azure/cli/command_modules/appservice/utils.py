@@ -449,6 +449,7 @@ def is_webapp(app):
 
 
 def is_linux_webapp(app):
-    if not is_webapp(app):
+    # Some Linux container web apps have the kind "linux,container", without "app", so is_webapp can't be used here
+    if app is None or app.kind is None:
         return False
-    return LINUXAPP_KIND in app.kind
+    return not is_logicapp(app) and not is_functionapp(app) and LINUXAPP_KIND in app.kind
