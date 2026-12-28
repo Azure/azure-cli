@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from azure.core.exceptions import HttpResponseError
 
 from azure.mgmt.web import WebSiteManagementClient
-from azure.mgmt.web.models import Site
+from azure.mgmt.web.models import Site, SiteConfig
 from knack.output import format_json, format_table, format_tsv
 from knack.util import CLIError, CommandResultItem
 from azure.cli.core.azclierror import (InvalidArgumentValueError,
@@ -47,6 +47,7 @@ from azure.cli.command_modules.appservice.custom import (set_deployment_user,
                                                          show_startup_log,
                                                          troubleshoot_config,
                                                          _extract_runtime_error,
+                                                         _log_python_codeless_attach_deprecation,
                                                          _log_webapp_troubleshoot_config_tip,
                                                          troubleshoot_status,
                                                          troubleshoot_deployment,
@@ -1531,9 +1532,50 @@ class TestWebappMocked(unittest.TestCase):
 
                 operations['_StackRuntimeHelper'].return_value.get_site_config_setter.return_value = set_runtime
                 create_webapp(cmd, 'rg', 'app', 'plan', runtime=runtime, using_webapp_up=using_webapp_up)
-                warning_count = sum('Python codeless attach' in call.args[0]
-                                    for call in operations['logger'].warning.call_args_list)
-                self.assertEqual(warning_count, int(warns))
+                warnings = operations['logger'].warning.call_args_list
+                deprecation_warnings = [call for call in warnings if 'Python codeless attach' in call.args[0]]
+                self.assertEqual(len(deprecation_warnings), int(warns))
+                if warns:
+                    self.assertEqual(warnings[0], deprecation_warnings[0])
+
+    def test_python_codeless_attach_warning_has_inline_link_or_plain_url(self):
+        label = 'Microsoft OpenTelemetry Distro'
+        url = 'https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-enable?tabs=python'
+        for color, is_tty, modern, linked in (
+                (True, True, True, True),
+                (True, False, True, False),
+                (True, True, False, False),
+                (False, True, True, False)):
+            with self.subTest(color=color, is_tty=is_tty, modern=modern), \
+                    mock.patch('sys.stderr') as stderr, \
+                    mock.patch('azure.cli.command_modules.appservice.custom.is_modern_terminal', return_value=modern), \
+                    self.assertLogs('cli.azure.cli.command_modules.appservice.custom', level='WARNING') as logs:
+                cmd = _get_test_cmd()
+                cmd.cli_ctx.enable_color = color
+                stderr.isatty.return_value = is_tty
+                _log_python_codeless_attach_deprecation(cmd)
+
+            message = logs.records[0].getMessage()
+            deprecation_color = '\x1b[33m' if color and is_tty else ''
+            if linked:
+                deprecation_color = '\x1b[38;2;183;142;0m'
+            self.assertTrue(message.startswith(
+                f'{deprecation_color}Python codeless attach for Application Insights will be deprecated '
+                'starting February 2027. Use the '))
+            self.assertTrue(message.endswith('\n'))
+            self.assertIn(' instead to keep collecting telemetry.', message)
+            if linked:
+                _, link = message.split(f'\x1b]8;;{url}\x1b\\', 1)
+                link_text, trailing_text = link.split('\x1b]8;;\x1b\\', 1)
+                self.assertIn(label, link_text)
+                self.assertTrue(trailing_text.startswith(f'{deprecation_color} instead'))
+                self.assertNotIn('Migration guide:', message)
+            else:
+                self.assertNotIn('\x1b]8;;', message)
+                if not deprecation_color:
+                    self.assertNotIn('\x1b', message)
+                self.assertIn(f'Use the {label} instead', message)
+                self.assertIn(f'\nMigration guide: {url}', message)
 
     def test_deploy_python_codeless_attach_warning_uses_target_slot_and_agent_settings(self):
         enabled = {'APPLICATIONINSIGHTS_CONNECTION_STRING': 'test-connection',
@@ -1551,11 +1593,11 @@ class TestWebappMocked(unittest.TestCase):
                     'azure.cli.command_modules.appservice.custom', _generic_site_operation=mock.DEFAULT,
                     _perform_onedeploy_internal=mock.DEFAULT, logger=mock.DEFAULT) as operations:
                 cmd = _get_test_cmd()
-                app = Site(kind=kind, site_config=types.SimpleNamespace(linux_fx_version=runtime))
+                app = Site(kind=kind, site_config=SiteConfig(linux_fx_version=runtime))
                 reads = [app]
                 expected_calls = [mock.call(cmd.cli_ctx, 'rg', 'app', 'get', 'staging')]
                 if runtime is None:
-                    reads.append(types.SimpleNamespace(linux_fx_version='PYTHON|3.13'))
+                    reads.append(SiteConfig(linux_fx_version='PYTHON|3.13'))
                     expected_calls.append(mock.call(cmd.cli_ctx, 'rg', 'app', 'get_configuration', 'staging'))
                 if kind == 'app,linux' and runtime != 'NODE|22-lts':
                     reads.append(settings if isinstance(settings, HttpResponseError)
@@ -1572,7 +1614,6 @@ class TestWebappMocked(unittest.TestCase):
                 self.assertEqual(len(warnings), int(warns))
                 if warns:
                     self.assertIn('February 2027', warnings[0])
-                    self.assertIn('opentelemetry-enable?tabs=python', warnings[0])
 
     def test_appsettings_python_codeless_attach_warning_only_on_enable(self):
         connection = {'APPLICATIONINSIGHTS_CONNECTION_STRING': 'test-connection'}
@@ -1591,8 +1632,7 @@ class TestWebappMocked(unittest.TestCase):
                 settings = types.SimpleNamespace(properties=initial.copy())
                 site_reads = [settings]
                 if warns:
-                    site_reads.append(Site(kind='app,linux',
-                                           site_config=types.SimpleNamespace(linux_fx_version='PYTHON|3.13')))
+                    site_reads.append(Site(kind='app,linux', site_config=SiteConfig(linux_fx_version='PYTHON|3.13')))
                 operations['_generic_site_operation'].side_effect = site_reads
                 operations['_generic_settings_operation'].return_value = settings
                 operations['is_centauri_functionapp'].return_value = False

@@ -31,7 +31,7 @@ from fabric import Connection
 from tabulate import tabulate
 
 from knack.prompting import prompt_pass, NoTTYException, prompt_y_n
-from knack.util import CLIError
+from knack.util import CLIError, color_map
 from knack.log import get_logger
 
 from azure.core.exceptions import AzureError, HttpResponseError
@@ -48,7 +48,7 @@ from azure.cli.core.commands.progress import IndeterminateProgressBar
 from azure.cli.core.style import Style, format_styled_text, print_styled_text
 from azure.cli.core.util import shell_safe_json_parse, open_page_in_browser, \
     ConfiguredDefaultSetter
-from azure.cli.core.util import get_az_user_agent, send_raw_request, get_file_json
+from azure.cli.core.util import get_az_user_agent, send_raw_request, get_file_json, is_modern_terminal
 from azure.cli.core.profiles import ResourceType, get_sdk
 from azure.cli.core.azclierror import (InvalidArgumentValueError, MutuallyExclusiveArgumentError, ResourceNotFoundError,
                                        RequiredArgumentMissingError, ValidationError, CLIInternalError,
@@ -381,6 +381,9 @@ def create_webapp(cmd, resource_group_name, name, plan, runtime=None, startup_fi
                                                           value='https://{}.scm.azurewebsites.net/detectors'
                                                           .format(name)))
 
+    if not using_webapp_up and is_linux and _is_python_linux_runtime(site_config.linux_fx_version):
+        _log_python_codeless_attach_deprecation(cmd)
+
     try:
         poller = client.web_apps.begin_create_or_update(resource_group_name, name, webapp_def)
         webapp = LongRunningOperation(cmd.cli_ctx)(poller)
@@ -431,8 +434,6 @@ def create_webapp(cmd, resource_group_name, name, plan, runtime=None, startup_fi
                                         multicontainer_config_type, sitecontainers_app,
                                         deployment_source_url, deployment_local_git]):
         logger.warning("Webapp '%s' created. Deploy your code with: az webapp deploy", name)
-    if not using_webapp_up and is_linux and _is_python_linux_runtime(site_config.linux_fx_version):
-        _log_python_codeless_attach_deprecation()
     _log_webapp_troubleshoot_config_tip(name, resource_group_name, is_linux)
     _log_webapp_troubleshoot_status_tip(name, resource_group_name, is_linux)
     return webapp
@@ -442,12 +443,23 @@ def _is_python_linux_runtime(linux_fx_version):
     return (linux_fx_version or '').lower().startswith(PYTHON_RUNTIME_NAME + '|')
 
 
-def _log_python_codeless_attach_deprecation():
+def _log_python_codeless_attach_deprecation(cmd):
+    distro = 'Microsoft OpenTelemetry Distro'
+    url = 'https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-enable?tabs=python'
+    use_color = cmd.cli_ctx.enable_color and sys.stderr.isatty()
+    supports_hyperlinks = use_color and is_modern_terminal()
+    deprecation_color = ''
+    if use_color:
+        # Some terminal palettes render normal and bright yellow identically.
+        deprecation_color = '\x1b[38;2;183;142;0m' if supports_hyperlinks else color_map['deprecation']
     logger.warning(
-        'Python codeless attach for Application Insights will be deprecated starting February 2027. '
-        'To keep collecting telemetry, switch to the Microsoft OpenTelemetry Distro, which gives you richer '
-        'telemetry and more control. '
-        'https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-enable?tabs=python'
+        '%sPython codeless attach for Application Insights will be deprecated starting February 2027. '
+        'Use the %s%s instead to keep collecting telemetry.%s%s\n',
+        deprecation_color,
+        _terminal_hyperlink(distro, url) if supports_hyperlinks else distro,
+        deprecation_color if supports_hyperlinks else '',
+        '' if supports_hyperlinks else f'\nMigration guide: {url}',
+        color_map['reset'] if use_color else ''
     )
 
 
@@ -478,7 +490,7 @@ def _warn_if_using_python_codeless_attach(cmd, resource_group_name, name, slot, 
         logger.debug('Could not check Python codeless attach for %s: %s', name, type(ex).__name__)
         return
 
-    _log_python_codeless_attach_deprecation()
+    _log_python_codeless_attach_deprecation(cmd)
 
 
 def _log_webapp_troubleshoot_config_tip(name, resource_group_name, is_linux):
