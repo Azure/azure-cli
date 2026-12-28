@@ -879,7 +879,8 @@ subscription than the app service environment, please use the resource ID for --
     with self.argument_context('webapp deployment rollback start') as c:
         c.argument('target_deployment_id', options_list=['--target-deployment-id'],
                    help='ID of the deployment to roll back to. Use `az webapp deployment rollback list-targets` '
-                        'to find available targets. Defaults to the most recent previous deployment.')
+                        'to find available targets. If omitted, you are prompted to choose a target; '
+                        'required when running non-interactively.')
         c.argument('timeout', type=int,
                    help='Maximum time in seconds to wait for the rollback to complete. Defaults to 600.')
 

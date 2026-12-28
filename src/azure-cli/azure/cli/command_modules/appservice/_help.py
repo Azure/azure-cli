@@ -2429,7 +2429,7 @@ helps['webapp deployment rollback start'] = """
 type: command
 short-summary: Roll back a web app to a previous deployment.
 examples:
-  - name: Roll back a web app to its most recent previous deployment.
+  - name: Choose a previous deployment interactively and roll back to it.
     text: az webapp deployment rollback start --name MyWebApp --resource-group MyResourceGroup
   - name: Roll back a web app to a specific previous deployment without waiting for completion.
     text: az webapp deployment rollback start --name MyWebApp --resource-group MyResourceGroup --target-deployment-id MyDeploymentId --no-wait

@@ -21,7 +21,9 @@ from azure.cli.core.azclierror import (InvalidArgumentValueError,
                                        ArgumentUsageError,
                                        AzureResponseError,
                                        ResourceNotFoundError,
+                                       RequiredArgumentMissingError,
                                        ValidationError)
+from knack.prompting import NoTTYException
 from azure.cli.command_modules.appservice.custom import (set_deployment_user,
                                                          update_git_token, add_hostname,
                                                          update_site_configs,
@@ -454,16 +456,51 @@ class TestDeploymentRollbackMocked(unittest.TestCase):
             start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp', target_deployment_id='x')
         self.assertEqual(request_mock.call_args.kwargs['json'], {'targetDeploymentId': 'x'})
 
+    _TARGETS = {'available': True, 'targets': [
+        {'deploymentId': 'd2', 'deployedAt': '2026-12-09T13:24:56Z', 'deployer': 'OneDeploy', 'status': 'Success'},
+        {'deploymentId': 'd1', 'deployedAt': '2026-12-08T10:00:00Z', 'deploymentTag': 'v1', 'status': 'Success'}]}
+
+    @mock.patch('knack.prompting.prompt_choice_list', return_value=1)
+    @mock.patch('requests.get')
+    @mock.patch('requests.request')
+    def test_start_without_target_prompts_for_target(self, request_mock, get_mock, prompt_mock):
+        payload = {'status': 'Success', 'deploymentId': 'r1'}
+        request_mock.side_effect = [self._response(200, self._TARGETS), self._response(200, payload)]
+        get_mock.return_value = self._response(200, [{'id': 'd3', 'active': True}])
+
+        result = start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp')
+
+        self.assertEqual(result, payload)
+        self.assertEqual([c['name'] for c in prompt_mock.call_args.args[1]], ['d2', 'd1'])
+        self.assertEqual(request_mock.call_args.kwargs['json'], {'targetDeploymentId': 'd1'})
+
+    @mock.patch('knack.prompting.prompt_choice_list', side_effect=NoTTYException)
+    @mock.patch('requests.get', return_value=mock.MagicMock(status_code=500))
+    @mock.patch('requests.request')
+    def test_start_without_target_non_interactive_lists_targets(self, request_mock, _get_mock, _prompt_mock):
+        request_mock.return_value = self._response(200, self._TARGETS)
+
+        with self.assertRaisesRegex(RequiredArgumentMissingError, r'--target-deployment-id(.|\n)*d2(.|\n)*d1'):
+            start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp')
+        self.assertEqual(request_mock.call_count, 1)
+
+    @mock.patch('requests.request')
+    def test_start_without_target_and_no_history_raises(self, request_mock):
+        request_mock.return_value = self._response(200, {'available': False, 'reason': 'nostate'})
+
+        with self.assertRaises(ResourceNotFoundError):
+            start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp')
+        self.assertEqual(request_mock.call_count, 1)
+
     @mock.patch('requests.get')
     @mock.patch('requests.request')
     def test_start_sync_rollback_does_not_poll(self, request_mock, get_mock):
         payload = {'status': 'Success', 'deploymentId': 'r1'}
         request_mock.return_value = self._response(200, payload)
 
-        result = start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp')
+        result = start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp', target_deployment_id='d1')
 
         self.assertEqual(result, payload)
-        self.assertEqual(request_mock.call_args.kwargs['json'], {})
         get_mock.assert_not_called()
 
     @mock.patch('requests.get')
@@ -471,7 +508,8 @@ class TestDeploymentRollbackMocked(unittest.TestCase):
     def test_start_async_rollback_no_wait_does_not_poll(self, request_mock, get_mock):
         request_mock.return_value = self._response(202, {'status': 'InProgress', 'deploymentId': 'r1'})
 
-        result = start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp', no_wait=True)
+        result = start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp', target_deployment_id='d1',
+                                           no_wait=True)
 
         self.assertEqual(result['status'], 'InProgress')
         get_mock.assert_not_called()
@@ -483,7 +521,7 @@ class TestDeploymentRollbackMocked(unittest.TestCase):
         get_mock.side_effect = [self._response(404), self._response(200, {'status': 1}),
                                 self._response(200, {'status': 4})]
 
-        result = start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp')
+        result = start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp', target_deployment_id='d1')
 
         self.assertEqual(result['status'], 'Success')
         self.assertEqual(get_mock.call_count, 3)
@@ -496,7 +534,7 @@ class TestDeploymentRollbackMocked(unittest.TestCase):
         get_mock.return_value = self._response(200, {'status': 3, 'status_text': 'extract failed'})
 
         with self.assertRaisesRegex(AzureResponseError, 'extract failed'):
-            start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp')
+            start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp', target_deployment_id='d1')
 
 
 class TestSecureBuildMocked(unittest.TestCase):

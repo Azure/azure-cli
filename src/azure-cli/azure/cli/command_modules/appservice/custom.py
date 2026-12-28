@@ -7592,11 +7592,71 @@ def _wait_for_rollback_deployment(cmd, resource_group_name, name, slot, deployme
         recommendation="Run '{}' to check the rollback progress.".format(log_command))
 
 
+def _format_rollback_target(target):
+    details = [
+        target.get('deployedAt') or '-',
+        'tag: {}'.format(target.get('deploymentTag') or '-'),
+        target.get('deployer') or '-',
+        target.get('status') or '-',
+    ]
+    if target.get('message'):
+        details.append(target['message'])
+    return {'name': target.get('deploymentId'), 'desc': ' | '.join(details)}
+
+
+def _get_active_deployment(cmd, resource_group_name, name, slot):
+    import requests
+    from azure.cli.core.util import should_disable_connection_verify
+
+    try:
+        scm_url = _get_scm_url(cmd, resource_group_name, name, slot)
+        headers = get_scm_site_headers(cmd.cli_ctx, name, resource_group_name, slot)
+        response = requests.get('{}/api/deployments/'.format(scm_url), headers=headers,
+                                timeout=_ROLLBACK_REQUEST_TIMEOUT_SECONDS,
+                                verify=not should_disable_connection_verify())
+        if response.status_code != 200:
+            return None
+        deployments = response.json()
+    except (requests.RequestException, ValueError):
+        return None
+    if not isinstance(deployments, list):
+        return None
+    return next((d for d in deployments if isinstance(d, dict) and d.get('active')), None)
+
+
+def _select_rollback_target(cmd, resource_group_name, name, slot):
+    from knack.prompting import prompt_choice_list
+
+    _, payload = _send_rollback_request(cmd, resource_group_name, name, slot, 'GET', 'rollback/targets')
+    targets = [t for t in (payload.get('targets') or []) if isinstance(t, dict) and t.get('deploymentId')]
+    if not payload.get('available') or not targets:
+        raise ResourceNotFoundError(
+            "No previous deployments are available to roll back to for web app '{}'.".format(name),
+            recommendation='A rollback target is recorded each time the app is deployed while rollback is enabled.')
+
+    choices = [_format_rollback_target(t) for t in targets]
+    try:
+        active = _get_active_deployment(cmd, resource_group_name, name, slot)
+        if active:
+            print('Current deployment: {} | {} | {} | {}'.format(
+                active.get('id') or '-', active.get('end_time') or active.get('start_time') or '-',
+                active.get('deployer') or '-', active.get('message') or '-'))
+        index = prompt_choice_list('Select the deployment to roll back to:', choices)
+    except NoTTYException:
+        available = '\n'.join('  {} - {}'.format(c['name'], c['desc']) for c in choices)
+        raise RequiredArgumentMissingError(
+            '--target-deployment-id is required when running non-interactively. '
+            'Available rollback targets:\n{}'.format(available))
+    return targets[index]['deploymentId']
+
+
 def start_deployment_rollback(cmd, resource_group_name, name, slot=None, target_deployment_id=None,
                               timeout=None, no_wait=False):
     _ensure_linux_webapp(cmd, resource_group_name, name, slot,
                          command_label="'az webapp deployment rollback'")
-    body = {'targetDeploymentId': target_deployment_id} if target_deployment_id else {}
+    if not target_deployment_id:
+        target_deployment_id = _select_rollback_target(cmd, resource_group_name, name, slot)
+    body = {'targetDeploymentId': target_deployment_id}
     status_code, payload = _send_rollback_request(
         cmd, resource_group_name, name, slot, 'POST', 'rollback', body=body)
 
