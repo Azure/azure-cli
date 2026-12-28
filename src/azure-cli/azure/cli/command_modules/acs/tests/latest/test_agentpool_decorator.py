@@ -4543,6 +4543,20 @@ class AKSAgentPoolUpdateDecoratorStandaloneModeTestCase(AKSAgentPoolUpdateDecora
             )
         return result, put_agentpool
 
+    def test_aks_agentpool_update_secure_boot_without_security_profile(self):
+        pool = self.create_initialized_agentpool_instance(security_profile=None)
+        _, put = self._run_aks_agentpool_update(pool, enable_secure_boot=True)
+        self.assertIs(put.call_args.args[5].security_profile.enable_secure_boot, True)
+
+    def test_aks_agentpool_update_max_unavailable_only(self):
+        pool = self.create_initialized_agentpool_instance(
+            upgrade_settings=None, security_profile=self.models.AgentPoolSecurityProfile(enable_vtpm=True)
+        )
+        _, put = self._run_aks_agentpool_update(pool, max_unavailable="20%")
+        request = put.call_args.args[5]
+        self.assertEqual(request.upgrade_settings.max_unavailable, "20%")
+        self.assertIs(request.security_profile.enable_vtpm, True)
+
     def test_aks_agentpool_update_vm_size(self):
         def vmss_pool(enable_auto_scaling=False):
             return self.create_initialized_agentpool_instance(

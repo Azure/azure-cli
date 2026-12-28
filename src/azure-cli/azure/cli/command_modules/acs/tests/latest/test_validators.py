@@ -2,11 +2,14 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
+import os
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
 
 from azure.cli.command_modules.acs import _validators as validators
+from azure.cli.command_modules.acs.tests.latest.utils import symlink_or_skip
 from azure.cli.core.azclierror import (
     ArgumentUsageError,
     InvalidArgumentValueError,
@@ -508,6 +511,20 @@ class TestCredentialFormat(unittest.TestCase):
         namespace = CredentialFormatNamespace(credential_format)
 
         validators.validate_credential_format(namespace)
+
+
+class TestInstallCliVersions(unittest.TestCase):
+    def test_install_cli_version_inputs(self):
+        for field, validator in (("client_version", validators.validate_kubectl_version),
+                                 ("kubelogin_version", validators.validate_kubelogin_version)):
+            for value, expected in (("latest", "latest"), ("V1.2.3", "1.2.3"), ("v1.2.3-rc.1+build", "1.2.3-rc.1+build")):
+                with self.subTest(field=field, value=value):
+                    namespace = SimpleNamespace(**{field: value})
+                    validator(namespace)
+                    self.assertEqual(getattr(namespace, field), expected)
+            for value in ("1.2.3/other", "1.2.3\\other", "1.2.3?x", "1.2.3#x", "1.2.3%20", "1.2.3\n", "|1.2.3"):
+                with self.subTest(field=field, value=value), self.assertRaises(InvalidArgumentValueError):
+                    validator(SimpleNamespace(**{field: value}))
 
 
 class TestValidateKubernetesVersion(unittest.TestCase):
@@ -2082,8 +2099,28 @@ class TestArtifactStreaming(unittest.TestCase):
 
 
 class TestValidateSshKey(unittest.TestCase):
+    def test_rejects_linked_ssh_file_before_key_generation(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(validators.keys, "generate_ssh_keys") as generate:
+            directory = os.path.realpath(directory)
+            alias = os.path.join(directory, "alias")
+            target = os.path.join(directory, "target")
+            os.mkdir(target)
+            symlink_or_skip(target, alias, target_is_directory=True)
+            symlink_or_skip(os.path.join(directory, "missing"), os.path.join(directory, "key.pub"))
+            symlink_or_skip(os.path.join(directory, "missing"), os.path.join(directory, "private"))
+            for name in ("key.pub", "alias/new.pub", "alias/subdir/new.pub", "private.pub"):
+                with self.subTest(name=name), self.assertRaises(InvalidArgumentValueError):
+                    validators.validate_ssh_key(SimpleNamespace(
+                        ssh_key_value=os.path.join(directory, name), generate_ssh_keys=True))
+            generate.assert_not_called()
+
+    def test_generate_ssh_keys_allows_missing_directory(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(validators.keys, "generate_ssh_keys") as generate:
+            path = os.path.join(os.path.realpath(directory), "new", "key.pub")
+            validators.validate_ssh_key(SimpleNamespace(ssh_key_value=path, generate_ssh_keys=True))
+            generate.assert_called_once_with(path[:-4], path)
+
     def _default_key(self):
-        import os
         return os.path.expanduser(os.path.join("~", ".ssh", "id_rsa.pub"))
 
     def test_skip_for_automatic_sku(self):
