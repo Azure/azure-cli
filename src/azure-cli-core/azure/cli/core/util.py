@@ -791,8 +791,22 @@ def sdk_no_wait(no_wait, func, *args, **kwargs):
 
 
 def open_page_in_browser(url):
+    """Open an absolute HTTP(S) URL. Raise ValueError for invalid URLs or ASCII control characters."""
     import subprocess
     import webbrowser
+    from urllib.parse import urlsplit
+
+    if not isinstance(url, str) or not url:
+        raise ValueError('Browser URL must be a non-empty string.')
+    if any(ord(char) < 0x20 or ord(char) == 0x7f for char in url):
+        raise ValueError('Browser URL must not contain ASCII control characters.')
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        raise ValueError('Malformed browser URL.') from None
+    if parts.scheme not in ('http', 'https') or not parts.hostname:
+        raise ValueError('Browser URL must be an absolute HTTP or HTTPS URL with a hostname.')
+
     platform_name, _ = _get_platform_info()
 
     if is_wsl():   # windows 10 linux subsystem
@@ -809,7 +823,7 @@ def open_page_in_browser(url):
         # a. On OSX sierra, 'python -m webbrowser -t <url>' emits out "execution error: <url> doesn't
         #    understand the "open location" message"
         # b. Python 2.x can't sniff out the default browser
-        return subprocess.Popen(['open', url])
+        return subprocess.Popen(['open', '--', url])
     try:
         return webbrowser.open(url, new=2)  # 2 means: open in a new tab, if possible
     except TypeError:  # See https://bugs.python.org/msg322439
