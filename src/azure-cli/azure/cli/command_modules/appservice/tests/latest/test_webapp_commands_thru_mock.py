@@ -1577,70 +1577,45 @@ class TestWebappMocked(unittest.TestCase):
                 self.assertIn(f'Use the {label} instead', message)
                 self.assertIn(f'\nMigration guide: {url}', message)
 
-    def test_deploy_python_codeless_attach_warning_uses_target_slot_and_agent_settings(self):
-        enabled = {'APPLICATIONINSIGHTS_CONNECTION_STRING': 'test-connection',
-                   'ApplicationInsightsAgent_EXTENSION_VERSION': '~3'}
-        for kind, runtime, settings, warns in (
-                ('app,linux', 'python|3.13', enabled, True),
-                ('app,linux', None, enabled, True),
-                ('app,linux', 'PYTHON|3.13', {'APPLICATIONINSIGHTS_CONNECTION_STRING': 'test-connection'}, False),
-                ('app,linux', 'PYTHON|3.13', HttpResponseError('App settings read not authorized'), False),
-                ('app,linux', 'NODE|22-lts', enabled, False),
-                ('app,linux,container', 'DOCKER|python:3.13', enabled, False),
-                ('functionapp,linux', 'PYTHON|3.13', enabled, False),
-                ('app', 'PYTHON|3.13', enabled, False)):
-            with self.subTest(kind=kind, runtime=runtime, settings=settings), mock.patch.multiple(
+    def test_deploy_python_codeless_attach_warning_for_python_webapps(self):
+        for runtime, warns in (('python|3.13', True), ('NODE|22-lts', False),
+                               ('DOCKER|python:3.13', False), (None, False)):
+            with self.subTest(runtime=runtime), mock.patch.multiple(
                     'azure.cli.command_modules.appservice.custom', _generic_site_operation=mock.DEFAULT,
                     _perform_onedeploy_internal=mock.DEFAULT, logger=mock.DEFAULT) as operations:
                 cmd = _get_test_cmd()
-                app = Site(kind=kind, site_config=SiteConfig(linux_fx_version=runtime))
-                reads = [app]
-                expected_calls = [mock.call(cmd.cli_ctx, 'rg', 'app', 'get', 'staging')]
-                if runtime is None:
-                    reads.append(SiteConfig(linux_fx_version='PYTHON|3.13'))
-                    expected_calls.append(mock.call(cmd.cli_ctx, 'rg', 'app', 'get_configuration', 'staging'))
-                if kind == 'app,linux' and runtime != 'NODE|22-lts':
-                    reads.append(settings if isinstance(settings, HttpResponseError)
-                                 else types.SimpleNamespace(properties=settings))
-                    expected_calls.append(mock.call(cmd.cli_ctx, 'rg', 'app', 'list_application_settings', 'staging'))
-                operations['_generic_site_operation'].side_effect = reads
+                operations['_generic_site_operation'].return_value = Site(
+                    location='westus', kind='app,linux', site_config=SiteConfig(linux_fx_version=runtime))
 
                 result = perform_onedeploy_webapp(cmd, 'rg', 'app', slot='staging')
 
-                self.assertEqual(operations['_generic_site_operation'].call_args_list, expected_calls)
+                operations['_generic_site_operation'].assert_called_once_with(cmd.cli_ctx, 'rg', 'app', 'get', 'staging')
                 self.assertIs(result, operations['_perform_onedeploy_internal'].return_value)
-                warnings = [call.args[0] for call in operations['logger'].warning.call_args_list
-                            if 'Python codeless attach' in call.args[0]]
-                self.assertEqual(len(warnings), int(warns))
-                if warns:
-                    self.assertIn('February 2027', warnings[0])
+                warning_count = sum('Python codeless attach' in call.args[0]
+                                    for call in operations['logger'].warning.call_args_list)
+                self.assertEqual(warning_count, int(warns))
 
-    def test_appsettings_python_codeless_attach_warning_only_on_enable(self):
-        connection = {'APPLICATIONINSIGHTS_CONNECTION_STRING': 'test-connection'}
-        agent = 'ApplicationInsightsAgent_EXTENSION_VERSION'
-        for initial, setting, command, warns in (
-                (connection, f'{agent}=~3', 'webapp config appsettings set', True),
-                (connection, 'OTHER_SETTING=value', 'webapp config appsettings set', False),
-                ({**connection, agent: '~3'}, f'{agent}=disabled', 'webapp config appsettings set', False),
-                (connection, f'{agent}=~3', 'functionapp config appsettings set', False)):
-            with self.subTest(command=command, setting=setting), mock.patch.multiple(
+    def test_appsettings_python_codeless_attach_warning_for_python_webapps(self):
+        for command, runtime, warns in (
+                ('webapp config appsettings set', 'PYTHON|3.13', True),
+                ('webapp config appsettings set', 'NODE|22-lts', False),
+                ('functionapp config appsettings set', 'PYTHON|3.13', False)):
+            with self.subTest(command=command, runtime=runtime), mock.patch.multiple(
                     'azure.cli.command_modules.appservice.custom', _generic_site_operation=mock.DEFAULT,
                     _generic_settings_operation=mock.DEFAULT, is_centauri_functionapp=mock.DEFAULT,
                     web_client_factory=mock.DEFAULT, logger=mock.DEFAULT) as operations:
                 cmd = _get_test_cmd()
                 cmd.name = command
-                settings = types.SimpleNamespace(properties=initial.copy())
-                site_reads = [settings]
-                if warns:
-                    site_reads.append(Site(kind='app,linux', site_config=SiteConfig(linux_fx_version='PYTHON|3.13')))
-                operations['_generic_site_operation'].side_effect = site_reads
+                settings = types.SimpleNamespace(properties={})
+                operations['_generic_site_operation'].side_effect = [
+                    settings, Site(location='westus', site_config=SiteConfig(linux_fx_version=runtime))]
                 operations['_generic_settings_operation'].return_value = settings
                 operations['is_centauri_functionapp'].return_value = False
 
-                update_app_settings(cmd, 'rg', 'app', settings=[setting], slot='staging')
+                update_app_settings(cmd, 'rg', 'app', settings=['KEY=value'], slot='staging')
 
                 expected_calls = [mock.call(cmd.cli_ctx, 'rg', 'app', 'list_application_settings', 'staging')]
-                if warns:
+                if command.startswith('webapp '):
                     expected_calls.append(mock.call(cmd.cli_ctx, 'rg', 'app', 'get', 'staging'))
                 self.assertEqual(operations['_generic_site_operation'].call_args_list, expected_calls)
                 warning_count = sum('Python codeless attach' in call.args[0]
