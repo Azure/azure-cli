@@ -460,24 +460,32 @@ class TestDeploymentRollbackMocked(unittest.TestCase):
         {'deploymentId': 'd2', 'deployedAt': '2026-12-09T13:24:56Z', 'deployer': 'OneDeploy', 'status': 'Success'},
         {'deploymentId': 'd1', 'deployedAt': '2026-12-08T10:00:00Z', 'deploymentTag': 'v1', 'status': 'Success'}]}
 
-    @mock.patch('knack.prompting.prompt_choice_list', return_value=1)
+    @mock.patch('azure.cli.command_modules.appservice.custom.sys.stderr', new_callable=io.StringIO)
+    @mock.patch('knack.prompting.prompt', side_effect=['5', '2'])
+    @mock.patch('knack.prompting.verify_is_a_tty')
     @mock.patch('requests.get')
     @mock.patch('requests.request')
-    def test_start_without_target_prompts_for_target(self, request_mock, get_mock, prompt_mock):
+    def test_start_without_target_prompts_for_target(self, request_mock, get_mock, _tty_mock, prompt_mock,
+                                                     stderr_mock):
         payload = {'status': 'Success', 'deploymentId': 'r1'}
         request_mock.side_effect = [self._response(200, self._TARGETS), self._response(200, payload)]
-        get_mock.return_value = self._response(200, [{'id': 'd3', 'active': True}])
+        get_mock.return_value = self._response(200, [{'id': 'd3', 'active': True, 'status': 4,
+                                                      'end_time': '2026-12-09T13:27:42.3235568Z'}])
 
         result = start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp')
 
         self.assertEqual(result, payload)
-        self.assertEqual([c['name'] for c in prompt_mock.call_args.args[1]], ['d2', 'd1'])
+        self.assertEqual(prompt_mock.call_count, 2)
         self.assertEqual(request_mock.call_args.kwargs['json'], {'targetDeploymentId': 'd1'})
+        output = stderr_mock.getvalue()
+        self.assertIn('Current deployment', output)
+        self.assertIn('2026-12-09 13:27:42', output)
+        self.assertRegex(output, r'\n  1\s+2026-12-09 13:24:56\s+d2')
+        self.assertRegex(output, r'\n  2\s+2026-12-08 10:00:00\s+d1\s+v1')
 
-    @mock.patch('knack.prompting.prompt_choice_list', side_effect=NoTTYException)
-    @mock.patch('requests.get', return_value=mock.MagicMock(status_code=500))
+    @mock.patch('knack.prompting.verify_is_a_tty', side_effect=NoTTYException)
     @mock.patch('requests.request')
-    def test_start_without_target_non_interactive_lists_targets(self, request_mock, _get_mock, _prompt_mock):
+    def test_start_without_target_non_interactive_lists_targets(self, request_mock, _tty_mock):
         request_mock.return_value = self._response(200, self._TARGETS)
 
         with self.assertRaisesRegex(RequiredArgumentMissingError, r'--target-deployment-id(.|\n)*d2(.|\n)*d1'):

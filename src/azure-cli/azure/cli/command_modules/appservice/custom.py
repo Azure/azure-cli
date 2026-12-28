@@ -7592,16 +7592,51 @@ def _wait_for_rollback_deployment(cmd, resource_group_name, name, slot, deployme
         recommendation="Run '{}' to check the rollback progress.".format(log_command))
 
 
-def _format_rollback_target(target):
-    details = [
-        target.get('deployedAt') or '-',
-        'tag: {}'.format(target.get('deploymentTag') or '-'),
-        target.get('deployer') or '-',
-        target.get('status') or '-',
-    ]
-    if target.get('message'):
-        details.append(target['message'])
-    return {'name': target.get('deploymentId'), 'desc': ' | '.join(details)}
+_KUDU_DEPLOYMENT_STATUS_NAMES = {0: 'Pending', 1: 'Building', 2: 'Deploying', 3: 'Failed', 4: 'Success'}
+_ROLLBACK_TABLE_HEADERS = ['TIMESTAMP (UTC)', 'DEPLOYMENT ID', 'TAG', 'DEPLOYER', 'STATUS', 'MESSAGE']
+_ROLLBACK_MESSAGE_MAX_LENGTH = 50
+
+
+def _format_rollback_timestamp(value):
+    # Kudu returns ISO 8601 timestamps with 7 fractional digits; show them to the second.
+    if not value:
+        return '-'
+    return str(value)[:19].replace('T', ' ')
+
+
+def _format_rollback_message(value):
+    message = ' '.join(str(value).split()) if value else '-'
+    if len(message) > _ROLLBACK_MESSAGE_MAX_LENGTH:
+        message = message[:_ROLLBACK_MESSAGE_MAX_LENGTH - 3] + '...'
+    return message
+
+
+def _rollback_target_row(target):
+    return [_format_rollback_timestamp(target.get('deployedAt')),
+            target.get('deploymentId') or '-',
+            target.get('deploymentTag') or '-',
+            target.get('deployer') or '-',
+            target.get('status') or '-',
+            _format_rollback_message(target.get('message'))]
+
+
+def _active_deployment_row(deployment):
+    status = deployment.get('status')
+    return [_format_rollback_timestamp(deployment.get('end_time') or deployment.get('start_time')),
+            deployment.get('id') or '-',
+            deployment.get('deployment_tag') or '-',
+            deployment.get('deployer') or '-',
+            _KUDU_DEPLOYMENT_STATUS_NAMES.get(status, str(status) if status is not None else '-'),
+            _format_rollback_message(deployment.get('message'))]
+
+
+def _render_rollback_table(headers, rows):
+    widths = [max(len(str(cell)) for cell in column) for column in zip(headers, *rows)]
+
+    def _line(cells):
+        return '  ' + '  '.join(str(cell).ljust(width) for cell, width in zip(cells, widths)).rstrip()
+
+    return '\n'.join([_line(headers), _line(['-' * w for w in widths])] + [_line(row) for row in rows])
 
 
 def _get_active_deployment(cmd, resource_group_name, name, slot):
@@ -7624,8 +7659,20 @@ def _get_active_deployment(cmd, resource_group_name, name, slot):
     return next((d for d in deployments if isinstance(d, dict) and d.get('active')), None)
 
 
+def _prompt_rollback_target_index(count):
+    from knack.prompting import prompt
+
+    while True:
+        value = prompt('Select a deployment to rollback to [1-{}] (default: 1): '.format(count)).strip()
+        if not value:
+            return 0
+        if value.isdigit() and 1 <= int(value) <= count:
+            return int(value) - 1
+        print('Please enter a number between 1 and {}.'.format(count), file=sys.stderr)
+
+
 def _select_rollback_target(cmd, resource_group_name, name, slot):
-    from knack.prompting import prompt_choice_list
+    from knack.prompting import verify_is_a_tty
 
     _, payload = _send_rollback_request(cmd, resource_group_name, name, slot, 'GET', 'rollback/targets')
     targets = [t for t in (payload.get('targets') or []) if isinstance(t, dict) and t.get('deploymentId')]
@@ -7634,20 +7681,22 @@ def _select_rollback_target(cmd, resource_group_name, name, slot):
             "No previous deployments are available to roll back to for web app '{}'.".format(name),
             recommendation='A rollback target is recorded each time the app is deployed while rollback is enabled.')
 
-    choices = [_format_rollback_target(t) for t in targets]
+    target_rows = [_rollback_target_row(t) for t in targets]
     try:
-        active = _get_active_deployment(cmd, resource_group_name, name, slot)
-        if active:
-            print('Current deployment: {} | {} | {} | {}'.format(
-                active.get('id') or '-', active.get('end_time') or active.get('start_time') or '-',
-                active.get('deployer') or '-', active.get('message') or '-'))
-        index = prompt_choice_list('Select the deployment to roll back to:', choices)
+        verify_is_a_tty()
     except NoTTYException:
-        available = '\n'.join('  {} - {}'.format(c['name'], c['desc']) for c in choices)
         raise RequiredArgumentMissingError(
             '--target-deployment-id is required when running non-interactively. '
-            'Available rollback targets:\n{}'.format(available))
-    return targets[index]['deploymentId']
+            'Available rollback targets:\n{}'.format(_render_rollback_table(_ROLLBACK_TABLE_HEADERS, target_rows)))
+
+    active = _get_active_deployment(cmd, resource_group_name, name, slot)
+    if active:
+        print('\nCurrent deployment\n{}\n'.format(
+            _render_rollback_table(_ROLLBACK_TABLE_HEADERS, [_active_deployment_row(active)])), file=sys.stderr)
+    numbered_rows = [[str(i)] + row for i, row in enumerate(target_rows, start=1)]
+    print('Previous deployments\n{}\n'.format(
+        _render_rollback_table(['#'] + _ROLLBACK_TABLE_HEADERS, numbered_rows)), file=sys.stderr)
+    return targets[_prompt_rollback_target_index(len(targets))]['deploymentId']
 
 
 def start_deployment_rollback(cmd, resource_group_name, name, slot=None, target_deployment_id=None,
