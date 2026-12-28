@@ -210,6 +210,47 @@ class MonitorAutoscaleActionTest(unittest.TestCase):
         self.check_dimension(ns, 2, 'Instance', 'NotEquals', ['instance1'])
 
 
+class MonitorMetricsListTest(unittest.TestCase):
+    resource = '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/' \
+               'Microsoft.Compute/virtualMachines/vm1'
+
+    def _list_metrics_args(self, aaz_module, custom_module, **kwargs):
+        import importlib
+        from datetime import timedelta
+        # the --offset validator turns '1h' into a timedelta before the custom function runs
+        kwargs.setdefault('offset', timedelta(hours=1))
+        aaz_list = importlib.import_module(aaz_module).List
+        custom = importlib.import_module(custom_module)
+        cmd = mock.MagicMock()
+        with mock.patch.object(importlib.import_module(aaz_module), 'List') as list_cls:
+            custom.list_metrics(cmd, self.resource, **kwargs)
+        command_args = list_cls.return_value.call_args.kwargs['command_args']
+        # Unknown keys are silently dropped by the AAZ command, so every key must be a real argument.
+        known = set(aaz_list._build_arguments_schema()._fields)
+        self.assertEqual(set(command_args) - known, set())
+        return command_args
+
+    def test_monitor_metrics_list_passes_namespace_and_metadata(self):
+        # (module each custom.py imports List from, custom module)
+        modules = [
+            ('azure.cli.command_modules.monitor.aaz.latest.monitor.metrics._list',
+             'azure.cli.command_modules.monitor.custom'),
+            ('azure.cli.command_modules.monitor._legacy.aaz.latest.monitor.metrics',
+             'azure.cli.command_modules.monitor._legacy.custom'),
+        ]
+        for aaz_module, custom_module in modules:
+            with self.subTest(custom_module):
+                command_args = self._list_metrics_args(aaz_module, custom_module,
+                                                       metric_namespace='Azure.VM.Linux.GuestMetrics',
+                                                       metadata=True)
+                self.assertEqual(command_args['metricnamespace'], 'Azure.VM.Linux.GuestMetrics')
+                self.assertEqual(command_args['result_type'], 'Metadata')
+
+                command_args = self._list_metrics_args(aaz_module, custom_module)
+                self.assertIsNone(command_args['metricnamespace'])
+                self.assertIsNone(command_args['result_type'])
+
+
 class MonitorTraceTest(unittest.TestCase):
     subscription = '00000000-0000-0000-0000-000000000000'
 

@@ -291,18 +291,18 @@ def _set_uprade_policy(current_upgrade_policy,
             max_percent_unhealthy_replicas_per_partition=default_service_type_max_percent_unhealthy_replicas_per_partition,
             max_percent_unhealthy_services=default_max_percent_service_type_unhealthy_services)
     else:
-        if default_service_type_max_percent_unhealthy_partitions_per_service:
-            current_upgrade_policy.application_health_policy.default_service_type_health_policy .max_percent_unhealthy_partitions_per_service \
+        if default_service_type_max_percent_unhealthy_partitions_per_service is not None:
+            current_upgrade_policy.application_health_policy.default_service_type_health_policy.max_percent_unhealthy_partitions_per_service \
                 = default_service_type_max_percent_unhealthy_partitions_per_service
-        if default_service_type_max_percent_unhealthy_replicas_per_partition:
+        if default_service_type_max_percent_unhealthy_replicas_per_partition is not None:
             current_upgrade_policy.application_health_policy.default_service_type_health_policy.max_percent_unhealthy_replicas_per_partition \
                 = default_service_type_max_percent_unhealthy_replicas_per_partition
-        if default_max_percent_service_type_unhealthy_services:
-            current_upgrade_policy.application_health_policy.default_service_type_health_policy.max_percent_unhealthy_partitions_per_service \
+        if default_max_percent_service_type_unhealthy_services is not None:
+            current_upgrade_policy.application_health_policy.default_service_type_health_policy.max_percent_unhealthy_services \
                 = default_max_percent_service_type_unhealthy_services
 
-    if max_percent_unhealthy_deployed_applications:
-        current_upgrade_policy.ApplicationHealthPolicy.max_percent_unhealthy_deployed_applications \
+    if max_percent_unhealthy_deployed_applications is not None:
+        current_upgrade_policy.application_health_policy.max_percent_unhealthy_deployed_applications \
             = max_percent_unhealthy_deployed_applications
 
     if service_type_health_policy_map:
