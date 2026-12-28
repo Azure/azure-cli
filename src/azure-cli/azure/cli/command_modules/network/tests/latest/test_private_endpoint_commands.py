@@ -5447,19 +5447,19 @@ class NetworkPrivateLinkHorizonDBScenarioTest(ScenarioTest):
 
 class NetworkPrivateLinkPostgreSQLFlexibleServerScenarioTest(ScenarioTest):
 
-    @ResourceGroupPreparer(name_prefix='cli_test_fspg', random_name_length=18, location='eastus2euap')
+    @ResourceGroupPreparer(name_prefix='cli_test_fspg', random_name_length=18, location='eastus2')
     def test_private_link_resource_postgres_flexible_server(self, resource_group):
         password = "aBcD1234!@#$"
         username = "admin123"
         self.kwargs.update({
             'server_name': self.create_random_name(prefix='clitest', length=15),
             'sub': self.get_subscription_id(),
-            'body': f"""{{\\"location\\": \\"eastus2euap\\", \\"sku\\": {{\\"name\\": \\"Standard_D2ds_v4\\", \\"tier\\": \\"GeneralPurpose\\"}}, \\"properties\\": {{\\"administratorLogin\\": \\"{username}\\", \\"administratorLoginPassword\\": \\"{password}\\", \\"version\\": \\"15\\", \\"storage\\": {{\\"storageSizeGB\\": 64, \\"autoGrow\\": \\"Disabled\\"}}, \\"authConfig\\": {{\\"activeDirectoryAuth\\": \\"Disabled\\", \\"passwordAuth\\": \\"Enabled\\",  \\"tenantId\\": \\"\\"}}, \\"backup\\": {{\\"backupRetentionDays\\": 7, \\"geoRedundantBackup\\": \\"Disabled\\"}}, \\"highAvailability\\": {{\\"mode\\": \\"Disabled\\"}}, \\"createMode\\": \\"Create\\"}}}}""",
+            'body': f"""{{\\"location\\": \\"eastus2\\", \\"sku\\": {{\\"name\\": \\"Standard_D2ds_v4\\", \\"tier\\": \\"GeneralPurpose\\"}}, \\"properties\\": {{\\"administratorLogin\\": \\"{username}\\", \\"administratorLoginPassword\\": \\"{password}\\", \\"version\\": \\"15\\", \\"storage\\": {{\\"storageSizeGB\\": 64, \\"autoGrow\\": \\"Disabled\\"}}, \\"authConfig\\": {{\\"activeDirectoryAuth\\": \\"Disabled\\", \\"passwordAuth\\": \\"Enabled\\",  \\"tenantId\\": \\"\\"}}, \\"backup\\": {{\\"backupRetentionDays\\": 7, \\"geoRedundantBackup\\": \\"Disabled\\"}}, \\"highAvailability\\": {{\\"mode\\": \\"Disabled\\"}}, \\"createMode\\": \\"Create\\"}}}}""",
             'headers': '{\\"Content-Type\\":\\"application/json\\"}'
         })
 
         response = self.cmd('az rest --method "PUT" --headers "{headers}" \
-                        --url "https://management.azure.com/subscriptions/{sub}/resourcegroups/{rg}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{server_name}?api-version=2023-06-01-preview" \
+                        --url "https://management.azure.com/subscriptions/{sub}/resourcegroups/{rg}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{server_name}?api-version=2026-10-01" \
                         --body "{body}"')
 
         self.check_provisioning_state_for_postgresql_flexible_server()
@@ -5467,7 +5467,7 @@ class NetworkPrivateLinkPostgreSQLFlexibleServerScenarioTest(ScenarioTest):
         self.cmd('az network private-link-resource list --name {server_name} --resource-group {rg} --type Microsoft.DBforPostgreSQL/flexibleServers',
                  checks=[self.check('length(@)', 1), self.check('[0].properties.groupId', 'postgresqlServer')])
 
-    @ResourceGroupPreparer(name_prefix='cli_test_fspg', random_name_length=18, location='eastus2euap')
+    @ResourceGroupPreparer(name_prefix='cli_test_fspg', random_name_length=18, location='eastus2')
     def test_private_endpoint_connection_postgres_flexible_server(self, resource_group):
         from azure.mgmt.core.tools import resource_id
         namespace = 'Microsoft.DBforPostgreSQL'
@@ -5485,7 +5485,7 @@ class NetworkPrivateLinkPostgreSQLFlexibleServerScenarioTest(ScenarioTest):
         self.kwargs.update({
             'server_name': resource_name,
             'target_resource_id': target_resource_id,
-            'location': 'eastus2euap',
+            'location': 'eastus2',
             'storage': 64,
             'resource_type': 'Microsoft.DBforPostgreSQL/flexibleServers',
             'vnet': self.create_random_name('cli-vnet-', 24),
@@ -5493,7 +5493,7 @@ class NetworkPrivateLinkPostgreSQLFlexibleServerScenarioTest(ScenarioTest):
             'pe': self.create_random_name('cli-pe-', 24),
             'pe_connection': self.create_random_name('cli-pec-', 24),
             'sub': self.get_subscription_id(),
-            'body': f"""{{\\"location\\": \\"eastus2euap\\", \\"sku\\": {{\\"name\\": \\"Standard_D2ds_v4\\", \\"tier\\": \\"GeneralPurpose\\"}}, \\"properties\\": {{\\"administratorLogin\\": \\"{username}\\", \\"administratorLoginPassword\\": \\"{password}\\", \\"version\\": \\"15\\", \\"storage\\": {{\\"storageSizeGB\\": 64, \\"autoGrow\\": \\"Disabled\\"}}, \\"authConfig\\": {{\\"activeDirectoryAuth\\": \\"Disabled\\", \\"passwordAuth\\": \\"Enabled\\",  \\"tenantId\\": \\"\\"}}, \\"backup\\": {{\\"backupRetentionDays\\": 7, \\"geoRedundantBackup\\": \\"Disabled\\"}}, \\"highAvailability\\": {{\\"mode\\": \\"Disabled\\"}}, \\"createMode\\": \\"Create\\"}}}}""",
+            'body': f"""{{\\"location\\": \\"eastus2\\", \\"sku\\": {{\\"name\\": \\"Standard_D2ds_v4\\", \\"tier\\": \\"GeneralPurpose\\"}}, \\"properties\\": {{\\"administratorLogin\\": \\"{username}\\", \\"administratorLoginPassword\\": \\"{password}\\", \\"version\\": \\"15\\", \\"storage\\": {{\\"storageSizeGB\\": 64, \\"autoGrow\\": \\"Disabled\\"}}, \\"authConfig\\": {{\\"activeDirectoryAuth\\": \\"Disabled\\", \\"passwordAuth\\": \\"Enabled\\",  \\"tenantId\\": \\"\\"}}, \\"backup\\": {{\\"backupRetentionDays\\": 7, \\"geoRedundantBackup\\": \\"Disabled\\"}}, \\"highAvailability\\": {{\\"mode\\": \\"Disabled\\"}}, \\"createMode\\": \\"Create\\"}}}}""",
             'headers': '{\\"Content-Type\\":\\"application/json\\"}'
         })
 
@@ -5504,7 +5504,7 @@ class NetworkPrivateLinkPostgreSQLFlexibleServerScenarioTest(ScenarioTest):
                  checks=self.check('privateEndpointNetworkPolicies', 'Disabled'))
 
         response = self.cmd('az rest --method "PUT" --headers "{headers}" \
-                        --url "https://management.azure.com/subscriptions/{sub}/resourcegroups/{rg}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{server_name}?api-version=2023-06-01-preview" \
+                        --url "https://management.azure.com/subscriptions/{sub}/resourcegroups/{rg}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{server_name}?api-version=2026-10-01" \
                         --body "{body}"')
         self.check_provisioning_state_for_postgresql_flexible_server()
 
@@ -5563,10 +5563,17 @@ class NetworkPrivateLinkPostgreSQLFlexibleServerScenarioTest(ScenarioTest):
 
 
     def get_provisioning_state_for_postgresql_flexible_server(self):
+        from azure.cli.core.azclierror import HTTPError
         # get provisioning state
-        response = self.cmd('az rest --method "GET" \
-                        --url "https://management.azure.com/subscriptions/{sub}/resourcegroups/{rg}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{server_name}?api-version=2023-06-01-preview" \
-                        ').get_output_in_json()
+        try:
+            response = self.cmd('az rest --method "GET" \
+                            --url "https://management.azure.com/subscriptions/{sub}/resourcegroups/{rg}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{server_name}?api-version=2026-10-01" \
+                            ').get_output_in_json()
+        except HTTPError as ex:
+            # The server may not be visible yet right after the asynchronous PUT is accepted.
+            if ex.response.status_code == 404:
+                return "Provisioning"
+            raise
 
         return response['properties']['state']
 
