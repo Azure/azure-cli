@@ -15,7 +15,6 @@ from azure.cli.core.azlogging import CommandLoggerContext
 from azure.cli.core.extension.operations import get_extensions, add_extension, remove_extension, WheelExtension
 from azure.cli.command_modules.feedback.custom import (_get_command_log_files, _build_issue_info_tup,
                                                        _get_extension_repo_url, _CLI_ISSUES_URL,
-                                                       _is_valid_github_project_url,
                                                        _EXTENSIONS_ISSUES_URL, _RAW_EXTENSIONS_ISSUES_URL)
 from azure.cli.core.commands import AzCliCommand
 
@@ -27,6 +26,36 @@ from azure.cli.testsdk.reverse_dependency import get_dummy_cli
 # pylint: disable=too-many-lines
 
 logger = logging.getLogger(__name__)
+
+
+class TestExtensionFeedbackUrl(unittest.TestCase):
+
+    @mock.patch('azure.cli.command_modules.feedback.custom.resolve_project_url_from_index')
+    def test_extension_feedback_uses_github_repository(self, resolve_project_url):
+        for suffix in ('', '/'):
+            with self.subTest(suffix=suffix):
+                resolve_project_url.return_value = 'https://github.com/Azure/My_extension.test' + suffix
+                self.assertEqual(
+                    _get_extension_repo_url('example', raw=True),
+                    'https://github.com/azure/my_extension.test/issues/new')
+
+    @mock.patch('azure.cli.command_modules.feedback.custom.resolve_project_url_from_index')
+    def test_extension_feedback_falls_back_for_invalid_repository(self, resolve_project_url):
+        for url in (
+            'https://github.com.example.invalid/owner/repo',
+            'https://user@github.com/owner/repo',
+            'https://github.com:443/owner/repo',
+            'https://github.com/owner/repo?tab=readme',
+            'https://github.com/owner/repo#readme',
+            'https://github.com/owner/repo/tree/main',
+            'https://github.com/owner/..',
+            'https://github.com/owner/repo\n',
+            None,
+        ):
+            with self.subTest(url=url):
+                resolve_project_url.return_value = url
+                self.assertEqual(_get_extension_repo_url('example', raw=True), _RAW_EXTENSIONS_ISSUES_URL)
+                self.assertEqual(_get_extension_repo_url('example'), _EXTENSIONS_ISSUES_URL)
 
 
 @unittest.skip('alias extension is not working: https://github.com/Azure/azure-cli/issues/29422')
@@ -74,13 +103,6 @@ class TestCommandLogFile(ScenarioTest):
         self._helper_test_get_repository_url_raw()
         self._helper_test_get_repository_url_with_no_extension_match_pretty()
         self._helper_test_get_repository_url_with_no_extension_match_raw()
-        self._helper_test_is_valid_github_project_url()
-
-    def _helper_test_is_valid_github_project_url(self):
-        self.assertTrue(_is_valid_github_project_url('https://github.com/azure/devops-extension'))
-        self.assertFalse(_is_valid_github_project_url('https://github.com/'))
-        self.assertFalse(_is_valid_github_project_url('https://github.com/Azure/azure-cli-extensions/tree/master/src/vm-repair'))
-        self.assertFalse(_is_valid_github_project_url('https://learn.microsoft.com/azure/machine-learning/service/'))
 
     def _helper_test_get_repository_url_pretty(self):
         # default behaviour is pretty url
