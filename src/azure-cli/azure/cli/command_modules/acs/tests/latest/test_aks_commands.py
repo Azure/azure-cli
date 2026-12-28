@@ -8094,7 +8094,7 @@ spec:
     @AKSCustomResourceGroupPreparer(
         random_name_length=17,
         name_prefix="clitest",
-        location="centralus",
+        location="westus3",
         preserve_default_location=True,
     )
     def test_aks_automatic_sku(self, resource_group, resource_group_location):
@@ -8110,18 +8110,15 @@ spec:
                 "name": aks_name,
                 "location": resource_group_location,
                 "workspace_id": workspace_id,
-                "node_vm_size": "Standard_D4ads_v5",
             }
         )
 
         # create an Automatic cluster
         create_cmd = (
             "aks create --resource-group={resource_group} --name={name} --location={location} "
-            "--sku automatic "
+            "--sku automatic --enable-aad --enable-azure-rbac "
             "--no-ssh-key "
-            "--node-vm-size {node_vm_size} "
-            "--workspace-resource-id {workspace_id} "
-            "--aks-custom-header AKSHTTPCustomFeatures=Microsoft.ContainerService/AutomaticSKUPreview"
+            "--workspace-resource-id {workspace_id}"
         )
         self.cmd(
             create_cmd,
@@ -8160,6 +8157,8 @@ spec:
             checks=[
                 self.check("provisioningState", "Succeeded"),
                 self.check("azureMonitorProfile.metrics.enabled", True),
+                self.check("hostedSystemProfile.enabled", True),
+                self.check("length(agentPoolProfiles[?mode=='System' || mode=='User'] || `[]`)", 0),
             ],
         )
 
@@ -8174,10 +8173,13 @@ spec:
             os.close(fd)
             os.remove(temp_path)
 
-        # scale the cluster
+        self.cmd(
+            "aks nodepool add -g {resource_group} --cluster-name {name} -n userpool --mode User -c 1",
+            checks=[self.check("provisioningState", "Succeeded"), self.check("mode", "User")],
+        )
         scale_cluster_cmd = (
             "aks scale --resource-group={resource_group} --name={name} "
-            "-c 4"
+            "--nodepool-name userpool -c 4"
         )
         self.cmd(
             scale_cluster_cmd,
@@ -8185,7 +8187,15 @@ spec:
                 self.check("provisioningState", "Succeeded"),
                 self.check("sku.name", "Automatic"),
                 self.check("sku.tier", "Standard"),
+                self.check("agentPoolProfiles[?name=='userpool'].count | [0]", 4),
             ],
+        )
+
+        # Conversion to Base requires a regular System pool to replace the managed pool.
+        self.cmd(
+            "aks nodepool add -g {resource_group} --cluster-name {name} -n syspool --mode System "
+            "--node-vm-size Standard_D4ds_v5 --node-count 3",
+            checks=[self.check("provisioningState", "Succeeded"), self.check("mode", "System")],
         )
 
         # update from sku name Automatic to Base

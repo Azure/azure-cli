@@ -7193,6 +7193,72 @@ class AKSManagedClusterCreateDecoratorTestCase(unittest.TestCase):
         dec_2.context.attach_mc(mc_2)
         dec_mc_2 = dec_2.set_up_agentpool_profile(mc_2)
         self.assertIsNone(dec_mc_2.agent_pool_profiles)
+        dec_2.set_up_hosted_system_profile(mc_2)
+        self.assertTrue(mc_2.hosted_system_profile.enabled)
+
+    def test_automatic_create_rejects_invalid_options_before_side_effects(self):
+        from azure.cli.command_modules.acs.custom import aks_create
+
+        subnet = "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet/subnets/"
+        for options, message in (
+            (dict(vnet_subnet_id=subnet + "node", outbound_type="userDefinedRouting"), "--system-node-subnet-id"),
+            (dict(enable_azure_container_storage="azureDisk", container_storage_version="1",
+                  system_node_subnet_id=subnet + "system", node_subnet_id=subnet + "node",
+                  apiserver_subnet_id=subnet + "api"), "user node pool"),
+        ):
+            with self.subTest(options=options), patch.object(
+                AKSManagedClusterCreateDecorator, "process_add_role_assignment_for_vnet_subnet"
+            ) as grant, patch.object(
+                AKSManagedClusterCreateDecorator, "build_monitoring_addon_profile", return_value=None
+            ) as monitoring, patch.object(
+                AKSManagedClusterCreateDecorator, "set_up_azure_monitor_profile", side_effect=lambda mc: mc
+            ) as metrics:
+                client = Mock()
+                client.get.return_value = None
+                with self.assertRaisesRegex(InvalidArgumentValueError, message):
+                    aks_create(self.cmd, client, "rg", "cluster", None, location="westus3",
+                               sku="automatic", dns_name_prefix="cluster", **options)
+                grant.assert_not_called()
+                monitoring.assert_not_called()
+                metrics.assert_not_called()
+                client.begin_create_or_update.assert_not_called()
+
+    def test_automatic_create_warns_for_ignored_security_options(self):
+        for option in ("enable_fips_image", "enable_encryption_at_host"):
+            with self.subTest(option=option):
+                dec = AKSManagedClusterCreateDecorator(
+                    self.cmd, self.client, {"sku": "automatic", option: True}, ResourceType.MGMT_CONTAINERSERVICE
+                )
+                mc = self.models.ManagedCluster(location="test_location")
+                dec.context.attach_mc(mc)
+                with self.assertLogs("cli", "WARNING") as logs:
+                    dec.set_up_agentpool_profile(mc)
+                self.assertIn("--" + option.replace("_", "-"), " ".join(logs.output))
+                self.assertIsNone(mc.agent_pool_profiles)
+
+    def test_automatic_create_leaves_system_pool_to_rp(self):
+        dec = AKSManagedClusterCreateDecorator(
+            self.cmd,
+            self.client,
+            {
+                "sku": "automatic",
+                "nodepool_name": "nodepool1",
+                "node_vm_size": "Standard_D4s_v5",
+                "node_count": 3,
+            },
+            ResourceType.MGMT_CONTAINERSERVICE,
+        )
+        mc = self.models.ManagedCluster(location="test_location")
+        dec.context.attach_mc(mc)
+
+        dec.set_up_agentpool_profile(mc)
+        dec.set_up_hosted_system_profile(mc)
+
+        self.assertIsNone(mc.agent_pool_profiles)
+        self.assertIsNone(mc.hosted_system_profile)
+        properties = mc.as_dict().get("properties", {})
+        self.assertNotIn("agentPoolProfiles", properties)
+        self.assertNotIn("hostedSystemProfile", properties)
 
     def test_set_up_mc_properties(self):
         dec_1 = AKSManagedClusterCreateDecorator(
