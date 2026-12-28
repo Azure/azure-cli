@@ -464,8 +464,8 @@ def _log_python_codeless_attach_deprecation(cmd):
 
 
 def _is_python_codeless_attach_enabled(settings):
-    return (settings.get('ApplicationInsightsAgent_EXTENSION_VERSION') == '~3'
-            and bool(settings.get('APPLICATIONINSIGHTS_CONNECTION_STRING')))
+    return (settings.get('ApplicationInsightsAgent_EXTENSION_VERSION') == '~3' and
+            bool(settings.get('APPLICATIONINSIGHTS_CONNECTION_STRING')))
 
 
 def _warn_if_using_python_codeless_attach(cmd, resource_group_name, name, slot, app=None, settings=None):
@@ -748,8 +748,8 @@ def update_app_settings(cmd, resource_group_name, name, settings=None, slot=None
             if setting_type == "SlotSettings":
                 slot_result[k] = True
 
-    check_codeless_attach = (getattr(cmd, 'name', None) == 'webapp config appsettings set'
-                             and not _is_python_codeless_attach_enabled(app_settings.properties))
+    check_codeless_attach = (getattr(cmd, 'name', None) == 'webapp config appsettings set' and
+                             not _is_python_codeless_attach_enabled(app_settings.properties))
     app_settings.properties.update(result)
     client = web_client_factory(cmd.cli_ctx)
 
