@@ -333,6 +333,10 @@ def load_command_table(self, _):
         self.command_table['network express-route create'] = ExpressRouteCreate(loader=self)
         self.command_table['network express-route update'] = ExpressRouteUpdate(loader=self)
 
+    with self.command_group('network express-route auth'):
+        from .custom import ExpressRouteAuthListKeys
+        self.command_table['network express-route auth list-keys'] = ExpressRouteAuthListKeys(loader=self)
+
     with self.command_group('network express-route gateway'):
         from .custom import ExpressRouteGatewayCreate, ExpressRouteGatewayUpdate
         self.command_table['network express-route gateway create'] = ExpressRouteGatewayCreate(loader=self)
@@ -356,6 +360,11 @@ def load_command_table(self, _):
         from .custom import ExpressRoutePortCreate
         self.command_table['network express-route port create'] = ExpressRoutePortCreate(loader=self)
         g.custom_command('generate-loa', 'download_generated_loa_as_pdf')
+
+    with self.command_group('network express-route port authorization'):
+        from .custom import ExpressRoutePortAuthorizationListKeys
+        self.command_table['network express-route port authorization list-keys'] = \
+            ExpressRoutePortAuthorizationListKeys(loader=self)
 
     with self.command_group('network express-route port identity'):
         from .custom import ExpressRoutePortIdentityAssign
