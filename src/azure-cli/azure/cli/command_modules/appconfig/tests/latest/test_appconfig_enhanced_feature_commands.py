@@ -454,10 +454,24 @@ class AppConfigEnhancedFeatureDeleteTests(ScenarioTest):
                              checks=[self.check('[0].name', 'Beta')])
 
                     client.list_feature_flags.assert_called_once_with(
-                        name_filter=selector, label_filter='\\0', tags_filter=None)
+                        name_filter=selector, label_filter='\0', tags_filter=None)
                     client.delete_feature_flag.assert_called_once_with(
                         name='Beta', label=None, etag=feature_flag.etag,
                         match_condition=MatchConditions.IfNotModified)
+
+    def test_enhanced_feature_list_and_delete_null_label_filter(self):
+        for command in ('list', 'delete --feature-name Beta -y'):
+            for label, expected in (('\\0', '\0'), ('v1', 'v1')):
+                with self.subTest(command=command, label=label):
+                    self.kwargs.update({'command': command, 'label': label})
+                    with patch('azure.cli.command_modules.appconfig.enhanced_feature.get_appconfig_feature_flag_client') as get_client:
+                        client = get_client.return_value
+                        client.list_feature_flags.return_value = []
+
+                        self.cmd('appconfig enhanced-feature-flag {command} --endpoint https://example.azconfig.io '
+                                 '--auth-mode login --label "{label}"')
+
+                        self.assertEqual(client.list_feature_flags.call_args.kwargs['label_filter'], expected)
 
 
 class AppConfigEnhancedFeatureListTests(ScenarioTest):
