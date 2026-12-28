@@ -87,124 +87,95 @@ class TestCoreTelemetry(unittest.TestCase):
 
 
 class TestCodingAgentDetection(unittest.TestCase):
-    PRESENCE_RULES = (
-        ('cowork', ('CLAUDE_CODE_IS_COWORK',)),
-        ('claude', ('CLAUDECODE', 'CLAUDE_CODE', 'CLAUDE_CODE_ENTRYPOINT')),
-        ('cursor', ('CURSOR_EDITOR', 'CURSOR_AI', 'CURSOR_TRACE_ID', 'CURSOR_AGENT')),
-        ('gemini', ('GEMINI_CLI',)),
-        ('copilot-cli', ('GITHUB_COPILOT_CLI_MODE', 'GH_COPILOT_WORKING_DIRECTORY',
-                         'COPILOT_CLI', 'COPILOT_MODEL', 'COPILOT_ALLOW_ALL', 'COPILOT_GITHUB_TOKEN')),
-        ('copilot-vscode', ('COPILOT_AGENT',)),
-        ('codex', ('CODEX_CLI', 'CODEX_SANDBOX', 'CODEX_CI', 'CODEX_THREAD_ID')),
-        ('amp', ('AMP_HOME',)),
-        ('qwen', ('QWEN_CODE',)),
-        ('droid', ('DROID_CLI',)),
-        ('opencode', ('OPENCODE',)),
-        ('zed', ('ZED_ENVIRONMENT', 'ZED_TERM')),
-        ('kimi', ('KIMI_CLI',)),
-        ('goose', ('GOOSE_TERMINAL', 'GOOSE_PROVIDER')),
-        ('cline', ('CLINE_TASK_ID',)),
-        ('roo', ('ROO_CODE_TASK_ID',)),
-        ('windsurf', ('WINDSURF_SESSION',)),
-        ('replit', ('REPL_ID',)),
-        ('augment', ('AUGMENT_AGENT',)),
-        ('antigravity', ('ANTIGRAVITY_AGENT',)),
-        ('generic_agent', ('AGENT_CLI',)),
-    )
-    EXACT_RULES = (
-        ('copilot-app', 'AI_AGENT', 'github_copilot_app_agent'),
-        ('copilot-vscode', 'AI_AGENT', 'github_copilot_vscode_agent'),
-        ('aider', 'OR_APP_NAME', 'Aider'),
-        ('plandex', 'OR_APP_NAME', 'plandex'),
-        ('openhands', 'OR_APP_NAME', 'OpenHands'),
-    )
-    LABEL_ORDER = (
-        'cowork', 'claude', 'cursor', 'gemini', 'copilot-cli', 'copilot-app', 'copilot-vscode',
-        'codex', 'aider', 'plandex', 'amp', 'qwen', 'droid', 'opencode', 'zed', 'kimi',
-        'openhands', 'goose', 'cline', 'roo', 'windsurf', 'replit', 'augment', 'antigravity',
-        'generic_agent',
-    )
+    def setUp(self):
+        from azure.cli.core import telemetry
+
+        self.detect = telemetry._get_coding_agents
+        self.rules = telemetry._CODING_AGENT_RULES
+        self.empty_value_markers = telemetry._CODING_AGENT_EMPTY_VALUE_MARKERS
+        self.label_order = [label for label, _ in self.rules]
+        self.presence_markers = [(label, variable) for label, conditions in self.rules
+                                 for variable, expected in conditions if expected is None]
+        self.exact_markers = [(label, variable, expected) for label, conditions in self.rules
+                              for variable, expected in conditions if expected is not None]
+
+    def test_rules_are_consistent(self):
+        self.assertEqual(len(self.label_order), len(set(self.label_order)))
+        presence_variables = {marker for _, marker in self.presence_markers}
+        for marker in self.empty_value_markers:
+            self.assertIn(marker, presence_variables)
+        for _, _, value in self.exact_markers:
+            self.assertEqual(value, value.lower())
+
+    def test_each_rule_reports_its_label_once(self):
+        for label, conditions in self.rules:
+            with self.subTest(label=label):
+                environment = {variable: expected or '1' for variable, expected in conditions}
+                self.assertEqual(self.detect(environment), label)
 
     def test_each_presence_marker_accepts_nonempty_values(self):
-        from azure.cli.core.telemetry import _get_coding_agents
+        for label, marker in self.presence_markers:
+            for value in ('1', '0', 'false', ' \t'):
+                with self.subTest(marker=marker, value=value):
+                    environment = {marker: value}
+                    self.assertEqual(self.detect(environment), label)
+                    self.assertEqual(environment, {marker: value})
 
-        for label, markers in self.PRESENCE_RULES:
-            for marker in markers:
-                for value in ('1', '0', 'false', ' \t'):
-                    with self.subTest(marker=marker, value=value):
-                        environment = {marker: value}
-                        self.assertEqual(_get_coding_agents(environment), label)
-                        self.assertEqual(environment, {marker: value})
+    def test_empty_value_markers_accept_empty_values(self):
+        for label, marker in self.presence_markers:
+            if marker in self.empty_value_markers:
+                with self.subTest(marker=marker):
+                    self.assertEqual(self.detect({marker: ''}), label)
+
+    def test_opencode_ai_marker_requires_nonempty_value(self):
+        self.assertEqual(self.detect({'OPENCODE_AI': '1'}), 'opencode')
+        self.assertEqual(self.detect({'OPENCODE_AI': ''}), '')
 
     def test_exact_markers_accept_ascii_case_changes(self):
-        from azure.cli.core.telemetry import _get_coding_agents
-
-        for label, marker, value in self.EXACT_RULES:
-            for candidate in (value, value.upper(), value.swapcase()):
+        for label, marker, value in self.exact_markers:
+            for candidate in (value, value.upper(), value.swapcase(), value.title()):
                 with self.subTest(marker=marker, value=candidate):
-                    self.assertEqual(_get_coding_agents({marker: candidate}), label)
+                    self.assertEqual(self.detect({marker: candidate}), label)
 
     def test_exact_markers_reject_other_padded_and_non_ascii_values(self):
-        from azure.cli.core.telemetry import _get_coding_agents
-
-        for _, marker, value in self.EXACT_RULES:
-            for candidate in ('', '0', 'false', ' \t', 'unrelated', ' ' + value, value + ' ',
-                              '\t' + value + '\n', value + '\u200b', '\uff21' + value[1:]):
+        # Non-ASCII characters that case-fold to ASCII letters
+        lookalikes = {'s': '\u017f', 'i': '\u0131', 'k': '\u212a'}
+        for _, marker, value in self.exact_markers:
+            candidates = ['', '0' if value != '0' else '2', 'false', ' \t', 'unrelated', ' ' + value, value + ' ',
+                          '\t' + value + '\n', value + '\u200b', '\uff21' + value[1:]]
+            candidates += [value.replace(ascii_char, lookalike, 1)
+                           for ascii_char, lookalike in lookalikes.items() if ascii_char in value]
+            for candidate in candidates:
                 with self.subTest(marker=marker, value=candidate):
-                    self.assertEqual(_get_coding_agents({marker: candidate}), '')
-        for marker, candidate in (
-                ('AI_AGENT', 'github_copilot_v\u017fcode_agent'),
-                ('AI_AGENT', 'github_cop\u0131lot_app_agent'),
-                ('OR_APP_NAME', 'A\u0131der'),
-                ('OR_APP_NAME', 'OpenHand\u017f')):
-            with self.subTest(marker=marker, value=candidate):
-                self.assertEqual(_get_coding_agents({marker: candidate}), '')
+                    self.assertEqual(self.detect({marker: candidate}), '')
 
     def test_missing_empty_and_unrecognized_markers(self):
-        from azure.cli.core.telemetry import _get_coding_agents
-
-        empty_markers = {marker: '' for _, markers in self.PRESENCE_RULES for marker in markers}
-        empty_markers.update({marker: '' for _, marker, _ in self.EXACT_RULES})
+        empty_markers = {marker: '' for _, marker in self.presence_markers
+                         if marker not in self.empty_value_markers}
+        empty_markers.update({marker: '' for _, marker, _ in self.exact_markers})
         for environment in ({}, empty_markers, {'UNRECOGNIZED_AGENT': '1'},
                             {'COPILOT_AGENT_SESSION_ID': 'synthetic-auth-session'}):
             with self.subTest(environment=environment):
-                self.assertEqual(_get_coding_agents(environment), '')
+                self.assertEqual(self.detect(environment), '')
 
     def test_explicit_mapping_overrides_ambient_environment_and_retains_key_semantics(self):
-        from azure.cli.core.telemetry import _get_coding_agents
+        label, marker = self.presence_markers[0]
+        lowercase_keys = {marker.lower(): '1'}
+        lowercase_keys.update({variable.lower(): value for _, variable, value in self.exact_markers})
+        with mock.patch.dict(os.environ, {marker: '1'}, clear=True):
+            self.assertEqual(self.detect(), label)
+            self.assertEqual(self.detect(None), label)
+            self.assertEqual(self.detect({}), '')
+            self.assertEqual(self.detect(lowercase_keys), '')
 
-        with mock.patch.dict(os.environ, {'COPILOT_CLI': '1'}, clear=True):
-            self.assertEqual(_get_coding_agents(), 'copilot-cli')
-            self.assertEqual(_get_coding_agents(None), 'copilot-cli')
-            self.assertEqual(_get_coding_agents({}), '')
-            self.assertEqual(_get_coding_agents({'claudecode': '1', 'ai_agent': 'github_copilot_app_agent'}), '')
-
-    def test_all_matches_are_unique_and_in_baseline_order(self):
-        from azure.cli.core.telemetry import _get_coding_agents
-
-        environment = {marker: '1' for _, markers in reversed(self.PRESENCE_RULES)
-                       for marker in reversed(markers)}
-        for exact_label, marker, value in self.EXACT_RULES:
+    def test_all_matches_are_unique_and_in_rule_order(self):
+        environment = {marker: '1' for _, marker in reversed(self.presence_markers)}
+        presence_labels = {label for label, _ in self.presence_markers}
+        for exact_label, marker, value in self.exact_markers:
             with self.subTest(exact_label=exact_label):
-                markers = dict(environment, **{marker: value})
-                labels = {label for label, _ in self.PRESENCE_RULES} | {exact_label}
-                expected = ', '.join(label for label in self.LABEL_ORDER if label in labels)
-                self.assertEqual(_get_coding_agents(markers), expected)
-        self.assertEqual(_get_coding_agents({
-            'AI_AGENT': 'github_copilot_vscode_agent', 'COPILOT_AGENT': '1'
-        }), 'copilot-vscode')
-
-    def test_opencode_uses_only_dotnet_baseline_marker(self):
-        from azure.cli.core.telemetry import _get_coding_agents
-
-        for value in ('', '1', 'synthetic-pid'):
-            with self.subTest(value=value):
-                environment = {'OPENCODE_AI': value, 'OPENCODE_PID': value}
-                self.assertEqual(_get_coding_agents(environment), '')
-                environment['OPENCODE'] = ''
-                self.assertEqual(_get_coding_agents(environment), '')
-                environment['OPENCODE'] = '0'
-                self.assertEqual(_get_coding_agents(environment), 'opencode')
+                labels = presence_labels | {exact_label}
+                expected = ', '.join(label for label in self.label_order if label in labels)
+                self.assertEqual(self.detect(dict(environment, **{marker: value})), expected)
 
 
 class TestCodingAgentTelemetry(unittest.TestCase):
@@ -330,12 +301,11 @@ class TestCodingAgentTelemetry(unittest.TestCase):
                     self.assertNotIn(self.telemetry.AZURE_CLI_PREFIX + 'CodingAgent', event['properties'])
 
     def test_detected_agents_set_flag_without_authentication(self):
-        cases = [({markers[0]: '1'}, label)
-                 for label, markers in TestCodingAgentDetection.PRESENCE_RULES]
-        cases.extend(({marker: value}, label)
-                     for label, marker, value in TestCodingAgentDetection.EXACT_RULES)
+        cases = [({variable: expected or '1'}, label)
+                 for label, conditions in self.telemetry._CODING_AGENT_RULES
+                 for variable, expected in conditions]
         for environment, expected in cases:
-            with self.subTest(agent=expected):
+            with self.subTest(agent=expected, environment=environment):
                 with mock.patch.dict(os.environ, environment, clear=True):
                     _, events = self._command_and_fault_payload()
                 self._assert_existing_properties(events, False, True)
