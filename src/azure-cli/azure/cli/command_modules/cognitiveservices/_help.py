@@ -231,9 +231,7 @@ examples:
   - name: Update sku and tags.
     text: az cognitiveservices account update --name myresource -g cognitive-services-resource-group --sku S0 --tags external-app=chatbot-HR azure-web-app-bot=HR-external azure-app-service=HR-external-app-service
   - name: Set the Application Insights connection for cost-control telemetry.
-    text: |-
-        az cognitiveservices account update --name MyAccount --resource-group MyResourceGroup \\
-            --cost-control-app-insights-connection "$connectionResourceId"
+    text: az cognitiveservices account update --name MyAccount --resource-group MyResourceGroup --cost-control-app-insights-connection "$connectionResourceId"
   - name: Clear the cost-control telemetry connection.
     text: az cognitiveservices account update --name MyAccount --resource-group MyResourceGroup --cost-control-app-insights-connection null
 """
