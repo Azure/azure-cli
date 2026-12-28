@@ -7560,14 +7560,31 @@ def _wait_for_rollback_deployment(cmd, resource_group_name, name, slot, deployme
         name, resource_group_name, deployment_id, ' --slot {}'.format(slot) if slot else '')
 
     deadline = time.time() + timeout
-    while time.time() < deadline:
-        time.sleep(_ROLLBACK_POLL_INTERVAL_SECONDS)
+    while True:
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            break
+        time.sleep(min(_ROLLBACK_POLL_INTERVAL_SECONDS, remaining))
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            break
         try:
-            response = requests.get(status_url, headers=headers, timeout=_ROLLBACK_REQUEST_TIMEOUT_SECONDS,
+            response = requests.get(status_url, headers=headers,
+                                    timeout=min(_ROLLBACK_REQUEST_TIMEOUT_SECONDS, remaining),
                                     verify=not should_disable_connection_verify())
         except requests.RequestException as ex:
             logger.info("Failed to query rollback status, retrying: %s", ex)
             continue
+        if response.status_code == 401:
+            raise UnauthorizedError(
+                "Authentication failed while checking the status of rollback deployment '{}'. "
+                "The rollback may still be in progress.".format(deployment_id),
+                recommendation="Run '{}' to check the rollback progress.".format(log_command))
+        if response.status_code == 403:
+            raise ForbiddenError(
+                "Access was denied while checking the status of rollback deployment '{}'. "
+                "The rollback may still be in progress.".format(deployment_id),
+                recommendation="Run '{}' to check the rollback progress.".format(log_command))
         # The deployment record may not exist yet right after the rollback is accepted.
         if response.status_code != 200:
             continue
@@ -7701,6 +7718,8 @@ def _select_rollback_target(cmd, resource_group_name, name, slot):
 
 def start_deployment_rollback(cmd, resource_group_name, name, slot=None, target_deployment_id=None,
                               timeout=None, no_wait=False):
+    if timeout is not None and timeout <= 0:
+        raise InvalidArgumentValueError('--timeout must be a positive number of seconds.')
     _ensure_linux_webapp(cmd, resource_group_name, name, slot,
                          command_label="'az webapp deployment rollback'")
     if not target_deployment_id:
@@ -7718,7 +7737,7 @@ def start_deployment_rollback(cmd, resource_group_name, name, slot=None, target_
         raise AzureResponseError('The deployment rollback endpoint did not return a deployment ID.')
     logger.warning("Rollback deployment '%s' started. Waiting for it to complete...", deployment_id)
     _wait_for_rollback_deployment(cmd, resource_group_name, name, slot, deployment_id,
-                                  timeout or _ROLLBACK_DEFAULT_WAIT_TIMEOUT_SECONDS)
+                                  timeout if timeout is not None else _ROLLBACK_DEFAULT_WAIT_TIMEOUT_SECONDS)
     payload['status'] = 'Success'
     payload['message'] = 'Rollback succeeded'
     return payload

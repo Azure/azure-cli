@@ -22,6 +22,7 @@ from azure.cli.core.azclierror import (InvalidArgumentValueError,
                                        AzureResponseError,
                                        ResourceNotFoundError,
                                        RequiredArgumentMissingError,
+                                       UnauthorizedError,
                                        ValidationError)
 from knack.prompting import NoTTYException
 from azure.cli.command_modules.appservice.custom import (set_deployment_user,
@@ -543,6 +544,43 @@ class TestDeploymentRollbackMocked(unittest.TestCase):
 
         with self.assertRaisesRegex(AzureResponseError, 'extract failed'):
             start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp', target_deployment_id='d1')
+
+    @mock.patch('requests.request')
+    def test_start_rejects_nonpositive_timeout_before_rollback(self, request_mock):
+        for timeout in (0, -1):
+            with self.assertRaises(InvalidArgumentValueError):
+                start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp', target_deployment_id='d1',
+                                          timeout=timeout)
+        request_mock.assert_not_called()
+
+    @mock.patch('requests.get')
+    @mock.patch('requests.request')
+    def test_start_async_rollback_status_unauthorized_fails_fast(self, request_mock, get_mock):
+        request_mock.return_value = self._response(202, {'status': 'InProgress', 'deploymentId': 'r1'})
+        get_mock.return_value = self._response(401)
+
+        with self.assertRaises(UnauthorizedError):
+            start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp', target_deployment_id='d1')
+        self.assertEqual(get_mock.call_count, 1)
+
+    @mock.patch('requests.get')
+    @mock.patch('requests.request')
+    def test_start_async_rollback_caps_status_request_to_remaining_wait(self, request_mock, get_mock):
+        request_mock.return_value = self._response(202, {'status': 'InProgress', 'deploymentId': 'r1'})
+        get_mock.return_value = self._response(200, {'status': 1})
+        clock = [1000.0]
+
+        def _sleep(seconds):
+            clock[0] += seconds
+
+        with mock.patch('azure.cli.command_modules.appservice.custom.time.time', side_effect=lambda: clock[0]), \
+                mock.patch('azure.cli.command_modules.appservice.custom.time.sleep', side_effect=_sleep):
+            with self.assertRaisesRegex(AzureResponseError, 'Timed out'):
+                start_deployment_rollback(_get_test_cmd(), 'myRG', 'myApp', target_deployment_id='d1', timeout=3)
+
+        get_mock.assert_called_once()
+        self.assertEqual(get_mock.call_args.kwargs['timeout'], 1)
+        self.assertEqual(clock[0], 1003.0)
 
 
 class TestSecureBuildMocked(unittest.TestCase):
