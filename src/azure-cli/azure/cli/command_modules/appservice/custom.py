@@ -34,7 +34,7 @@ from knack.prompting import prompt_pass, NoTTYException, prompt_y_n
 from knack.util import CLIError
 from knack.log import get_logger
 
-from azure.core.exceptions import HttpResponseError
+from azure.core.exceptions import AzureError, HttpResponseError
 from azure.mgmt.core.tools import is_valid_resource_id, parse_resource_id, resource_id
 
 from azure.mgmt.storage import StorageManagementClient
@@ -95,7 +95,7 @@ from ._constants import (FUNCTIONS_STACKS_API_KEYS, FUNCTIONS_LINUX_RUNTIME_VERS
                          FUNCTIONS_WINDOWS_RUNTIME_VERSION_REGEX, PUBLIC_CLOUD,
                          LINUX_GITHUB_ACTIONS_WORKFLOW_TEMPLATE_PATH, WINDOWS_GITHUB_ACTIONS_WORKFLOW_TEMPLATE_PATH,
                          DOTNET_RUNTIME_NAME, NETCORE_RUNTIME_NAME, ASPDOTNET_RUNTIME_NAME, NODE_RUNTIME_NAME,
-                         LINUX_OS_NAME,
+                         LINUX_OS_NAME, PYTHON_RUNTIME_NAME,
                          WINDOWS_OS_NAME, LINUX_FUNCTIONAPP_GITHUB_ACTIONS_WORKFLOW_TEMPLATE_PATH,
                          WINDOWS_FUNCTIONAPP_GITHUB_ACTIONS_WORKFLOW_TEMPLATE_PATH, DEFAULT_CENTAURI_IMAGE,
                          VERSION_2022_09_01, FLEX_SUBNET_DELEGATION,
@@ -431,9 +431,54 @@ def create_webapp(cmd, resource_group_name, name, plan, runtime=None, startup_fi
                                         multicontainer_config_type, sitecontainers_app,
                                         deployment_source_url, deployment_local_git]):
         logger.warning("Webapp '%s' created. Deploy your code with: az webapp deploy", name)
+    if not using_webapp_up and is_linux and _is_python_linux_runtime(site_config.linux_fx_version):
+        _log_python_codeless_attach_deprecation()
     _log_webapp_troubleshoot_config_tip(name, resource_group_name, is_linux)
     _log_webapp_troubleshoot_status_tip(name, resource_group_name, is_linux)
     return webapp
+
+
+def _is_python_linux_runtime(linux_fx_version):
+    return (linux_fx_version or '').lower().startswith(PYTHON_RUNTIME_NAME + '|')
+
+
+def _log_python_codeless_attach_deprecation():
+    logger.warning(
+        'Python codeless attach for Application Insights will be deprecated starting February 2027. '
+        'To keep collecting telemetry, switch to the Microsoft OpenTelemetry Distro, which gives you richer '
+        'telemetry and more control. '
+        'https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-enable?tabs=python'
+    )
+
+
+def _is_python_codeless_attach_enabled(settings):
+    return (settings.get('ApplicationInsightsAgent_EXTENSION_VERSION') == '~3'
+            and bool(settings.get('APPLICATIONINSIGHTS_CONNECTION_STRING')))
+
+
+def _warn_if_using_python_codeless_attach(cmd, resource_group_name, name, slot, app=None, settings=None):
+    if settings is not None and not _is_python_codeless_attach_enabled(settings):
+        return
+    try:
+        if app is None:
+            app = _generic_site_operation(cmd.cli_ctx, resource_group_name, name, 'get', slot)
+        if not is_linux_webapp(app):
+            return
+        runtime = getattr(getattr(app, 'site_config', None), 'linux_fx_version', None)
+        if not runtime:
+            runtime = get_site_configs(cmd, resource_group_name, name, slot).linux_fx_version
+        if not _is_python_linux_runtime(runtime):
+            return
+        if settings is None:
+            settings = _generic_site_operation(cmd.cli_ctx, resource_group_name, name,
+                                               'list_application_settings', slot).properties or {}
+            if not _is_python_codeless_attach_enabled(settings):
+                return
+    except AzureError as ex:
+        logger.debug('Could not check Python codeless attach for %s: %s', name, type(ex).__name__)
+        return
+
+    _log_python_codeless_attach_deprecation()
 
 
 def _log_webapp_troubleshoot_config_tip(name, resource_group_name, is_linux):
@@ -691,8 +736,9 @@ def update_app_settings(cmd, resource_group_name, name, settings=None, slot=None
             if setting_type == "SlotSettings":
                 slot_result[k] = True
 
-    for setting_name, value in result.items():
-        app_settings.properties[setting_name] = value
+    check_codeless_attach = (getattr(cmd, 'name', None) == 'webapp config appsettings set'
+                             and not _is_python_codeless_attach_enabled(app_settings.properties))
+    app_settings.properties.update(result)
     client = web_client_factory(cmd.cli_ctx)
 
     # Process slot configurations before updating application settings to ensure proper configuration order.
@@ -717,6 +763,9 @@ def update_app_settings(cmd, resource_group_name, name, settings=None, slot=None
         result = _generic_settings_operation(cmd.cli_ctx, resource_group_name, name,
                                              'update_application_settings',
                                              app_settings, slot, client)
+
+    if check_codeless_attach:
+        _warn_if_using_python_codeless_attach(cmd, resource_group_name, name, slot, settings=result.properties or {})
 
     return _build_app_settings_output(result.properties, app_settings_slot_cfg_names, redact=True)
 
@@ -13170,6 +13219,9 @@ def perform_onedeploy_webapp(cmd,
     if deployment_tag is not None and not params.is_linux_webapp:
         logger.warning("--deploymentTag is only supported for Linux web apps and will be ignored.")
         params.tag = None
+
+    if params.is_linux_webapp:
+        _warn_if_using_python_codeless_attach(cmd, resource_group_name, name, slot, app=app)
 
     # Warn that zip deploy won't auto-build on Linux
     if params.is_linux_webapp and artifact_type in (None, 'zip'):

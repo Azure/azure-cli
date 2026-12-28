@@ -57,6 +57,7 @@ from azure.cli.command_modules.appservice.custom import (set_deployment_user,
                                                          _terminal_hyperlink,
                                                          _show_secure_build_after_deployment,
                                                          create_webapp,
+                                                         perform_onedeploy_webapp,
                                                          list_runtimes,
                                                          webapp_up,
                                                          _StackRuntimeHelper)
@@ -1503,6 +1504,108 @@ class TestWebappMocked(unittest.TestCase):
         get_site_avail_mock.return_value = name_validation
         stack_helper_mock.return_value.get_default_version.return_value = '20.0'
         return cmd_mock
+
+    def test_create_python_codeless_attach_warning_only_for_linux_python_and_not_webapp_up(self):
+        for is_linux, runtime, using_webapp_up, warns in (
+                (True, 'PYTHON|3.13', False, True),
+                (True, 'PYTHON|3.13', True, False),
+                (True, 'NODE|22-lts', False, False),
+                (False, 'PYTHON|3.13', False, False)):
+            with self.subTest(runtime=runtime, is_linux=is_linux, using_webapp_up=using_webapp_up), \
+                    mock.patch.multiple(
+                        'azure.cli.command_modules.appservice.custom',
+                        get_site_availability=mock.DEFAULT, _StackRuntimeHelper=mock.DEFAULT,
+                        web_client_factory=mock.DEFAULT, LongRunningOperation=mock.DEFAULT,
+                        _set_remote_or_local_git=mock.DEFAULT, _fill_ftp_publishing_url=mock.DEFAULT,
+                        _update_webapp_current_stack_property_if_needed=mock.DEFAULT, logger=mock.DEFAULT
+                    ) as operations:
+                cmd = self._configure_webapp_create_failure(
+                    operations['get_site_availability'], operations['_StackRuntimeHelper'],
+                    operations['web_client_factory'], is_linux, None)
+
+                def set_runtime(cmd, stack, site_config):
+                    if is_linux:
+                        site_config.linux_fx_version = runtime
+                    else:
+                        site_config.windows_fx_version = runtime
+
+                operations['_StackRuntimeHelper'].return_value.get_site_config_setter.return_value = set_runtime
+                create_webapp(cmd, 'rg', 'app', 'plan', runtime=runtime, using_webapp_up=using_webapp_up)
+                warning_count = sum('Python codeless attach' in call.args[0]
+                                    for call in operations['logger'].warning.call_args_list)
+                self.assertEqual(warning_count, int(warns))
+
+    def test_deploy_python_codeless_attach_warning_uses_target_slot_and_agent_settings(self):
+        enabled = {'APPLICATIONINSIGHTS_CONNECTION_STRING': 'test-connection',
+                   'ApplicationInsightsAgent_EXTENSION_VERSION': '~3'}
+        for kind, runtime, settings, warns in (
+                ('app,linux', 'python|3.13', enabled, True),
+                ('app,linux', None, enabled, True),
+                ('app,linux', 'PYTHON|3.13', {'APPLICATIONINSIGHTS_CONNECTION_STRING': 'test-connection'}, False),
+                ('app,linux', 'PYTHON|3.13', HttpResponseError('App settings read not authorized'), False),
+                ('app,linux', 'NODE|22-lts', enabled, False),
+                ('app,linux,container', 'DOCKER|python:3.13', enabled, False),
+                ('functionapp,linux', 'PYTHON|3.13', enabled, False),
+                ('app', 'PYTHON|3.13', enabled, False)):
+            with self.subTest(kind=kind, runtime=runtime, settings=settings), mock.patch.multiple(
+                    'azure.cli.command_modules.appservice.custom', _generic_site_operation=mock.DEFAULT,
+                    _perform_onedeploy_internal=mock.DEFAULT, logger=mock.DEFAULT) as operations:
+                cmd = _get_test_cmd()
+                app = Site(kind=kind, site_config=types.SimpleNamespace(linux_fx_version=runtime))
+                reads = [app]
+                expected_calls = [mock.call(cmd.cli_ctx, 'rg', 'app', 'get', 'staging')]
+                if runtime is None:
+                    reads.append(types.SimpleNamespace(linux_fx_version='PYTHON|3.13'))
+                    expected_calls.append(mock.call(cmd.cli_ctx, 'rg', 'app', 'get_configuration', 'staging'))
+                if kind == 'app,linux' and runtime != 'NODE|22-lts':
+                    reads.append(settings if isinstance(settings, HttpResponseError)
+                                 else types.SimpleNamespace(properties=settings))
+                    expected_calls.append(mock.call(cmd.cli_ctx, 'rg', 'app', 'list_application_settings', 'staging'))
+                operations['_generic_site_operation'].side_effect = reads
+
+                result = perform_onedeploy_webapp(cmd, 'rg', 'app', slot='staging')
+
+                self.assertEqual(operations['_generic_site_operation'].call_args_list, expected_calls)
+                self.assertIs(result, operations['_perform_onedeploy_internal'].return_value)
+                warnings = [call.args[0] for call in operations['logger'].warning.call_args_list
+                            if 'Python codeless attach' in call.args[0]]
+                self.assertEqual(len(warnings), int(warns))
+                if warns:
+                    self.assertIn('February 2027', warnings[0])
+                    self.assertIn('opentelemetry-enable?tabs=python', warnings[0])
+
+    def test_appsettings_python_codeless_attach_warning_only_on_enable(self):
+        connection = {'APPLICATIONINSIGHTS_CONNECTION_STRING': 'test-connection'}
+        agent = 'ApplicationInsightsAgent_EXTENSION_VERSION'
+        for initial, setting, command, warns in (
+                (connection, f'{agent}=~3', 'webapp config appsettings set', True),
+                (connection, 'OTHER_SETTING=value', 'webapp config appsettings set', False),
+                ({**connection, agent: '~3'}, f'{agent}=disabled', 'webapp config appsettings set', False),
+                (connection, f'{agent}=~3', 'functionapp config appsettings set', False)):
+            with self.subTest(command=command, setting=setting), mock.patch.multiple(
+                    'azure.cli.command_modules.appservice.custom', _generic_site_operation=mock.DEFAULT,
+                    _generic_settings_operation=mock.DEFAULT, is_centauri_functionapp=mock.DEFAULT,
+                    web_client_factory=mock.DEFAULT, logger=mock.DEFAULT) as operations:
+                cmd = _get_test_cmd()
+                cmd.name = command
+                settings = types.SimpleNamespace(properties=initial.copy())
+                site_reads = [settings]
+                if warns:
+                    site_reads.append(Site(kind='app,linux',
+                                           site_config=types.SimpleNamespace(linux_fx_version='PYTHON|3.13')))
+                operations['_generic_site_operation'].side_effect = site_reads
+                operations['_generic_settings_operation'].return_value = settings
+                operations['is_centauri_functionapp'].return_value = False
+
+                update_app_settings(cmd, 'rg', 'app', settings=[setting], slot='staging')
+
+                expected_calls = [mock.call(cmd.cli_ctx, 'rg', 'app', 'list_application_settings', 'staging')]
+                if warns:
+                    expected_calls.append(mock.call(cmd.cli_ctx, 'rg', 'app', 'get', 'staging'))
+                self.assertEqual(operations['_generic_site_operation'].call_args_list, expected_calls)
+                warning_count = sum('Python codeless attach' in call.args[0]
+                                    for call in operations['logger'].warning.call_args_list)
+                self.assertEqual(warning_count, int(warns))
 
     @mock.patch('azure.cli.command_modules.appservice.custom.web_client_factory', autospec=True)
     @mock.patch('azure.cli.command_modules.appservice.custom._StackRuntimeHelper', autospec=True)
