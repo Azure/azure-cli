@@ -8900,15 +8900,11 @@ def set_traffic_routing(cmd, resource_group_name, name, distribution):
     if not site:
         raise ResourceNotFoundError("'{}' app doesn't exist".format(name))
     configs = get_site_configs(cmd, resource_group_name, name)
-    host_name_split = site.default_host_name.split('.', 1)
-    host_name_suffix = '.' + host_name_split[1]
-    host_name_val = host_name_split[0]
     configs.experiments.ramp_up_rules = []
     for r in distribution:
         slot, percentage = r.split('=')
-        host_name_val = host_name_val[:40] if len(host_name_val) > 40 else host_name_val
-        action_host_name_slot = host_name_val + "-" + slot
-        configs.experiments.ramp_up_rules.append(RampUpRule(action_host_name=action_host_name_slot + host_name_suffix,
+        slot_site = client.web_apps.get_slot(resource_group_name, name, slot)
+        configs.experiments.ramp_up_rules.append(RampUpRule(action_host_name=slot_site.default_host_name,
                                                             reroute_percentage=float(percentage),
                                                             name=slot))
     _generic_site_operation(cmd.cli_ctx, resource_group_name, name, 'update_configuration', None, configs)

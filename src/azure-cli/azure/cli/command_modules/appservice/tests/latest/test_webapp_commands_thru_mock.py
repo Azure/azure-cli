@@ -41,6 +41,7 @@ from azure.cli.command_modules.appservice.custom import (set_deployment_user,
                                                          restore_deleted_webapp,
                                                          list_snapshots,
                                                          restore_snapshot,
+                                                         set_traffic_routing,
                                                          create_managed_ssl_cert,
                                                          add_github_actions,
                                                          update_app_settings,
@@ -5055,6 +5056,46 @@ class TestShowWebappRuntimeVersionMocked(unittest.TestCase):
         table_res = self.cmd('webapp show-runtime-version -g myRG -n myApp -o table')
         self.assertIn('RuntimeVersion', table_res.output)
         self.assertIn('PYTHON-3.12.7', table_res.output)
+
+
+class TestSetTrafficRoutingMocked(unittest.TestCase):
+
+    def setUp(self):
+        self.client = mock.MagicMock()
+        self.client.web_apps.get.return_value = mock.MagicMock(
+            default_host_name='app-abc-eastus-test-admin-a1b2c3d4e5f6g7h8.eastus-01.azurewebsites.net')
+        self.configs = mock.MagicMock()
+        module = 'azure.cli.command_modules.appservice.custom.'
+        for target, value in (('web_client_factory', self.client), ('get_site_configs', self.configs)):
+            patcher = mock.patch(module + target, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = mock.patch(module + '_generic_site_operation')
+        self.site_operation = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_uses_default_host_name_of_each_slot(self):
+        host_names = {
+            'group1': 'app-abc-eastus-test-adm-group1-h8g7f6e5d4c3b2a1.eastus-01.azurewebsites.net',
+            'group2': 'app-abc-eastus-test-adm-group2-b2c3d4e5f6a7h8g1.eastus-01.azurewebsites.net',
+        }
+        self.client.web_apps.get_slot.side_effect = \
+            lambda _rg, _name, slot: mock.MagicMock(default_host_name=host_names[slot])
+
+        rules = set_traffic_routing(_get_test_cmd(), 'rg', 'app-abc-eastus-test-admin', ['group1=25', 'group2=12.5'])
+
+        self.assertEqual([(r.name, r.action_host_name, r.reroute_percentage) for r in rules],
+                         [('group1', host_names['group1'], 25.0), ('group2', host_names['group2'], 12.5)])
+        self.site_operation.assert_called_once_with(
+            mock.ANY, 'rg', 'app-abc-eastus-test-admin', 'update_configuration', None, self.configs)
+
+    def test_missing_slot_does_not_update_configuration(self):
+        self.client.web_apps.get_slot.side_effect = HttpResponseError('slot not found')
+
+        with self.assertRaisesRegex(HttpResponseError, 'slot not found'):
+            set_traffic_routing(_get_test_cmd(), 'rg', 'app-abc-eastus-test-admin', ['missing=25'])
+
+        self.site_operation.assert_not_called()
 
 
 if __name__ == '__main__':
