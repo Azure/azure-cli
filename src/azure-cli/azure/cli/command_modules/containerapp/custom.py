@@ -78,7 +78,7 @@ from ._utils import (_validate_subscription_registered,
                      validate_container_app_name, _update_weights, register_provider_if_needed,
                      generate_randomized_cert_name, _get_name, load_cert_file, check_cert_name_availability,
                      validate_hostname, patch_new_custom_domain, get_custom_domains, _validate_revision_name, set_managed_identity,
-                     is_registry_msi_system, clean_null_values, _populate_secret_values,
+                     clean_null_values, _populate_secret_values,
                      safe_set, parse_metadata_flags, parse_auth_flags, set_ip_restrictions, certificate_matches,
                      ensure_workload_profile_supported, _generate_secret_volume_name,
                      trigger_workflow, AppType,
@@ -90,7 +90,7 @@ from ._ssh_utils import (SSH_DEFAULT_ENCODING, WebSocketConnection, read_ssh, ge
                          SSH_BACKUP_ENCODING)
 from ._constants import (MICROSOFT_SECRET_SETTING_NAME, FACEBOOK_SECRET_SETTING_NAME, GITHUB_SECRET_SETTING_NAME,
                          GOOGLE_SECRET_SETTING_NAME, TWITTER_SECRET_SETTING_NAME, APPLE_SECRET_SETTING_NAME, CONTAINER_APPS_RP,
-                         NAME_INVALID, NAME_ALREADY_EXISTS, HELLO_WORLD_IMAGE, LOG_TYPE_SYSTEM, LOG_TYPE_CONSOLE,
+                         NAME_INVALID, NAME_ALREADY_EXISTS, LOG_TYPE_SYSTEM, LOG_TYPE_CONSOLE,
                          MANAGED_CERTIFICATE_RT, PRIVATE_CERTIFICATE_RT, PENDING_STATUS, SUCCEEDED_STATUS, CONTAINER_APPS_SDK_MODELS,
                          BLOB_STORAGE_TOKEN_STORE_SECRET_SETTING_NAME, DEFAULT_PORT)
 
@@ -1575,7 +1575,7 @@ def start_containerappsjob(cmd,
 
         # If no image is provided, fetch the existing job's image
         if image is not None:
-            container_def["image"] = image if not is_registry_msi_system(registry_identity) else HELLO_WORLD_IMAGE
+            container_def["image"] = image
 
         if env_vars is not None:
             container_def["env"] = parse_env_var_flags(env_vars)
