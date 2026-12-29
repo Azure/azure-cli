@@ -8,6 +8,7 @@ import re
 
 from knack.log import get_logger
 from azure.cli.core.util import sdk_no_wait
+from azure.core.serialization import NULL
 
 from azure.mgmt.cognitiveservices.models import Account as CognitiveServicesAccount, Sku, \
     VirtualNetworkRule, IpRule, NetworkRuleSet, NetworkRuleAction, \
@@ -15,7 +16,7 @@ from azure.mgmt.cognitiveservices.models import Account as CognitiveServicesAcco
     Identity, ResourceIdentityType as IdentityType, UserAssignedIdentity, \
     ManagedClusterAgentHostingConfiguration, \
     Deployment, DeploymentModel, DeploymentScaleSettings, DeploymentProperties, \
-    CommitmentPlan, CommitmentPlanProperties, CommitmentPeriod, \
+    CommitmentPlan, CommitmentPlanProperties, CommitmentPeriod, CostControlConnections, \
     ConnectionPropertiesV2BasicResource, ConnectionUpdateContent, \
     Project, ProjectProperties, \
     RegenerateKeyParameters, \
@@ -287,6 +288,45 @@ def create(  # pylint: disable=too-many-locals
     return client.begin_create(resource_group_name, account_name, params)
 
 
+def _validate_account_connection_id(connection_id, resource_group_name, account_name, option_name):
+    """
+    Ensure connection_id is the resource ID of a connection on the given account.
+    """
+    from azure.mgmt.core.tools import is_valid_resource_id, parse_resource_id
+
+    expected_format = (
+        '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/'
+        'Microsoft.CognitiveServices/accounts/{accountName}/connections/{connectionName}'
+    )
+    if not is_valid_resource_id(connection_id):
+        raise InvalidArgumentValueError(
+            f'{option_name} must be a connection resource ID in the format {expected_format}, or null.'
+        )
+
+    parts = parse_resource_id(connection_id)
+    is_account_connection = (
+        parts.get('namespace', '').lower() == 'microsoft.cognitiveservices' and
+        parts.get('type', '').lower() == 'accounts' and
+        parts.get('last_child_num') == 1 and
+        parts.get('child_type_1', '').lower() == 'connections'
+    )
+    if not is_account_connection:
+        raise InvalidArgumentValueError(
+            f'{option_name} must be the resource ID of a connection on a Cognitive Services account, '
+            f'in the format {expected_format}. Do not pass the Application Insights component ID.'
+        )
+
+    is_same_account = (
+        parts.get('name', '').lower() == account_name.lower() and
+        parts.get('resource_group', '').lower() == resource_group_name.lower()
+    )
+    if not is_same_account:
+        raise InvalidArgumentValueError(
+            f"{option_name} must reference a connection on account '{account_name}' "
+            f"in resource group '{resource_group_name}'."
+        )
+
+
 def update(
     client,
     resource_group_name,
@@ -299,10 +339,17 @@ def update(
     encryption=None,
     allow_project_management=None,
     kind=None,
+    cost_control_app_insights_connection=None,
 ):
     """
     Update an Azure Cognitive Services account.
     """
+    if cost_control_app_insights_connection not in (None, 'null'):
+        _validate_account_connection_id(
+            cost_control_app_insights_connection, resource_group_name, account_name,
+            '--cost-control-app-insights-connection'
+        )
+
     sa = None
     if sku_name is None:
         sa = client.get(resource_group_name, account_name)
@@ -324,6 +371,15 @@ def update(
         properties.user_owned_storage = json.loads(storage)
     if encryption is not None:
         properties.encryption = json.loads(encryption)
+    if cost_control_app_insights_connection is not None:
+        if cost_control_app_insights_connection == 'null':
+            # Clear only this field so other cost-control connection properties are preserved.
+            app_insights_connection_id = NULL
+        else:
+            app_insights_connection_id = cost_control_app_insights_connection
+        properties.cost_control_connections = CostControlConnections(
+            app_insights_connection_id=app_insights_connection_id
+        )
 
     if kind is not None:
         if sa is None:
