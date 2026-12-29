@@ -54,7 +54,7 @@ from azure.cli.command_modules.acr._docker_utils import (
 from azure.cli.command_modules.acr._docker_utils import ResourceNotFound
 from azure.cli.command_modules.acr._errors import ErrorClass, CONNECTIVITY_UNTRUSTED_REALM_ERROR
 from azure.cli.command_modules.acr._constants import ACR_AUDIENCE_RESOURCE_NAME
-from azure.cli.core.azclierror import AzureResponseError
+from azure.cli.core.azclierror import AzureResponseError, InvalidArgumentValueError
 from azure.cli.core.cloud import HARD_CODED_CLOUD_LIST
 from azure.cli.core._profile import _AZ_LOGIN_MESSAGE
 from azure.cli.core.mock import DummyCli
@@ -1635,6 +1635,43 @@ class AcrMockCommandsTests(unittest.TestCase):
                 data=mock_open.return_value.__enter__.return_value,
                 timeout=300,
                 verify=mock.ANY)
+
+    @mock.patch('azure.cli.command_modules.acr.manifest.get_access_credentials', autospec=True)
+    @mock.patch('azure.cli.command_modules.acr.repository.get_access_credentials', autospec=True)
+    @mock.patch('requests.request', autospec=True)
+    def test_empty_tag_or_digest_is_rejected(self, mock_requests, mock_get_access_credentials, mock_get_access_credentials_manifest):
+        cmd = self._setup_cmd()
+
+        response = mock.MagicMock()
+        response.headers = {}
+        response.status_code = 200
+        response.content = json.dumps({}).encode()
+        mock_requests.return_value = response
+
+        mock_get_access_credentials.return_value = 'testregistry.azurecr.io', 'username', 'password'
+        mock_get_access_credentials_manifest.return_value = 'testregistry.azurecr.io', 'username', 'password'
+
+        # An empty tag or digest must not turn an image operation into a repository operation
+        for image in ['testrepository:', 'testrepository@', 'testrepository:testtag@']:
+            manifest_id = ['testregistry.azurecr.io/' + image]
+            commands = {
+                'repository show': lambda: acr_repository_show(cmd, 'testregistry', image=image),
+                'repository update': lambda: acr_repository_update(
+                    cmd, 'testregistry', image=image, write_enabled='false'),
+                'repository delete': lambda: acr_repository_delete(cmd, 'testregistry', image=image, yes=True),
+                'repository untag': lambda: acr_repository_untag(cmd, 'testregistry', image=image),
+                'manifest metadata update': lambda: acr_manifest_metadata_update(
+                    cmd, 'testregistry', manifest_spec=image, write_enabled='false'),
+                'manifest metadata update by id': lambda: acr_manifest_metadata_update(
+                    cmd, manifest_id=manifest_id, write_enabled='false'),
+                'manifest delete': lambda: acr_manifest_delete(
+                    cmd, 'testregistry', manifest_spec=image, yes=True)
+            }
+            for name, command in commands.items():
+                with self.subTest(command=name, image=image):
+                    with self.assertRaisesRegex(InvalidArgumentValueError, 'is empty'):
+                        command()
+        mock_requests.assert_not_called()
 
     def _setup_cmd(self):
         cmd = mock.MagicMock()
