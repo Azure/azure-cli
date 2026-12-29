@@ -5,7 +5,7 @@
 
 # pylint: disable=unused-argument
 
-AG_VERSION = "2022-05-01"
+AG_VERSION = "2026-05-01"
 LB_VERSION = "2023-04-01"
 IP_VERSION = "2022-05-01"
 
@@ -82,7 +82,7 @@ def build_application_gateway_resource(cmd, name, location, tags, sku_name, sku_
                                        ssl_profile=None,
                                        ssl_profile_id=None,
                                        ssl_cert_name=None,
-                                       enable_confidential_compute=None):
+                                       enable_confidential_compute=None, deployment_tier=None):
 
     # set the default names
     frontend_public_ip_name = 'appGatewayFrontendIP'
@@ -273,6 +273,8 @@ def build_application_gateway_resource(cmd, name, location, tags, sku_name, sku_
         ag_properties.update({'enableHttp2': enable_http2})
     if enable_fips is not None:
         ag_properties.update({'enableFips': enable_fips})
+    if deployment_tier is not None:
+        ag_properties['deploymentTier'] = deployment_tier
     if enable_confidential_compute is not None:
         ag_properties.update({'enableConfidentialCompute': enable_confidential_compute})
     if min_capacity:
@@ -332,6 +334,13 @@ def build_application_gateway_resource(cmd, name, location, tags, sku_name, sku_
             parameters.append(parameter)
 
         ag_properties.update({"sslProfiles": parameters})
+        if any(profile['properties']['sslPolicy'].get('policyType', '').lower() == 'custom'
+               for profile in parameters):
+            # Legacy Custom profiles cannot coexist with the new API's default 2022 policy.
+            ag_properties['sslPolicy'] = {
+                'policyType': 'Predefined',
+                'policyName': 'AppGwSslPolicy20170401S',
+            }
 
     ag = {
         'type': 'Microsoft.Network/applicationGateways',
