@@ -2108,7 +2108,7 @@ class CosmosDBTests(ScenarioTest):
             self.check('backupPolicy.type', 'Continuous'),
         ])
 
-    @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_restore_using_create', parameter_name_for_location='location')
+    @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_restore_using_create', location='eastus2', parameter_name_for_location='location')
     @AllowLargeResponse(size_kb=9999)
     def test_cosmosdb_restore_using_create(self, resource_group, location):
         col = self.create_random_name(prefix='cli', length=15)
@@ -2150,7 +2150,7 @@ class CosmosDBTests(ScenarioTest):
         assert restored_account['restoreParameters']['restoreSource'] == restorable_database_account['id']
         assert restored_account['restoreParameters']['restoreTimestampInUtc'] == restore_ts_string
 
-    @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_restore_command', parameter_name_for_location='location')
+    @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_restore_command', location='eastus2', parameter_name_for_location='location')
     @AllowLargeResponse(size_kb=9999)
     def test_cosmosdb_restore_command(self, resource_group, location):
         col = self.create_random_name(prefix='cli', length=15)
@@ -2229,7 +2229,7 @@ class CosmosDBTests(ScenarioTest):
             self.check('restoreParameters.restoreTimestampInUtc', restore_ts_string)
         ])
 
-    @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_deleted_account_restore', parameter_name_for_location='location')
+    @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_deleted_account_restore', location='eastus2', parameter_name_for_location='location')
     @AllowLargeResponse(size_kb=9999)
     def test_cosmosdb_deleted_account_restore(self, resource_group, location):
         col = self.create_random_name(prefix='cli', length=15)
@@ -2278,7 +2278,7 @@ class CosmosDBTests(ScenarioTest):
             self.check('restoreParameters.restoreTimestampInUtc', restore_ts_string)
         ])
 
-    @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_sql_restorable_commands', parameter_name_for_location='location')
+    @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_sql_restorable_commands', location='eastus2', parameter_name_for_location='location')
     def test_cosmosdb_sql_restorable_commands(self, resource_group, location):
         col = self.create_random_name(prefix='cli', length=15)
         db_name = self.create_random_name(prefix='cli', length=15)
@@ -2331,7 +2331,7 @@ class CosmosDBTests(ScenarioTest):
         assert len(restorable_resources[0]['collectionNames']) == 1
         assert restorable_resources[0]['collectionNames'][0] == col
 
-    @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_mongodb_restorable_commands', parameter_name_for_location='location')
+    @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_mongodb_restorable_commands', location='eastus2', parameter_name_for_location='location')
     def test_cosmosdb_mongodb_restorable_commands(self, resource_group, location):
         col = self.create_random_name(prefix='cli', length=15)
         db_name = self.create_random_name(prefix='cli', length=15)
@@ -2962,7 +2962,7 @@ class CosmosDBTests(ScenarioTest):
     @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_sql_normal_database_restore')
     def test_cosmosdb_sql_normal_database_restore(self, resource_group):
         db_name = self.create_random_name(prefix='cli', length=15)
-        location = "WestUS"
+        location = "eastus2"
         self.kwargs.update({
             'acc': self.create_random_name(prefix='cli', length=15),
             'db_name': db_name,
@@ -3030,7 +3030,7 @@ class CosmosDBTests(ScenarioTest):
         unique_key_policy = '"{\\"uniqueKeys\\": [{\\"paths\\": [\\"/path/to/key1\\"]}, {\\"paths\\": [\\"/path/to/key2\\"]}]}"'
         conflict_resolution_policy = '"{\\"mode\\": \\"lastWriterWins\\", \\"conflictResolutionPath\\": \\"/path\\"}"'
         indexing = '"{\\"indexingMode\\": \\"consistent\\", \\"automatic\\": true, \\"includedPaths\\": [{\\"path\\": \\"/*\\"}], \\"excludedPaths\\": [{\\"path\\": \\"/headquarters/employees/?\\"}]}"'
-        location = "WestUS"
+        location = "eastus2"
         tp1 = 1000
         ttl = 1800
 
@@ -3139,7 +3139,7 @@ class CosmosDBTests(ScenarioTest):
         unique_key_policy = '"{\\"uniqueKeys\\": [{\\"paths\\": [\\"/path/to/key1\\"]}, {\\"paths\\": [\\"/path/to/key2\\"]}]}"'
         conflict_resolution_policy = '"{\\"mode\\": \\"lastWriterWins\\", \\"conflictResolutionPath\\": \\"/path\\"}"'
         indexing = '"{\\"indexingMode\\": \\"consistent\\", \\"automatic\\": true, \\"includedPaths\\": [{\\"path\\": \\"/*\\"}], \\"excludedPaths\\": [{\\"path\\": \\"/headquarters/employees/?\\"}]}"'
-        location = "WestUS"
+        location = "eastus2"
 
         self.kwargs.update({
             'acc': self.create_random_name(prefix='cli', length=15),
@@ -3223,7 +3223,7 @@ class CosmosDBTests(ScenarioTest):
         unique_key_policy = '"{\\"uniqueKeys\\": [{\\"paths\\": [\\"/path/to/key1\\"]}, {\\"paths\\": [\\"/path/to/key2\\"]}]}"'
         conflict_resolution_policy = '"{\\"mode\\": \\"lastWriterWins\\", \\"conflictResolutionPath\\": \\"/path\\"}"'
         indexing = '"{\\"indexingMode\\": \\"consistent\\", \\"automatic\\": true, \\"includedPaths\\": [{\\"path\\": \\"/*\\"}], \\"excludedPaths\\": [{\\"path\\": \\"/headquarters/employees/?\\"}]}"'
-        location = "WestUS"
+        location = "eastus2"
 
         self.kwargs.update({
             'acc': self.create_random_name(prefix='cli', length=15),
@@ -3313,7 +3313,7 @@ class CosmosDBTests(ScenarioTest):
         unique_key_policy = '"{\\"uniqueKeys\\": [{\\"paths\\": [\\"/path/to/key1\\"]}, {\\"paths\\": [\\"/path/to/key2\\"]}]}"'
         conflict_resolution_policy = '"{\\"mode\\": \\"lastWriterWins\\", \\"conflictResolutionPath\\": \\"/path\\"}"'
         indexing = '"{\\"indexingMode\\": \\"consistent\\", \\"automatic\\": true, \\"includedPaths\\": [{\\"path\\": \\"/*\\"}], \\"excludedPaths\\": [{\\"path\\": \\"/headquarters/employees/?\\"}]}"'
-        location = "WestUS"
+        location = "eastus2"
         tp1 = 1000
 
         self.kwargs.update({
@@ -3393,7 +3393,7 @@ class CosmosDBTests(ScenarioTest):
     @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_mongodb_normal_database_prov_collection_restore')
     def test_cosmosdb_mongodb_normal_database_prov_collection_restore(self, resource_group):
         col_name = self.create_random_name(prefix='cli', length=15)
-        location = "WestUS"
+        location = "eastus2"
 
         self.kwargs.update({
             'acc': self.create_random_name(prefix='cli', length=15),
@@ -3514,7 +3514,7 @@ class CosmosDBTests(ScenarioTest):
     def test_cosmosdb_mongodb_shared_database_prov_collection_restore(self, resource_group):
         col_name = self.create_random_name(prefix='cli', length=15)
         col_name2 = self.create_random_name(prefix='cli', length=15)
-        location = "WestUS"
+        location = "eastus2"
         tp1 = 1000
         self.kwargs.update({
             'acc': self.create_random_name(prefix='cli', length=15),

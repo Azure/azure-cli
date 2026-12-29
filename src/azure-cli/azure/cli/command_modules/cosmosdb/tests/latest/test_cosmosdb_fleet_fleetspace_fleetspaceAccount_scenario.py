@@ -430,7 +430,7 @@ class CosmosdbFleetScenarioTest(ScenarioTest):
         self.cmd('az cosmosdb fleet list -g {rg}')
         
         # Create Storage Account for Fleet Analytics
-        self.cmd('az storage account create -g {rg} -n {storage} --sku Standard_LRS --location westus2 --allow-shared-key-access false')
+        self.cmd('az storage account create -g {rg} -n {storage} --sku Standard_LRS --location westus2 --allow-shared-key-access false --public-network-access Disabled --allow-blob-public-access false')
 
         # Feature being updated with a different contract. Will be enabled in the future.
         '''

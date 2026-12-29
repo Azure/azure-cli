@@ -13,11 +13,11 @@ TEST_DIR = os.path.abspath(os.path.join(os.path.abspath(__file__), '..'))
 class CosmosdbPriorityBasedExecutionScenarioTest(ScenarioTest):
 
     @AllowLargeResponse()
-    @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_priority_based_execution', location='westus')
+    @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_priority_based_execution', location='eastus2')
     def test_cosmosdb_priority_based_execution(self, resource_group):
         self.kwargs.update({
             'acc': self.create_random_name(prefix='pbe-', length=8),
-            'loc': 'westus'
+            'loc': 'eastus2'
         })
 
         # create priority based execution enabled account
