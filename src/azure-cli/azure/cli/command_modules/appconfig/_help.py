@@ -714,7 +714,7 @@ helps['appconfig enhanced-feature-flag set'] = """
         - name: Set the entire enhanced feature flag using shorthand syntax.
           text:
             az appconfig enhanced-feature-flag set -n MyAppConfiguration --flag "{name:Beta,enabled:true,conditions:{requirement_type:Any,filters:[{name:Microsoft.TimeWindow,parameters:{Start:'Wed, 01 Jan 2025 00:00:00 GMT'}}]}}"
-        - name: Set the entire enhanced feature flag from a JSON file.
+        - name: Set the entire enhanced feature flag from a JSON file. Use the output of 'az appconfig enhanced-feature-flag show' as a template.
           text:
             az appconfig enhanced-feature-flag set -n MyAppConfiguration --flag @flag.json
         - name: Set the entire enhanced feature flag by reading the JSON from stdin.
