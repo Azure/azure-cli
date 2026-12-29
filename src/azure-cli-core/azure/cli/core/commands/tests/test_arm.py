@@ -6,6 +6,7 @@
 import io
 import json
 import unittest
+from unittest.mock import patch
 
 import requests
 from azure.core.exceptions import HttpResponseError
@@ -50,6 +51,40 @@ class TestHandleTemplateBasedException(unittest.TestCase):
         with self.assertRaises(DeploymentError) as ctx:
             handle_template_based_exception(ex)
         self.assertIn('RequestDisallowedByPolicy', str(ctx.exception))
+
+    def test_consumed_response_quota_exceeded(self):
+        message = 'Current Limit: 0, Current Usage: 0, Additional Required: 2.'
+        body = json.dumps({'error': {'code': 'QuotaExceeded', 'message': message}})
+        ex = HttpResponseError(response=_consumed_error_response(body))
+
+        with self.assertRaises(DeploymentError) as ctx:
+            handle_template_based_exception(ex)
+        self.assertIn('QuotaExceeded', str(ctx.exception))
+        self.assertIn(message, str(ctx.exception))
+
+    def test_empty_response_preserves_exception_message(self):
+        message = 'QuotaExceeded: Additional Required: 2.'
+        ex = HttpResponseError(message=message, response=_consumed_error_response(''))
+
+        with self.assertRaises(DeploymentError) as ctx:
+            handle_template_based_exception(ex)
+        self.assertIn(message, str(ctx.exception))
+
+    def test_unavailable_response_body_preserves_message_and_category(self):
+        message = 'The requested VM size is not available.'
+        for code, error_type in [('InvalidTemplateDeployment', InvalidTemplateError),
+                                 ('QuotaExceeded', DeploymentError)]:
+            for body_result in ['', RuntimeError('The content for this response was already consumed')]:
+                with self.subTest(code=code, body_result=body_result):
+                    body = json.dumps({'error': {'code': code, 'message': message}})
+                    ex = HttpResponseError(response=_consumed_error_response(body))
+                    kwargs = ({'side_effect': body_result} if isinstance(body_result, Exception)
+                              else {'return_value': body_result})
+
+                    with patch.object(ex.response, 'text', **kwargs), self.assertRaises(error_type) as ctx:
+                        handle_template_based_exception(ex)
+                    self.assertIn(code, str(ctx.exception))
+                    self.assertIn(message, str(ctx.exception))
 
 
 if __name__ == '__main__':

@@ -52,7 +52,7 @@ short-summary: Create a new managed Kubernetes cluster.
 parameters:
   - name: --generate-ssh-keys
     type: string
-    short-summary: Generate SSH public and private key files if missing. The keys will be stored in the ~/.ssh directory.
+    short-summary: Generate missing SSH keys in ~/.ssh by default. Use paths without symbolic links or junctions for both key files.
   - name: --service-principal
     type: string
     short-summary: Service principal used for authentication to Azure APIs.
@@ -96,6 +96,7 @@ parameters:
     type: string
     short-summary: Public key path or key contents to install on node VMs for SSH access. For example, 'ssh-rsa AAAAB...snip...UcyupgH azureuser@linuxvm'.
     long-summary: |-
+      For file input, use a regular file without symbolic links in the path.
       If omitted:
           - The CLI will use '~/.ssh/id_rsa.pub' when present
           - If that file is not present the CLI will default to server-side generated keys (equivalent to using --no-ssh-key)
@@ -278,7 +279,7 @@ parameters:
     long-summary: This range must not overlap with any Subnet IP ranges. For example, 172.244.0.0/16. See https://aka.ms/aks/azure-cni-overlay
   - name: --message-of-the-day
     type: string
-    short-summary: Path to a file containing the desired message of the day. Only valid for linux nodes. Will be written to /etc/motd.
+    short-summary: Path to a regular file without symbolic links. Its contents are written to /etc/motd on Linux nodes.
   - name: --service-cidr
     type: string
     short-summary: A CIDR notation IP range from which to assign service cluster IPs.
@@ -352,13 +353,13 @@ parameters:
     short-summary: Disable Prometheus metrics scraping by the Azure Monitor agent. Requires --enable-azure-monitor-logs.
   - name: --sku
     type: string
-    short-summary: Specify SKU name for managed clusters. Use '--sku base' enables a base managed cluster. Use '--sku automatic' enables an automatic managed cluster.
+    short-summary: Choose 'base' or 'automatic'. With '--sku automatic', AKS manages the system pool and ignores initial node pool settings such as '--node-vm-size' and '--node-count'.
   - name: --tier
     type: string
     short-summary: Specify SKU tier for managed clusters. '--tier standard' enables a standard managed cluster service with a financially backed SLA. '--tier free' does not have a financially backed SLA.
   - name: --attach-acr
     type: string
-    short-summary: Grant the 'acrpull' role assignment to the ACR specified by name or resource ID.
+    short-summary: Grant AcrPull on a registry in the cluster resource group by name. For other resource groups or subscriptions, use the full registry resource ID.
   - name: --enable-apiserver-vnet-integration
     type: bool
     short-summary: Enable integration of user vnet with control plane apiserver pods.
@@ -385,8 +386,8 @@ parameters:
     type: bool
     short-summary: (Automatic SKU) Explicitly opt in to a Managed System Pool for the Automatic cluster.
     long-summary: |
-      Only valid with `--sku automatic`. Use this flag when you want to deterministically
-      request a Managed System Pool regardless of region defaults. It is also implied when
+      Only valid with `--sku automatic`. AKS provisions the Managed System Pool by default.
+      This flag is optional and is implied when
       you supply the bring-your-own VNet subnet trio (`--system-node-subnet-id`,
       `--node-subnet-id`, `--apiserver-subnet-id`).
   - name: --enable-private-cluster
@@ -504,7 +505,7 @@ parameters:
     short-summary: Choose from "KubernetesOfficial" or "AKSLongTermSupport", with "AKSLongTermSupport" you get 1 extra year of CVE patchs.
   - name: --ca-certs --custom-ca-trust-certificates
     type: string
-    short-summary: Path to a file containing up to 10 blank line separated certificates. Only valid for Linux nodes.
+    short-summary: Path to a regular file without symbolic links containing up to 10 certificates separated by blank lines. Only valid for Linux nodes.
     long-summary: These certificates are used by Custom CA Trust feature and will be added to trust stores of nodes.
   - name: --disable-run-command
     type: bool
@@ -942,7 +943,7 @@ parameters:
     short-summary: Manner in which the OS on your nodes is updated. It could be NodeImage, None, SecurityPatch or Unmanaged.
   - name: --attach-acr
     type: string
-    short-summary: Grant the 'acrpull' role assignment to the ACR specified by name or resource ID.
+    short-summary: Grant AcrPull on a registry in the cluster resource group by name. For other resource groups or subscriptions, use the full registry resource ID.
   - name: --detach-acr
     type: string
     short-summary: Disable the 'acrpull' role assignment to the ACR specified by name or resource ID.
@@ -1061,7 +1062,7 @@ parameters:
     short-summary: Disable defender profile.
   - name: --ca-certs --custom-ca-trust-certificates
     type: string
-    short-summary: Path to a file containing up to 10 blank line separated certificates. Only valid for Linux nodes.
+    short-summary: Path to a regular file without symbolic links containing up to 10 certificates separated by blank lines. Only valid for Linux nodes.
     long-summary: These certificates are used by Custom CA Trust feature and will be added to trust stores of nodes.
   - name: --enable-run-command
     type: bool
@@ -1618,6 +1619,13 @@ examples:
 helps["aks install-cli"] = """
 type: command
 short-summary: Download and install kubectl, the Kubernetes command-line tool. Download and install kubelogin, a client-go credential (exec) plugin implementing azure authentication.
+long-summary: >
+  Direct downloads require HTTPS and a matching SHA-256 checksum before installation.
+  If you use --base-src-url or --kubelogin-base-src-url, use a trusted mirror that serves
+  kubectl.sha256 (kubectl.exe.sha256 on Windows) or kubelogin.zip.sha256 next to the corresponding file.
+  The checksum must contain a single SHA-256 digest, optionally followed by the file name.
+  If verification fails, the existing installation of that tool is not replaced.
+  The default AzureChinaCloud registry source uses OCI digests instead.
 """
 
 helps["aks install-desktop"] = """
@@ -2220,7 +2228,7 @@ parameters:
     short-summary: Path to JSON file containing OS configurations for Linux agent nodes. https://aka.ms/aks/custom-node-config
   - name: --message-of-the-day
     type: string
-    short-summary: Path to a file containing the desired message of the day. Only valid for linux nodes. Will be written to /etc/motd.
+    short-summary: Path to a regular file without symbolic links. Its contents are written to /etc/motd on Linux nodes.
   - name: --host-group-id
     type: string
     short-summary: The fully qualified dedicated host group id used to provision agent node pool.
@@ -2906,7 +2914,7 @@ helps["aks command invoke"] = """
           short-summary: Command or shell script you want to run.
         - name: --file -f
           type: string
-          short-summary: Files to be used by the command, use '.' to attach the current folder.
+          short-summary: Attach regular files or use '.' to attach the current folder. Paths containing symbolic links or junctions are not supported.
 """
 
 helps["aks command result"] = """

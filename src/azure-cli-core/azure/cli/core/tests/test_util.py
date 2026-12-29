@@ -174,9 +174,34 @@ class TestUtils(unittest.TestCase):
             subprocess_open_mock.assert_called_once_with(['powershell.exe', '-NoProfile',
                                                           '-Command', "Start-Process 'http://foo'"])
         elif platform == 'darwin':
-            subprocess_open_mock.assert_called_once_with(['open', 'http://foo'])
+            subprocess_open_mock.assert_called_once_with(['open', '--', 'http://foo'])
         else:
             webbrowser_open_mock.assert_called_once_with('http://foo', 2)
+
+    @mock.patch('webbrowser.open', autospec=True)
+    @mock.patch('subprocess.Popen', autospec=True)
+    def test_open_page_in_browser_on_macos(self, subprocess_open_mock, webbrowser_open_mock):
+        url = 'https://example.com/doc%20name?a=1&b=2#section'
+        with mock.patch('azure.cli.core.util._get_platform_info', return_value=('darwin', ''), autospec=True):
+            open_page_in_browser(url)
+
+        subprocess_open_mock.assert_called_once_with(['open', '--', url])
+        webbrowser_open_mock.assert_not_called()
+
+    @mock.patch('azure.cli.core.util._get_platform_info', autospec=True)
+    @mock.patch('webbrowser.open', autospec=True)
+    @mock.patch('subprocess.Popen', autospec=True)
+    def test_open_page_in_browser_rejects_invalid_urls(
+            self, subprocess_open_mock, webbrowser_open_mock, get_platform_mock):
+        invalid_urls = (None, '', '/docs', 'mailto:help@example.com', 'https:///docs', 'https://:443/docs',
+                        'https://[::1', 'https://example.com/a\nb', 'https://example.com/a\x7fb')
+        for url in invalid_urls:
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                open_page_in_browser(url)
+
+        get_platform_mock.assert_not_called()
+        subprocess_open_mock.assert_not_called()
+        webbrowser_open_mock.assert_not_called()
 
     @mock.patch('shutil.which', autospec=True)
     @mock.patch('azure.cli.core.util._get_platform_info', autospec=True)
