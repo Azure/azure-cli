@@ -4908,6 +4908,78 @@ class NetworkPrivateLinkPaymentHsmClustersScenarioTest(ScenarioTest):
         time.sleep(60)
         self.cmd('az resource delete --name {phsm_name} -g {rg} --resource-type {type}')
 
+
+class NetworkPrivateLinkDataReplicationScenarioTest(ScenarioTest):
+    FILTER_HEADERS = ScenarioTest.FILTER_HEADERS + ['x-ms-operation-identifier']
+
+    def _create_vault(self, resource_group):
+        if self.in_recording:
+            tenant_id = self.cmd('account show --query tenantId').get_output_in_json()
+            self.name_replacer.register_name_pair(tenant_id, '11111111-1111-1111-1111-111111111111')
+
+        location = 'eastus2euap'
+        self.kwargs.update({
+            'rg': resource_group,
+            'vault': self.create_random_name('clidr', 24),
+            'vault_type': 'Microsoft.DataReplication/replicationVaults',
+            'api_version': '2026-05-01',
+            'loc': location,
+            'group_id': 'DataReplication',
+            'vault_body': (r'{\"location\":\"%s\",\"identity\":{\"type\":\"SystemAssigned\"},'
+                           r'\"properties\":{\"vaultType\":\"Migrate\"}}') % location,
+        })
+        vault = self.cmd('resource create -g {rg} -n {vault} --resource-type {vault_type} '
+                         '--api-version {api_version} --is-full-object --properties "{vault_body}"').get_output_in_json()
+        self.kwargs['vault_id'] = vault['id']
+
+    @ResourceGroupPreparer(name_prefix='cli_test_datareplication_plr')
+    def test_network_datareplication_private_link_resource(self, resource_group):
+        self._create_vault(resource_group)
+
+        self.cmd('network private-link-resource list -g {rg} -n {vault} --type {vault_type}',
+                 checks=self.check("length([?properties.groupId == '{group_id}'])", 1))
+
+    @ResourceGroupPreparer(name_prefix='cli_test_datareplication_pec')
+    def test_network_datareplication_private_endpoint_connection(self, resource_group):
+        self._create_vault(resource_group)
+        self.kwargs.update({
+            'vnet': self.create_random_name('cli-vnet-', 24),
+            'subnet': 'private-endpoints',
+            'endpoint': self.create_random_name('cli-pe-', 24),
+            'connection': self.create_random_name('cli-pec-', 24),
+        })
+        self.cmd('network vnet create -g {rg} -n {vnet} -l {loc} --subnet-name {subnet}')
+        self.cmd('network vnet subnet update -g {rg} --vnet-name {vnet} -n {subnet} '
+                 '--private-endpoint-network-policies Disabled')
+        endpoint = self.cmd('network private-endpoint create -g {rg} -n {endpoint} -l {loc} '
+                            '--vnet-name {vnet} --subnet {subnet} --connection-name {connection} '
+                            '--private-connection-resource-id {vault_id} --group-id {group_id}').get_output_in_json()
+        self.kwargs['endpoint_id'] = endpoint['id']
+
+        connections = self.cmd('network private-endpoint-connection list -g {rg} -n {vault} --type {vault_type}',
+                               checks=[
+                                   self.check('length(@)', 1),
+                                   self.check('[0].properties.privateEndpoint.id', '{endpoint_id}', False),
+                               ]).get_output_in_json()
+        self.kwargs['connection_id'] = connections[0]['id']
+        self.kwargs['connection_name'] = self.kwargs['connection_id'].rsplit('/', 1)[-1]
+        self.cmd('network private-endpoint-connection show --id {connection_id}',
+                 checks=self.check('properties.privateEndpoint.id', '{endpoint_id}', False))
+        self.cmd('network private-endpoint-connection show -g {rg} --resource-name {vault} '
+                 '-n {connection_name} --type {vault_type}',
+                 checks=self.check('id', '{connection_id}', False))
+
+        # Reapproving an auto-approved connection does not change its description.
+        self.cmd('network private-endpoint-connection approve -g {rg} --resource-name {vault} '
+                 '-n {connection_name} --type {vault_type} --description "Approved by scenario test"',
+                 checks=self.check('properties.privateLinkServiceConnectionState.status', 'Approved'))
+        self.cmd('network private-endpoint-connection list --id {vault_id}',
+                 checks=self.check('[0].properties.privateLinkServiceConnectionState.status', 'Approved'))
+
+        self.cmd('network private-endpoint-connection delete --id {connection_id} -y')
+        self.cmd('resource wait --ids {connection_id} --api-version {api_version} --deleted --timeout 300')
+
+
 class NetworkPrivateLinkCosmosDBPostgresScenarioTest(ScenarioTest):
 
     @ResourceGroupPreparer(name_prefix='cli_test_cosmosdb_pg')

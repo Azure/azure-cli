@@ -253,6 +253,7 @@ class TestDataReplicationPrivateEndpoint(unittest.TestCase):
 
         self.assertIsNone(result)
         self.send_request.assert_called_once_with(self.cmd.cli_ctx, 'delete', self.connection_url)
+        
 class TestExpressRouteMultiCloud(unittest.TestCase):
     def setUp(self):
         self.resource = {
