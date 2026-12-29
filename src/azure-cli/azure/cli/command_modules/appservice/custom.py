@@ -6379,19 +6379,23 @@ def show_plan(cmd, resource_group_name, name):
 
 
 def update_functionapp_app_service_plan(cmd, instance, sku=None, number_of_workers=None, max_burst=None):
-    instance = update_app_service_plan(cmd, instance, sku, number_of_workers)
+    if number_of_workers is not None:
+        number_of_workers = validate_range_of_int_flag('--number-of-workers / --min-instances',
+                                                       number_of_workers, min_val=0, max_val=20)
+    if sku is not None or number_of_workers is not None:
+        instance = update_app_service_plan(cmd, instance, sku, number_of_workers)
+    elif max_burst is None and '--set' not in cmd.cli_ctx.data['safe_params']:
+        args = ["--number-of-workers", "--sku", "--max-burst"]
+        logger.warning('Nothing to update. Set one of the following parameters to make an update: %s', str(args))
     if max_burst is not None:
         if not is_plan_elastic_premium(cmd, instance):
             raise ValidationError("Usage error: --max-burst is only supported for Elastic Premium (EP) plans")
         max_burst = validate_range_of_int_flag('--max-burst', max_burst, min_val=0, max_val=20)
         instance.maximum_elastic_worker_count = max_burst
-    if number_of_workers is not None:
-        number_of_workers = validate_range_of_int_flag('--number-of-workers / --min-instances',
-                                                       number_of_workers, min_val=0, max_val=20)
     if is_plan_flex(cmd, instance):
         return update_flex_app_service_plan(instance)
 
-    return update_app_service_plan(cmd, instance, sku, number_of_workers)
+    return instance
 
 
 def list_plan_managed_instance_registry_adapters(cmd, resource_group_name, name):
