@@ -790,6 +790,20 @@ class TestHandleException(unittest.TestCase):
 
 
 class TestUploadFile(unittest.TestCase):
+    def test_zip_stores_absolute_arcname_as_relative(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(os.path.realpath(directory), 'input.txt')
+            with open(path, 'wb') as output:
+                output.write(b'example')
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, 'w') as archive:
+                add_file_to_zip(archive, path, os.path.abspath('/inputs/input.txt'))
+                with self.assertRaises(InvalidArgumentValueError):
+                    add_file_to_zip(archive, path, os.path.abspath(os.sep))
+            with zipfile.ZipFile(buffer) as archive:
+                self.assertEqual(archive.namelist(), ['inputs/input.txt'])
+                self.assertEqual(archive.read('inputs/input.txt'), b'example')
+
     def test_zip_honors_explicit_compression_level(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(os.path.realpath(directory), 'input.txt')

@@ -678,10 +678,16 @@ def add_file_to_zip(archive, path, arcname):
     import shutil
     import time
     import zipfile
+    from azure.cli.core.azclierror import InvalidArgumentValueError
+
+    # Match ZipInfo.from_file's name handling without calling stat on the source path again.
+    arcname = os.path.normpath(os.path.splitdrive(arcname)[1]).lstrip(os.sep + (os.altsep or ''))
+    if not arcname:
+        raise InvalidArgumentValueError("Specify a ZIP member name, not a filesystem root.")
 
     with open(path, 'rb', opener=open_regular_file) as source:
         info = os.fstat(source.fileno())
-        entry = zipfile.ZipInfo(os.path.normpath(arcname), time.localtime(info.st_mtime)[:6])
+        entry = zipfile.ZipInfo(arcname, time.localtime(info.st_mtime)[:6])
         entry.external_attr = (info.st_mode & 0xffff) << 16
         entry.file_size = info.st_size
         entry.compress_type = archive.compression
