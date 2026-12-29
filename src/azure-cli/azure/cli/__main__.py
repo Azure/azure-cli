@@ -23,7 +23,7 @@ from knack.events import EVENT_CLI_PRE_EXECUTE
 from knack.log import get_logger
 
 __author__ = "Microsoft Corporation <python@microsoft.com>"
-__version__ = "2.94.1"
+__version__ = "2.95.0"
 
 
 logger = get_logger(__name__)

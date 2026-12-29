@@ -3,6 +3,14 @@
 Release History
 ===============
 
+2.95.0
+++++++
+* Fix #34509: `az vm create`: Show the original deployment error instead of `RuntimeError: The content for this response was already consumed` (#34527)
+* Update global policy argument `--acquire-policy-token` to pick up new api-version and update error message (#34526)
+* Upgrade bundled Python to 3.14.11 for Windows and Debian packages (#34593)
+* `az account get-access-token`: Allow `--subscription` and `--tenant` together when the subscription is in that tenant (#34594)
+* Fix missing deployment diagnostics when an ARM error response body is empty (#34586)
+
 2.94.1
 ++++++
 * Upgrade Cryptography + Urllib3 + Oauthlib + pyOpenSSL versions and retire win32 platform (#34504)
