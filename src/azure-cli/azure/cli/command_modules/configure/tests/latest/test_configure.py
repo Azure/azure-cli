@@ -2,14 +2,30 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
+import configparser
+import io
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
 from azure.cli.testsdk import ScenarioTest, LocalContextScenarioTest
 
 
 class TestConfigure(unittest.TestCase):
+    def test_configure_displays_environment_variable_names_only(self):
+        from azure.cli.command_modules.configure.custom import _print_cur_configuration
+
+        env_vars = {'AZURE_CLIENT_SECRET': 'not-a-real-secret', 'AZURE_CORE_OUTPUT': 'yaml'}
+        output = io.StringIO()
+        with patch.dict(os.environ, env_vars, clear=True), redirect_stdout(output):
+            _print_cur_configuration(configparser.ConfigParser())
+
+        for name, value in env_vars.items():
+            self.assertIn(name, output.getvalue().splitlines())
+            self.assertNotIn(value, output.getvalue())
+
     def test_configure_output_options(self):
         from azure.cli.core._output import AzOutputProducer
         from azure.cli.core.mock import DummyCli

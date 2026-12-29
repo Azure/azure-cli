@@ -44,7 +44,7 @@ def _print_cur_configuration(file_config):
     env_vars = [ev for ev in os.environ if ev.startswith(ENV_VAR_PREFIX)]
     if env_vars:
         print(MSG_HEADING_ENV_VARS)
-        print('\n'.join(['{} = {}'.format(ev, os.environ[ev]) for ev in env_vars]))
+        print('\n'.join(env_vars))
 
 
 def _handle_global_configuration(config, cloud_forbid_telemetry):
