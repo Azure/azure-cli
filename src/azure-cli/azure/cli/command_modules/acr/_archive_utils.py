@@ -140,9 +140,12 @@ class IgnoreRule:  # pylint: disable=too-few-public-methods
         tokens = rule.split('/')
         token_length = len(tokens)
         for index, token in enumerate(tokens, 1):
-            # ** matches any number of directories
             if token == "**":
-                self.pattern += ".*"  # treat **/ as **
+                if index < token_length:
+                    # Include the separator in each repetition so **/ can match zero directories.
+                    self.pattern += "(?:[^/]+/)*"
+                    continue
+                self.pattern += ".*"
             else:
                 # * matches any sequence of non-seperator characters
                 # ? matches any single non-seperator character
