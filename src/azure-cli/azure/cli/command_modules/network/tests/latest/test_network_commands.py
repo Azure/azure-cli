@@ -3118,6 +3118,19 @@ class NetworkAppGatewayPublicIpScenarioTest(ScenarioTest):
 
 class NetworkAppGatewayWafConfigScenarioTest20170301(ScenarioTest):
 
+    @AllowLargeResponse()
+    def test_network_app_gateway_waf_rule_set_metadata(self):
+        checks = [
+            self.exists('[?displayName]'),
+            self.exists('[].ruleGroups[].rules[].paranoiaLevel'),
+            self.check("[].ruleGroups[].rules[].paranoiaLevel | "
+                       "[?!contains(['PL1', 'PL2', 'PL3', 'PL4'], @)]", []),
+        ]
+        self.cmd("network application-gateway waf-config list-rule-sets --group '*'",
+                 checks=checks)
+        self.cmd('network application-gateway waf-config list-dynamic-rule-sets -l westus '
+                 '--query "[].availableRuleSets[]"', checks=checks)
+
     @unittest.skip('SKU for this scenario is deprecated.')
     @AllowLargeResponse()
     @ResourceGroupPreparer(name_prefix='cli_test_app_gateway_waf_config')

@@ -31,9 +31,9 @@ class ListRuleSets(AAZCommand):
     """
 
     _aaz_info = {
-        "version": "2024-03-01",
+        "version": "2026-01-01",
         "resources": [
-            ["mgmt-plane", "/subscriptions/{}/providers/microsoft.network/applicationgatewayavailablewafrulesets", "2024-03-01"],
+            ["mgmt-plane", "/subscriptions/{}/providers/microsoft.network/applicationgatewayavailablewafrulesets", "2026-01-01"],
         ]
     }
 
@@ -55,7 +55,7 @@ class ListRuleSets(AAZCommand):
 
     def _execute_operations(self):
         self.pre_operations()
-        self.ApplicationGatewaysListAvailableWafRuleSets(ctx=self.ctx)()
+        self.ApplicationGatewaysOperationGroupListAvailableWafRuleSets(ctx=self.ctx)()
         self.post_operations()
 
     @register_callback
@@ -70,7 +70,7 @@ class ListRuleSets(AAZCommand):
         result = self.deserialize_output(self.ctx.vars.instance, client_flatten=True)
         return result
 
-    class ApplicationGatewaysListAvailableWafRuleSets(AAZHttpOperation):
+    class ApplicationGatewaysOperationGroupListAvailableWafRuleSets(AAZHttpOperation):
         CLIENT_TYPE = "MgmtClient"
 
         def __call__(self, *args, **kwargs):
@@ -110,7 +110,7 @@ class ListRuleSets(AAZCommand):
         def query_parameters(self):
             parameters = {
                 **self.serialize_query_param(
-                    "api-version", "2024-03-01",
+                    "api-version", "2026-01-01",
                     required=True,
                 ),
             }
@@ -163,6 +163,9 @@ class ListRuleSets(AAZCommand):
             )
 
             properties = cls._schema_on_200.value.Element.properties
+            properties.display_name = AAZStrType(
+                serialized_name="displayName",
+            )
             properties.provisioning_state = AAZStrType(
                 serialized_name="provisioningState",
                 flags={"read_only": True},
@@ -200,6 +203,9 @@ class ListRuleSets(AAZCommand):
             _element = cls._schema_on_200.value.Element.properties.rule_groups.Element.rules.Element
             _element.action = AAZStrType()
             _element.description = AAZStrType()
+            _element.paranoia_level = AAZStrType(
+                serialized_name="paranoiaLevel",
+            )
             _element.rule_id = AAZIntType(
                 serialized_name="ruleId",
                 flags={"required": True},
