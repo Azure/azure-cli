@@ -134,11 +134,12 @@ class TestBatchNewApiNotices(unittest.TestCase):
 
     def _run_pool_file(self, command, pool):
         """Run the command with this pool in its --json-file, and return what it prints to stderr. The request must have
-        the pool as it is in the file, without null values. `pool reset` sends those too, and adds empty lists."""
+        the pool as it is in the file, without null values. `pool reset` sends those too, adds empty lists, and always
+        empties the list of certificates."""
         args, path = self.POOL_FILES[command]
         body, sent = pool, {key: value for key, value in pool.items() if value is not None}
         if command == 'batch pool reset':
-            sent = {'applicationPackageReferences': [], 'certificateReferences': [], 'metadata': [], **pool}
+            sent = {'applicationPackageReferences': [], 'metadata': [], **pool, 'certificateReferences': []}
         for name in reversed(path):
             body, sent = {name: body}, {name: sent}
         run = self._run(command.split() + args + ['--json-file', self._json_file(body)],
@@ -211,9 +212,39 @@ class TestBatchNewApiNotices(unittest.TestCase):
             with self.subTest(command=command, pool=pool):
                 self.assertEqual(self._run_pool_file(command, pool).count(message), warnings)
 
+    def test_batch_certificates(self):
+        """A file with certificates for a pool warns once. An empty list doesn't, because 2.100.0 leaves it out."""
+        message = (
+            "When the request includes certificates in 'certificateReferences' from '--json-file', the command will fail "
+            "in Azure CLI 2.100.0 (June 2027), because Azure Batch retired certificates in February 2024, and its API "
+            "version 2026-10-01 doesn't have the property. Remove it from the file by then. {}If your nodes need "
+            "certificates, create a new pool from a Bicep file or an ARM template, with a user-assigned managed identity "
+            "and the Key Vault VM extension, and let jobs and job schedules use it instead of an auto pool: see "
+            "https://learn.microsoft.com/azure/batch/batch-certificate-migration-guide.")
+        # Without the certificates, a `pool set` file can have nothing left to update. `pool reset` never sends them.
+        nothing_left = "If the file sets nothing else, remove the command: nothing will be left to update. "
+        messages = {
+            f'{command}.jsonfilecertificates': message.format(nothing_left if command == 'batch pool set' else '')
+            for command in self.POOL_FILES if command != 'batch pool reset'}
+        self.assertEqual(self._registered('.jsonfilecertificates'), messages)
+
+        name, certificate = 'certificateReferences', {'thumbprint': '0123456789ABCDEF', 'thumbprintAlgorithm': 'sha1'}
+        for command, pool, warnings in [(command, {name: [certificate]}, int(command != 'batch pool reset'))
+                                        for command in self.POOL_FILES] + [
+                ('batch pool create', {name: [certificate, certificate], 'resourceTags': {'a': 'b'}}, 1),
+                ('batch pool create', {name: []}, 0),
+                ('batch pool set', {name: []}, 0),
+                ('batch job-schedule set', {name: []}, 0),
+                ('batch pool set', {name: None}, 0),
+                ('batch job create', {'metadata': [{'name': name, 'value': '0123456789ABCDEF'}]}, 0)]:
+            with self.subTest(command=command, pool=pool):
+                stderr = self._run_pool_file(command, pool)
+                self.assertEqual(stderr.count(messages.get(f'{command}.jsonfilecertificates', name)), warnings)
+
     def test_batch_no_warnings_in_help_or_when_hidden(self):
         """-h and --only-show-errors print no warning."""
         json_file = self._json_file({'targetNodeCommunicationMode': 'simplified', 'resourceTags': {'a': 'b'},
+                                     'certificateReferences': [{'thumbprint': 'ab', 'thumbprintAlgorithm': 'sha1'}],
                                      'autoScaleFormula': '$NodeDeallocationOption = retaineddata;'})
         for args in [['pool', 'create', '--json-file', json_file],
                      ['pool', 'reset', '--pool-id', 'pool1', '--json-file', json_file],

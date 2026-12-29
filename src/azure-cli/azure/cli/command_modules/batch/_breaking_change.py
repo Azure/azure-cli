@@ -115,6 +115,27 @@ for _command in _NEW_POOL_COMMANDS:
         arg='--json-file',
         target_version=TARGET_VERSION))
 
+
+def _sets_certificates(command, request):
+    """Whether a pool gets certificates. An empty list doesn't count, because 2.100.0 leaves it out of the request."""
+    return any(_pool_values(command, request, 'certificateReferences'))
+
+
+# Not for 'pool reset', which always sends an empty list
+for _command in _NEW_POOL_COMMANDS + ['batch pool set']:
+    _register_if(_sets_certificates, 'jsonfilecertificates', AzCLIOtherChange(
+        _command,
+        "When the request includes certificates in 'certificateReferences' from '--json-file', the command will fail "
+        f"in Azure CLI {TARGET_TEXT}, because Azure Batch retired certificates in February 2024, and its API version "
+        "2026-10-01 doesn't have the property. Remove it from the file by then. " + (
+            "If the file sets nothing else, remove the command: nothing will be left to update. "
+            if _command == 'batch pool set' else "") +
+        "If your nodes need certificates, create a new pool from a Bicep file or an ARM template, with a user-assigned "
+        "managed identity and the Key Vault VM extension, and let jobs and job schedules use it instead of an auto "
+        "pool: see https://learn.microsoft.com/azure/batch/batch-certificate-migration-guide.",
+        arg='--json-file',
+        target_version=TARGET_VERSION))
+
 # Where the body of a request describes a pool, by command group
 _AUTO_POOL = ('poolInfo', 'autoPoolSpecification', 'pool')
 _POOL_PATHS = {'pool': (), 'job': _AUTO_POOL, 'job-schedule': ('jobSpecification',) + _AUTO_POOL}
