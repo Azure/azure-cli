@@ -18,7 +18,8 @@ from azure.cli.core.util import \
      open_page_in_browser, can_launch_browser, handle_exception, ConfiguredDefaultSetter, send_raw_request,
      should_disable_connection_verify, parse_proxy_resource_id, get_az_user_agent, get_az_rest_user_agent,
     _get_parent_proc_name, is_wsl, run_cmd, run_az_cmd, roughly_parse_command, is_same_origin,
-     get_safe_executable_path, get_python_module_cmd, get_latest_version_from_ame_storage)
+     get_safe_executable_path, get_python_module_cmd, get_latest_version_from_ame_storage, handle_version_update)
+from azure.cli.core import __version__
 from azure.cli.core.mock import DummyCli
 
 
@@ -37,6 +38,14 @@ class TestUtils(unittest.TestCase):
 
         actual_headers.pop('Accept-Encoding', None)
         self.assertDictEqual(actual_headers, expected_headers)
+
+    @mock.patch('azure.cli.core.util._update_latest_from_ame_storage', autospec=True)
+    def test_handle_version_update_first_run_does_not_query_latest_versions(self, update_latest_mock):
+        with mock.patch('azure.cli.core._session.VERSIONS', {'versions': {}, 'update_time': {}}) as versions:
+            handle_version_update()
+        update_latest_mock.assert_not_called()
+        self.assertEqual(versions['versions']['core'], {'local': __version__})
+        self.assertFalse(versions['update_time'])
 
     def test_load_json_from_file(self):
         _, pathname = tempfile.mkstemp()

@@ -1552,7 +1552,9 @@ def handle_version_update():
         from azure.cli.core._session import VERSIONS
         from azure.cli.core import __version__
         if not VERSIONS['versions']:
-            get_cached_latest_versions()
+            # Only record the local versions. The latest ones are queried when they are first needed, so that the
+            # first command doesn't wait for the network.
+            VERSIONS['versions'] = _get_local_versions()
         elif VERSIONS['versions']['core']['local'] != __version__:
             # Lazy import packaging.version
             from packaging.version import parse  # pylint: disable=import-error,no-name-in-module
