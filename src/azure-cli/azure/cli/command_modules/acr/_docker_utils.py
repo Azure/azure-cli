@@ -205,8 +205,9 @@ def _get_aad_token_after_challenge(cli_ctx,
     }
 
     logger.debug(add_timestamp("Sending a HTTP Post request to {}".format(authhost)))
+    # Token requests carry credentials in the body, which requests would resend to the target of a 307/308 redirect.
     response = requests.post(url=authhost, data=urlencode(content), headers=headers,
-                             verify=not should_disable_connection_verify())
+                             verify=not should_disable_connection_verify(), allow_redirects=False)
 
     if response.status_code == 429:
         if is_diagnostics_context:
@@ -242,7 +243,7 @@ def _get_aad_token_after_challenge(cli_ctx,
 
     logger.debug(add_timestamp("Sending a HTTP Post request to {}".format(authhost)))
     response = requests.post(url=authhost, data=urlencode(content), headers=headers,
-                             verify=not should_disable_connection_verify())
+                             verify=not should_disable_connection_verify(), allow_redirects=False)
 
     if response.status_code not in [200]:
         from ._errors import CONNECTIVITY_ACCESS_TOKEN_ERROR
@@ -395,7 +396,7 @@ def _get_token_with_username_and_password(login_server,
 
     logger.debug(add_timestamp("Sending a HTTP Post request to {}".format(authhost)))
     response = requests.post(url=authhost, data=urlencode(content), headers=headers,
-                             verify=not should_disable_connection_verify())
+                             verify=not should_disable_connection_verify(), allow_redirects=False)
 
     if response.status_code != 200:
         from ._errors import CONNECTIVITY_ACCESS_TOKEN_ERROR
