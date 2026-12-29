@@ -12783,11 +12783,12 @@ def list_vnet_integration(cmd, name, resource_group_name, slot=None):
     return mod_list
 
 
-def add_webapp_vnet_integration(cmd, name, resource_group_name, vnet, subnet, slot=None, skip_delegation_check=False):
+def add_webapp_vnet_integration(cmd, name, resource_group_name, subnet, vnet=None, slot=None,
+                                skip_delegation_check=False):
     return _add_vnet_integration(cmd, name, resource_group_name, vnet, subnet, slot, skip_delegation_check)
 
 
-def add_functionapp_vnet_integration(cmd, name, resource_group_name, vnet, subnet, slot=None,
+def add_functionapp_vnet_integration(cmd, name, resource_group_name, subnet, vnet=None, slot=None,
                                      skip_delegation_check=False):
     client = web_client_factory(cmd.cli_ctx)
     functionapp = get_functionapp(cmd, resource_group_name, name)

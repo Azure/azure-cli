@@ -16,6 +16,7 @@ from azure.cli.command_modules.appservice._validators import (
     _validate_asp_sku,
     _validate_ip_address_existence,
     _validate_service_tag_existence,
+    validate_add_vnet,
     validate_asp_create,
 )
 from azure.cli.command_modules.appservice.utils import get_sku_tier
@@ -54,6 +55,46 @@ class ValidateAppServicePlanCreateTest(unittest.TestCase):
         with self.assertRaisesRegex(MutuallyExclusiveArgumentError,
                                     '--hyper-v and --is-managed-instance cannot be used together'):
             validate_asp_create(namespace)
+
+
+class ValidateAddVnetTest(unittest.TestCase):
+    VNET_ID = '/subscriptions/vnet-sub/resourceGroups/vnet-rg/providers/Microsoft.Network/virtualNetworks/vnet1'
+    SUBNET_ID = VNET_ID + '/subnets/subnet1'
+
+    def _validate(self, subnet, vnet=None, vnet_location='westus2'):
+        cmd = mock.MagicMock()
+        cmd.cli_ctx.data = {'subscription_id': 'app-sub'}
+        namespace = SimpleNamespace(resource_group_name='app-rg', name='app', slot=None, subnet=subnet, vnet=vnet)
+        lookups = []
+
+        def show_vnet(command_args):
+            lookups.append((cmd.cli_ctx.data['subscription_id'], command_args['resource_group'], command_args['name']))
+            return {'location': vnet_location}
+
+        validators = 'azure.cli.command_modules.appservice._validators.'
+        with mock.patch(validators + 'VNetShow', return_value=show_vnet), \
+                mock.patch(validators + 'get_subscription_id', return_value='app-sub'), \
+                mock.patch(validators + '_normalize_location', side_effect=lambda _, location: location), \
+                mock.patch(validators + '_generic_site_operation', return_value=SimpleNamespace(location='westus2')):
+            validate_add_vnet(cmd, namespace)
+
+        self.assertEqual(cmd.cli_ctx.data['subscription_id'], 'app-sub')
+        return lookups
+
+    def test_subnet_id_without_vnet_looks_up_parent_vnet(self):
+        self.assertEqual(self._validate(self.SUBNET_ID), [('vnet-sub', 'vnet-rg', 'vnet1')])
+
+    def test_subnet_id_without_vnet_checks_location(self):
+        with self.assertRaisesRegex(ValidationError, 'different locations'):
+            self._validate(self.SUBNET_ID, vnet_location='eastus')
+
+    def test_subnet_name_without_vnet_is_rejected(self):
+        with self.assertRaisesRegex(ArgumentUsageError, 'include --vnet argument'):
+            self._validate('subnet1')
+
+    def test_subnet_name_with_vnet(self):
+        self.assertEqual(self._validate('subnet1', vnet='vnet1'), [('app-sub', 'app-rg', 'vnet1')])
+        self.assertEqual(self._validate('subnet1', vnet=self.VNET_ID), [('vnet-sub', 'vnet-rg', 'vnet1')])
 
 
 class ValidateAppServicePlanSkuTest(unittest.TestCase):

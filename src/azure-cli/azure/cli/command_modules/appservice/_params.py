@@ -1177,9 +1177,9 @@ subscription than the app service environment, please use the resource ID for --
     with self.argument_context('webapp vnet-integration') as c:
         c.argument('name', arg_type=webapp_name_arg_type, id_part=None)
         c.argument('slot', help="The name of the slot. Default to the productions slot if not specified.")
-        c.argument('vnet', help="The name or resource ID of the Vnet",
+        c.argument('vnet', help="The name or resource ID of the Vnet. Required if --subnet is a name; ignored if --subnet is a resource ID.",
                    local_context_attribute=LocalContextAttribute(name='vnet_name', actions=[LocalContextAction.GET]))
-        c.argument('subnet', help="The name or resource ID of the subnet",
+        c.argument('subnet', help="The name or resource ID of the subnet. If a name is used, --vnet is also required.",
                    local_context_attribute=LocalContextAttribute(name='subnet_name', actions=[LocalContextAction.GET]))
         c.argument('skip_delegation_check', help="Skip check if you do not have permission or the VNet is in another subscription.",
                    arg_type=get_three_state_flag(return_label=True))
@@ -1301,9 +1301,9 @@ subscription than the app service environment, please use the resource ID for --
     with self.argument_context('functionapp vnet-integration') as c:
         c.argument('name', arg_type=functionapp_name_arg_type, id_part=None)
         c.argument('slot', help="The name of the slot. Default to the productions slot if not specified")
-        c.argument('vnet', help="The name or resource ID of the Vnet",
+        c.argument('vnet', help="The name or resource ID of the Vnet. Required if --subnet is a name; ignored if --subnet is a resource ID.",
                    local_context_attribute=LocalContextAttribute(name='vnet_name', actions=[LocalContextAction.GET]))
-        c.argument('subnet', help="The name or resource ID of the subnet",
+        c.argument('subnet', help="The name or resource ID of the subnet. If a name is used, --vnet is also required.",
                    local_context_attribute=LocalContextAttribute(name='subnet_name', actions=[LocalContextAction.GET]))
         c.argument('skip_delegation_check', help="Skip check if you do not have permission or the VNet is in another subscription.",
                    arg_type=get_three_state_flag(return_label=True))
