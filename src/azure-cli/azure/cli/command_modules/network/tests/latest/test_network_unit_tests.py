@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import unittest
 
 from copy import deepcopy
+from io import StringIO
 from unittest import mock
 
 from azure.cli.core.aaz import AAZUndefined
@@ -329,6 +330,71 @@ class TestVpnConnectionCertAuthNoSharedKey(unittest.TestCase):
         with self.assertRaises(CLIError) as ctx:
             process_vpn_connection_create_namespace(cmd, namespace)
         self.assertIn('--shared-key is required', str(ctx.exception))
+
+
+class TestDnsZoneExport(unittest.TestCase):
+
+    @staticmethod
+    def _export(*record_sets):
+        from azure.cli.command_modules.network.custom import export_zone
+
+        soa = {
+            'name': '@',
+            'type': 'Microsoft.Network/dnszones/SOA',
+            'ttl': 3600,
+            'SOARecord': {
+                'host': 'ns1-01.azure-dns.com.',
+                'email': 'azuredns-hostmaster.microsoft.com',
+                'serialNumber': 1,
+                'refreshTime': 3600,
+                'retryTime': 300,
+                'expireTime': 2419200,
+                'minimumTTL': 300,
+            },
+        }
+        with mock.patch('azure.cli.command_modules.network.custom._DNSRecordSetListByZone') as list_by_zone, \
+                mock.patch('sys.stdout', new_callable=StringIO) as stdout:
+            list_by_zone.return_value.return_value = [soa, *record_sets]
+            export_zone(mock.MagicMock(), 'test-rg', 'example.com')
+            return stdout.getvalue()
+
+    def test_export_zone_skips_empty_record_sets(self):
+        txt = {
+            'name': 'txt',
+            'type': 'Microsoft.Network/dnszones/TXT',
+            'ttl': 60,
+            'TXTRecords': [{'value': ['some text']}],
+        }
+        for record_type in ['caa', 'DS', 'MX', 'NAPTR', 'NS', 'PTR', 'SRV', 'TLSA', 'TXT']:
+            with self.subTest(record_type=record_type):
+                empty = {
+                    'name': 'empty',
+                    'type': 'Microsoft.Network/dnszones/' + record_type.upper(),
+                    'ttl': 60,
+                    'targetResource': {},
+                    record_type + 'Records': [],
+                }
+                content = self._export(empty, txt)
+                self.assertNotIn('empty', content)
+                self.assertIn('txt 60 IN TXT "some text"', content)
+
+    def test_export_zone_keeps_empty_and_alias_a_record_sets(self):
+        resource_id = '/subscriptions/000/resourceGroups/rg/providers/Microsoft.Network/publicIPAddresses/ip'
+        content = self._export(
+            {'name': 'empty', 'type': 'Microsoft.Network/dnszones/A', 'ttl': 60, 'targetResource': {}, 'ARecords': []},
+            {'name': 'alias', 'type': 'Microsoft.Network/dnszones/A', 'ttl': 60, 'targetResource': {'id': resource_id}},
+        )
+        self.assertIn('empty 60 IN A', content)
+        self.assertIn('alias 60 AZURE ALIAS A ' + resource_id, content)
+
+    def test_export_zone_keeps_txt_record_with_empty_value(self):
+        content = self._export({
+            'name': 'blank',
+            'type': 'Microsoft.Network/dnszones/TXT',
+            'ttl': 60,
+            'TXTRecords': [{'value': ['']}],
+        })
+        self.assertIn('blank 60 IN TXT ""', content)
 
 
 if __name__ == '__main__':
