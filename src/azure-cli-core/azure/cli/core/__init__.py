@@ -37,6 +37,15 @@ REFRESH_EXTENSION_HELP_OVERLAY_SENTINEL = '__refresh_extension_help_overlay__'
 ALWAYS_LOADED_MODULES = []
 # Extensions that will always be loaded if installed. They don't expose commands but hook into CLI core.
 ALWAYS_LOADED_EXTENSIONS = ['azext_ai_examples', 'azext_next']
+# Commands that are fully provided by one module, although their group is shared with other modules. They are run often,
+# for example by Azure SDK credentials and CI jobs, so the other modules of the group are not imported for them.
+SINGLE_MODULE_COMMANDS = {
+    ('account', 'clear'): 'profile',
+    ('account', 'get-access-token'): 'profile',
+    ('account', 'list'): 'profile',
+    ('account', 'set'): 'profile',
+    ('account', 'show'): 'profile',
+}
 
 
 def _get_top_level_command(args):
@@ -490,6 +499,10 @@ class MainCommandsLoader(CLICommandsLoader):
                     self._create_stub_commands_for_completion(index_extensions)
                     _update_command_table_from_extensions([], ALWAYS_LOADED_EXTENSIONS)
                     return self.command_table
+
+                single_module = SINGLE_MODULE_COMMANDS.get(tuple(args[:2]))
+                if single_module in index_modules and not self.cli_ctx.data['completer_active']:
+                    index_modules = [single_module]
 
                 # Always load modules and extensions, because some of them (like those in
                 # ALWAYS_LOADED_EXTENSIONS) don't expose a command, but hooks into handlers in CLI core

@@ -6,7 +6,7 @@
 import unittest
 
 from azure.cli.core.mock import DummyCli
-from azure.cli.core import MainCommandsLoader
+from azure.cli.core import MainCommandsLoader, SINGLE_MODULE_COMMANDS
 
 
 class CommandTableIntegrityTest(unittest.TestCase):
@@ -51,6 +51,16 @@ class CommandTableIntegrityTest(unittest.TestCase):
         found_core_groups = sorted(existing_groups & set(core_groups))
         self.assertGreaterEqual(len(found_core_groups), 3,
                                 f"At least 3 core command groups should be present, found: {found_core_groups}")
+
+    def test_single_module_commands(self):
+        """Each command in SINGLE_MODULE_COMMANDS must be provided only by its module."""
+        loader = MainCommandsLoader(self.cli_ctx)
+        loader.load_command_table([])
+
+        for words, module in SINGLE_MODULE_COMMANDS.items():
+            command = ' '.join(words)
+            self.assertEqual(loader.command_table[command].command_source, module, command)
+            self.assertEqual(len(loader.cmd_to_loader_map[command]), 1, command)
 
 
 if __name__ == '__main__':
