@@ -1661,7 +1661,9 @@ examples:
 helps['webapp config appsettings set'] = """
 type: command
 short-summary: Set a web app's settings.
-long-summary: Note that setting values are now redacted in the result. Please use the `az webapp config appsettings list` command to view the settings.
+long-summary: |
+    Setting values are redacted in the result. Use `az webapp config appsettings list` to view the settings.
+    For Linux Python web apps, the command warns that Application Insights codeless attach is being deprecated.
 parameters:
   - name: --settings
     short-summary: Space-separated appsettings in KEY=VALUE format. Use @{file} to load from a file. See https://go.microsoft.com/fwlink/?linkid=2219923 for more information on file format and editing app settings in bulk.
@@ -2051,6 +2053,8 @@ long-summary: |
 
     This command creates the web app resource but does not deploy code.
     Use 'az webapp list-runtimes' to see available runtimes.
+
+    For Linux Python web apps, the command warns that Application Insights codeless attach is being deprecated.
 
     Suggested next steps after creation:
     - Deploy your code:
@@ -3734,6 +3738,7 @@ helps['webapp deploy'] = """
     long-summary: |
         Deploys a zip, war, jar, ear, static file, startup script, or library to an existing Azure Web App.
         The web app must already exist — use 'az webapp create' to create one first.
+        For Linux Python web apps, the command warns that Application Insights codeless attach is being deprecated.
 
         IMPORTANT: Zip deployment does NOT automatically run build automation (dependency installation,
         compilation, etc.). If your package is not pre-built, you must set the

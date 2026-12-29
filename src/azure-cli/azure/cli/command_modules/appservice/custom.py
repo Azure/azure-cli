@@ -31,7 +31,7 @@ from fabric import Connection
 from tabulate import tabulate
 
 from knack.prompting import prompt_pass, NoTTYException, prompt_y_n
-from knack.util import CLIError
+from knack.util import CLIError, color_map
 from knack.log import get_logger
 
 from azure.core.exceptions import HttpResponseError
@@ -48,7 +48,7 @@ from azure.cli.core.commands.progress import IndeterminateProgressBar
 from azure.cli.core.style import Style, format_styled_text, print_styled_text
 from azure.cli.core.util import shell_safe_json_parse, open_page_in_browser, \
     ConfiguredDefaultSetter
-from azure.cli.core.util import get_az_user_agent, send_raw_request, get_file_json
+from azure.cli.core.util import get_az_user_agent, send_raw_request, get_file_json, is_modern_terminal
 from azure.cli.core.profiles import ResourceType, get_sdk
 from azure.cli.core.azclierror import (InvalidArgumentValueError, MutuallyExclusiveArgumentError, ResourceNotFoundError,
                                        RequiredArgumentMissingError, ValidationError, CLIInternalError,
@@ -95,7 +95,7 @@ from ._constants import (FUNCTIONS_STACKS_API_KEYS, FUNCTIONS_LINUX_RUNTIME_VERS
                          FUNCTIONS_WINDOWS_RUNTIME_VERSION_REGEX, PUBLIC_CLOUD,
                          LINUX_GITHUB_ACTIONS_WORKFLOW_TEMPLATE_PATH, WINDOWS_GITHUB_ACTIONS_WORKFLOW_TEMPLATE_PATH,
                          DOTNET_RUNTIME_NAME, NETCORE_RUNTIME_NAME, ASPDOTNET_RUNTIME_NAME, NODE_RUNTIME_NAME,
-                         LINUX_OS_NAME,
+                         LINUX_OS_NAME, PYTHON_RUNTIME_NAME,
                          WINDOWS_OS_NAME, LINUX_FUNCTIONAPP_GITHUB_ACTIONS_WORKFLOW_TEMPLATE_PATH,
                          WINDOWS_FUNCTIONAPP_GITHUB_ACTIONS_WORKFLOW_TEMPLATE_PATH, DEFAULT_CENTAURI_IMAGE,
                          VERSION_2022_09_01, FLEX_SUBNET_DELEGATION,
@@ -381,6 +381,9 @@ def create_webapp(cmd, resource_group_name, name, plan, runtime=None, startup_fi
                                                           value='https://{}.scm.azurewebsites.net/detectors'
                                                           .format(name)))
 
+    if not using_webapp_up:
+        _warn_if_python_runtime(cmd, site_config.linux_fx_version)
+
     try:
         poller = client.web_apps.begin_create_or_update(resource_group_name, name, webapp_def)
         webapp = LongRunningOperation(cmd.cli_ctx)(poller)
@@ -434,6 +437,53 @@ def create_webapp(cmd, resource_group_name, name, plan, runtime=None, startup_fi
     _log_webapp_troubleshoot_config_tip(name, resource_group_name, is_linux)
     _log_webapp_troubleshoot_status_tip(name, resource_group_name, is_linux)
     return webapp
+
+
+def _is_python_linux_runtime(linux_fx_version):
+    return (linux_fx_version or '').lower().startswith(PYTHON_RUNTIME_NAME + '|')
+
+
+def _log_python_codeless_attach_deprecation(cmd):
+    distro = 'Microsoft OpenTelemetry Distro'
+    url = 'https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-enable?tabs=python'
+    use_color = cmd.cli_ctx.enable_color and sys.stderr.isatty()
+    supports_hyperlinks = use_color and is_modern_terminal()
+    deprecation_color = ''
+    if use_color:
+        # Some terminal palettes render normal and bright yellow identically.
+        deprecation_color = '\x1b[38;2;183;142;0m' if supports_hyperlinks else color_map['deprecation']
+    logger.warning(
+        '%sPython codeless attach for Application Insights will be deprecated starting February 2027. '
+        'Use the %s%s instead to keep collecting telemetry.%s%s\n',
+        deprecation_color,
+        _terminal_hyperlink(distro, url) if supports_hyperlinks else distro,
+        deprecation_color if supports_hyperlinks else '',
+        '' if supports_hyperlinks else f'\nMigration guide: {url}',
+        color_map['reset'] if use_color else ''
+    )
+
+
+def _log_python_codeless_attach_warning_failure(ex):
+    logger.debug('Could not show the Python codeless attach deprecation warning: %s', type(ex).__name__)
+
+
+# The deprecation warning is informational and must never block the command that shows it.
+def _warn_if_python_runtime(cmd, linux_fx_version):
+    try:
+        if _is_python_linux_runtime(linux_fx_version):
+            _log_python_codeless_attach_deprecation(cmd)
+    except Exception as ex:  # pylint: disable=broad-except
+        _log_python_codeless_attach_warning_failure(ex)
+
+
+def _warn_if_python_webapp(cmd, resource_group_name, name, slot, app=None):
+    try:
+        if app is None:
+            app = _generic_site_operation(cmd.cli_ctx, resource_group_name, name, 'get', slot)
+        if is_linux_webapp(app):
+            _warn_if_python_runtime(cmd, getattr(getattr(app, 'site_config', None), 'linux_fx_version', None))
+    except Exception as ex:  # pylint: disable=broad-except
+        _log_python_codeless_attach_warning_failure(ex)
 
 
 def _log_webapp_troubleshoot_config_tip(name, resource_group_name, is_linux):
@@ -717,6 +767,9 @@ def update_app_settings(cmd, resource_group_name, name, settings=None, slot=None
         result = _generic_settings_operation(cmd.cli_ctx, resource_group_name, name,
                                              'update_application_settings',
                                              app_settings, slot, client)
+
+    if getattr(cmd, 'name', None) == 'webapp config appsettings set':
+        _warn_if_python_webapp(cmd, resource_group_name, name, slot)
 
     return _build_app_settings_output(result.properties, app_settings_slot_cfg_names, redact=True)
 
@@ -13433,6 +13486,8 @@ def perform_onedeploy_webapp(cmd,
     if deployment_tag is not None and not params.is_linux_webapp:
         logger.warning("--deploymentTag is only supported for Linux web apps and will be ignored.")
         params.tag = None
+
+    _warn_if_python_webapp(cmd, resource_group_name, name, slot, app=app)
 
     # Warn that zip deploy won't auto-build on Linux
     if params.is_linux_webapp and artifact_type in (None, 'zip'):

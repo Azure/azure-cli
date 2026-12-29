@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from azure.core.exceptions import HttpResponseError
 
 from azure.mgmt.web import WebSiteManagementClient
-from azure.mgmt.web.models import Site
+from azure.mgmt.web.models import Site, SiteConfig
 from knack.output import format_json, format_table, format_tsv
 from knack.util import CLIError, CommandResultItem
 from azure.cli.core.azclierror import (InvalidArgumentValueError,
@@ -51,6 +51,7 @@ from azure.cli.command_modules.appservice.custom import (set_deployment_user,
                                                          show_startup_log,
                                                          troubleshoot_config,
                                                          _extract_runtime_error,
+                                                         _log_python_codeless_attach_deprecation,
                                                          _log_webapp_troubleshoot_config_tip,
                                                          troubleshoot_status,
                                                          troubleshoot_deployment,
@@ -63,6 +64,7 @@ from azure.cli.command_modules.appservice.custom import (set_deployment_user,
                                                          _terminal_hyperlink,
                                                          _show_secure_build_after_deployment,
                                                          create_webapp,
+                                                         perform_onedeploy_webapp,
                                                          list_runtimes,
                                                          webapp_up,
                                                          _StackRuntimeHelper)
@@ -1684,6 +1686,181 @@ class TestWebappMocked(unittest.TestCase):
         get_site_avail_mock.return_value = name_validation
         stack_helper_mock.return_value.get_default_version.return_value = '20.0'
         return cmd_mock
+
+    def test_create_python_codeless_attach_warning_only_for_linux_python_and_not_webapp_up(self):
+        for is_linux, runtime, using_webapp_up, warns in (
+                (True, 'PYTHON|3.13', False, True),
+                (True, 'PYTHON|3.13', True, False),
+                (True, 'NODE|22-lts', False, False),
+                (False, 'PYTHON|3.13', False, False)):
+            with self.subTest(runtime=runtime, is_linux=is_linux, using_webapp_up=using_webapp_up), \
+                    mock.patch.multiple(
+                        'azure.cli.command_modules.appservice.custom',
+                        get_site_availability=mock.DEFAULT, _StackRuntimeHelper=mock.DEFAULT,
+                        web_client_factory=mock.DEFAULT, LongRunningOperation=mock.DEFAULT,
+                        _set_remote_or_local_git=mock.DEFAULT, _fill_ftp_publishing_url=mock.DEFAULT,
+                        _update_webapp_current_stack_property_if_needed=mock.DEFAULT, logger=mock.DEFAULT
+                    ) as operations:
+                cmd = self._configure_webapp_create_failure(
+                    operations['get_site_availability'], operations['_StackRuntimeHelper'],
+                    operations['web_client_factory'], is_linux, None)
+
+                def set_runtime(cmd, stack, site_config):
+                    if is_linux:
+                        site_config.linux_fx_version = runtime
+                    else:
+                        site_config.windows_fx_version = runtime
+
+                operations['_StackRuntimeHelper'].return_value.get_site_config_setter.return_value = set_runtime
+                create_webapp(cmd, 'rg', 'app', 'plan', runtime=runtime, using_webapp_up=using_webapp_up)
+                warnings = operations['logger'].warning.call_args_list
+                deprecation_warnings = [call for call in warnings if 'Python codeless attach' in call.args[0]]
+                self.assertEqual(len(deprecation_warnings), int(warns))
+                if warns:
+                    self.assertEqual(warnings[0], deprecation_warnings[0])
+
+    def test_python_codeless_attach_warning_has_inline_link_or_plain_url(self):
+        label = 'Microsoft OpenTelemetry Distro'
+        url = 'https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-enable?tabs=python'
+        for color, is_tty, modern, linked in (
+                (True, True, True, True),
+                (True, False, True, False),
+                (True, True, False, False),
+                (False, True, True, False)):
+            with self.subTest(color=color, is_tty=is_tty, modern=modern), \
+                    mock.patch('sys.stderr') as stderr, \
+                    mock.patch('azure.cli.command_modules.appservice.custom.is_modern_terminal', return_value=modern), \
+                    self.assertLogs('cli.azure.cli.command_modules.appservice.custom', level='WARNING') as logs:
+                cmd = _get_test_cmd()
+                cmd.cli_ctx.enable_color = color
+                stderr.isatty.return_value = is_tty
+                _log_python_codeless_attach_deprecation(cmd)
+
+            message = logs.records[0].getMessage()
+            deprecation_color = '\x1b[33m' if color and is_tty else ''
+            if linked:
+                deprecation_color = '\x1b[38;2;183;142;0m'
+            self.assertTrue(message.startswith(
+                f'{deprecation_color}Python codeless attach for Application Insights will be deprecated '
+                'starting February 2027. Use the '))
+            self.assertTrue(message.endswith('\n'))
+            self.assertIn(' instead to keep collecting telemetry.', message)
+            if linked:
+                _, link = message.split(f'\x1b]8;;{url}\x1b\\', 1)
+                link_text, trailing_text = link.split('\x1b]8;;\x1b\\', 1)
+                self.assertIn(label, link_text)
+                self.assertTrue(trailing_text.startswith(f'{deprecation_color} instead'))
+                self.assertNotIn('Migration guide:', message)
+            else:
+                self.assertNotIn('\x1b]8;;', message)
+                if not deprecation_color:
+                    self.assertNotIn('\x1b', message)
+                self.assertIn(f'Use the {label} instead', message)
+                self.assertIn(f'\nMigration guide: {url}', message)
+
+    def test_deploy_python_codeless_attach_warning_for_python_webapps(self):
+        for kind, runtime, warns in (('app,linux', 'python|3.13', True), ('app,linux', 'NODE|22-lts', False),
+                                     ('app,linux,container', 'DOCKER|python:3.13', False),
+                                     ('app,linux', None, False), ('functionapp,linux', 'Python|3.12', False)):
+            with self.subTest(kind=kind, runtime=runtime), mock.patch.multiple(
+                    'azure.cli.command_modules.appservice.custom', _generic_site_operation=mock.DEFAULT,
+                    _perform_onedeploy_internal=mock.DEFAULT, logger=mock.DEFAULT) as operations:
+                cmd = _get_test_cmd()
+                operations['_generic_site_operation'].return_value = Site(
+                    location='westus', kind=kind, site_config=SiteConfig(linux_fx_version=runtime))
+
+                result = perform_onedeploy_webapp(cmd, 'rg', 'app', slot='staging')
+
+                operations['_generic_site_operation'].assert_called_once_with(cmd.cli_ctx, 'rg', 'app', 'get', 'staging')
+                self.assertIs(result, operations['_perform_onedeploy_internal'].return_value)
+                warning_count = sum('Python codeless attach' in call.args[0]
+                                    for call in operations['logger'].warning.call_args_list)
+                self.assertEqual(warning_count, int(warns))
+
+    def test_appsettings_python_codeless_attach_warning_for_python_webapps(self):
+        for command, kind, slot_runtime, site_read_fails, warns in (
+                ('webapp config appsettings set', 'app,linux', 'PYTHON|3.13', False, True),
+                ('webapp config appsettings set', 'app,linux', 'NODE|22-lts', False, False),
+                ('webapp config appsettings set', 'functionapp,linux', 'Python|3.12', False, False),
+                ('webapp config appsettings set', 'app,linux', 'PYTHON|3.13', True, False),
+                ('functionapp config appsettings set', 'app,linux', 'PYTHON|3.13', False, False)):
+            with self.subTest(command=command, kind=kind, slot_runtime=slot_runtime,
+                              site_read_fails=site_read_fails), mock.patch.multiple(
+                    'azure.cli.command_modules.appservice.custom', _generic_site_operation=mock.DEFAULT,
+                    _generic_settings_operation=mock.DEFAULT, is_centauri_functionapp=mock.DEFAULT,
+                    web_client_factory=mock.DEFAULT, logger=mock.DEFAULT) as operations:
+                cmd = _get_test_cmd()
+                cmd.name = command
+                settings = types.SimpleNamespace(properties={})
+                sites = {slot: Site(location='westus', kind=kind, site_config=SiteConfig(linux_fx_version=runtime))
+                         for slot, runtime in ((None, 'NODE|22-lts'), ('staging', slot_runtime))}
+
+                def site_operation(cli_ctx, resource_group_name, name, operation_name, slot=None):
+                    if operation_name == 'list_application_settings':
+                        return settings
+                    if site_read_fails:
+                        raise HttpResponseError('Site read not authorized')
+                    return sites[slot]
+
+                operations['_generic_site_operation'].side_effect = site_operation
+                operations['_generic_settings_operation'].return_value = settings
+                operations['is_centauri_functionapp'].return_value = False
+
+                result = update_app_settings(cmd, 'rg', 'app', settings=['KEY=value'], slot='staging')
+
+                self.assertEqual(result, [{'name': 'KEY', 'value': None, 'slotSetting': False}])
+                operations['_generic_settings_operation'].assert_called_once()
+                expected_calls = [mock.call(cmd.cli_ctx, 'rg', 'app', 'list_application_settings', 'staging')]
+                if command.startswith('webapp '):
+                    expected_calls.append(mock.call(cmd.cli_ctx, 'rg', 'app', 'get', 'staging'))
+                self.assertEqual(operations['_generic_site_operation'].call_args_list, expected_calls)
+                warning_count = sum('Python codeless attach' in call.args[0]
+                                    for call in operations['logger'].warning.call_args_list)
+                self.assertEqual(warning_count, int(warns))
+
+    def test_python_codeless_attach_warning_failure_does_not_block_commands(self):
+        python_webapp = Site(location='westus', kind='app,linux', site_config=SiteConfig(linux_fx_version='PYTHON|3.13'))
+        for command in ('create', 'deploy', 'appsettings set'):
+            with self.subTest(command=command), mock.patch.multiple(
+                    'azure.cli.command_modules.appservice.custom', get_site_availability=mock.DEFAULT,
+                    _StackRuntimeHelper=mock.DEFAULT, web_client_factory=mock.DEFAULT,
+                    LongRunningOperation=mock.DEFAULT, _set_remote_or_local_git=mock.DEFAULT,
+                    _fill_ftp_publishing_url=mock.DEFAULT, _update_webapp_current_stack_property_if_needed=mock.DEFAULT,
+                    _generic_site_operation=mock.DEFAULT, _generic_settings_operation=mock.DEFAULT,
+                    is_centauri_functionapp=mock.DEFAULT, _perform_onedeploy_internal=mock.DEFAULT,
+                    _log_python_codeless_attach_deprecation=mock.DEFAULT, logger=mock.DEFAULT) as operations:
+                operations['_log_python_codeless_attach_deprecation'].side_effect = RuntimeError('Terminal failure')
+                if command == 'create':
+                    cmd = self._configure_webapp_create_failure(
+                        operations['get_site_availability'], operations['_StackRuntimeHelper'],
+                        operations['web_client_factory'], True, None)
+
+                    def set_runtime(cmd, stack, site_config):
+                        site_config.linux_fx_version = 'PYTHON|3.13'
+
+                    operations['_StackRuntimeHelper'].return_value.get_site_config_setter.return_value = set_runtime
+                    result = create_webapp(cmd, 'rg', 'app', 'plan', runtime='PYTHON|3.13')
+                    operations['web_client_factory'].return_value.web_apps.begin_create_or_update.assert_called_once()
+                    self.assertIs(result, operations['LongRunningOperation'].return_value.return_value)
+                elif command == 'deploy':
+                    cmd = _get_test_cmd()
+                    operations['_generic_site_operation'].return_value = python_webapp
+                    result = perform_onedeploy_webapp(cmd, 'rg', 'app')
+                    self.assertIs(result, operations['_perform_onedeploy_internal'].return_value)
+                else:
+                    cmd = _get_test_cmd()
+                    cmd.name = 'webapp config appsettings set'
+                    settings = types.SimpleNamespace(properties={})
+                    operations['_generic_site_operation'].side_effect = [settings, RuntimeError('Unexpected')]
+                    operations['_generic_settings_operation'].return_value = settings
+                    operations['is_centauri_functionapp'].return_value = False
+                    result = update_app_settings(cmd, 'rg', 'app', settings=['KEY=value'])
+                    self.assertEqual(result, [{'name': 'KEY', 'value': None, 'slotSetting': False}])
+
+                if command != 'appsettings set':
+                    operations['_log_python_codeless_attach_deprecation'].assert_called_once_with(cmd)
+                operations['logger'].debug.assert_any_call(
+                    'Could not show the Python codeless attach deprecation warning: %s', 'RuntimeError')
 
     @mock.patch('azure.cli.command_modules.appservice.custom.web_client_factory', autospec=True)
     @mock.patch('azure.cli.command_modules.appservice.custom._StackRuntimeHelper', autospec=True)
