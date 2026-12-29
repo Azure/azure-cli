@@ -816,6 +816,16 @@ class TestUploadFile(unittest.TestCase):
                 self.assertEqual(archive.read('inputs/input.txt'), data)
                 self.assertEqual(archive.getinfo('inputs/input.txt').compress_type, zipfile.ZIP_DEFLATED)
 
+    @unittest.skipIf(sys.platform == 'win32', 'Requires POSIX path semantics')
+    def test_checked_reads_reject_directory_suffixes_on_regular_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(os.path.realpath(directory), 'report.txt')
+            with open(path, 'w') as output:
+                output.write('example')
+            for suffix in ('/', '/.'):
+                with self.subTest(suffix=suffix), self.assertRaises(InvalidArgumentValueError):
+                    read_file_content(path + suffix, opener=open_regular_file)
+
     def test_checked_reads_reject_links_but_default_reads_are_unchanged(self):
         with tempfile.TemporaryDirectory() as directory:
             directory = os.path.realpath(directory)

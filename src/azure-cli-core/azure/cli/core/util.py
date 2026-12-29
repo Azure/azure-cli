@@ -649,15 +649,15 @@ def open_regular_file(path, flags):
                 not all(hasattr(os, flag) for flag in ('O_NOFOLLOW', 'O_DIRECTORY', 'O_NONBLOCK'))):
             raise InvalidArgumentValueError("This platform cannot safely open files for upload.")
 
+        # Split before pathlib drops a trailing '/' or '/.' that requires a directory.
+        directory, name = os.path.split(path)
         with ExitStack() as directories:
             parent = None
             # Pin each directory while descending so a renamed parent cannot redirect the open.
-            parts = Path(path).parts
-            for part in parts[:-1]:
+            for part in Path(directory).parts:
                 parent = os.open(part, os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, 'O_PATH', os.O_RDONLY),
                                  dir_fd=parent)
                 directories.callback(os.close, parent)
-            name = parts[-1] if parts else path
             info = os.stat(name, dir_fd=parent, follow_symlinks=False)
             if not stat.S_ISREG(info.st_mode):
                 raise InvalidArgumentValueError(f"Specify a regular file without links for '{path}'.")
