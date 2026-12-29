@@ -11,7 +11,8 @@ from azure.core import PipelineClient
 from knack.util import CLIError
 
 from azure.cli.command_modules.vm import custom
-from azure.cli.command_modules.vm.operations import vm as vm_operations, vmss as vmss_operations
+from azure.cli.command_modules.vm._template_builder import StorageProfile as TemplateStorageProfile
+from azure.cli.command_modules.vm.operations import vm as vm_operations, vm_extension, vmss as vmss_operations
 from azure.cli.command_modules.vm.custom import (enable_boot_diagnostics, disable_boot_diagnostics,
                                                  _merge_secrets, BootLogStreamWriter,
                                                  _get_access_extension_upgrade_info,
@@ -172,6 +173,36 @@ class TestVmCustom(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         pass
+
+    def test_create_vm_installs_guest_attestation_on_each_deployed_vm(self):
+        cmd = _get_test_cmd()
+        for count, names in ((None, ['batch']), (2, ['batch0', 'batch1'])):
+            with self.subTest(count=count):
+                deployed_vms = {
+                    name: {'name': name, 'location': 'eastus', 'storageProfile': {'osDisk': {'osType': 'Linux'}}}
+                    for name in names
+                }
+                with mock.patch.object(custom, 'get_subscription_id',
+                                       return_value='00000000-0000-0000-0000-000000000000'), \
+                        mock.patch.object(custom, 'get_mgmt_service_client'), \
+                        mock.patch.object(custom, 'LongRunningOperation'), \
+                        mock.patch.object(custom, 'get_vm_by_aaz',
+                                          side_effect=lambda _, rg, name, expand: deployed_vms[name]), \
+                        mock.patch.object(custom, 'get_vm_details',
+                                          side_effect=lambda _, rg, name: deployed_vms[name]), \
+                        mock.patch.object(custom, '_normalize_extension_version', return_value='1.0'), \
+                        mock.patch.object(vm_extension, 'VMExtensionCreate') as extension:
+                    result = custom.create_vm(
+                        cmd, 'batch', 'rg', location='eastus', size='Standard_D2s_v3',
+                        storage_profile=TemplateStorageProfile.ManagedPirImage, disk_info={'os': {}},
+                        security_type='TrustedLaunch', enable_secure_boot=True, enable_vtpm=True,
+                        enable_integrity_monitoring=True, count=count)
+
+                self.assertEqual(
+                    [(call.kwargs['command_args']['vm_name'], call.kwargs['command_args']['type'])
+                     for call in extension.return_value.call_args_list],
+                    [(name, 'GuestAttestation') for name in names])
+                self.assertEqual(result, [deployed_vms[name] for name in names] if count else deployed_vms['batch'])
 
     def test_get_access_extension_upgrade_info(self):
 

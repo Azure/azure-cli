@@ -1248,48 +1248,51 @@ def create_vm(cmd, vm_name, resource_group_name, image=None, size=None, location
         return sdk_no_wait(no_wait, client.begin_create_or_update, resource_group_name, deployment_name, deployment)
     LongRunningOperation(cmd.cli_ctx)(client.begin_create_or_update(resource_group_name, deployment_name, deployment))
 
+    if count:
+        vm_names = [vm_name + str(i) for i in range(count)]
+    else:
+        vm_names = [vm_name]
+
     # Guest Attestation Extension and enable System Assigned MSI by default
     is_trusted_launch = security_type and security_type.lower() == 'trustedlaunch' and\
         enable_vtpm and enable_secure_boot
     is_confidential_vm = security_type and security_type.lower() == 'confidentialvm'
     if (is_trusted_launch or is_confidential_vm) and enable_integrity_monitoring:
-        vm = get_vm_by_aaz(cmd, resource_group_name, vm_name, 'instanceView')
+        for vm_name2 in vm_names:
+            vm = get_vm_by_aaz(cmd, resource_group_name, vm_name2, 'instanceView')
 
-        publisher = ''
-        if vm.get('storageProfile', {}).get('osDisk', {}).get('osType', '') == 'Linux':
-            publisher = 'Microsoft.Azure.Security.LinuxAttestation'
-        elif vm.get('storageProfile', {}).get('osDisk', {}).get('osType', '') == 'Windows':
-            publisher = 'Microsoft.Azure.Security.WindowsAttestation'
+            publisher = ''
+            if vm.get('storageProfile', {}).get('osDisk', {}).get('osType', '') == 'Linux':
+                publisher = 'Microsoft.Azure.Security.LinuxAttestation'
+            elif vm.get('storageProfile', {}).get('osDisk', {}).get('osType', '') == 'Windows':
+                publisher = 'Microsoft.Azure.Security.WindowsAttestation'
 
-        version = _normalize_extension_version(cmd.cli_ctx, publisher, 'GuestAttestation', None, vm['location'])
+            version = _normalize_extension_version(cmd.cli_ctx, publisher, 'GuestAttestation', None, vm['location'])
 
-        vm_extension_args = {
-            'resource_group': resource_group_name,
-            'vm_extension_name': 'GuestAttestation',
-            'vm_name': vm_name,
-            'location': vm['location'],
-            'auto_upgrade_minor_version': True,
-            'enable_automatic_upgrade': not disable_integrity_monitoring_autoupgrade,
-            'protected_settings': None,
-            'publisher': publisher,
-            'settings': None,
-            'type': 'GuestAttestation',
-            'type_handler_version': version
-        }
+            vm_extension_args = {
+                'resource_group': resource_group_name,
+                'vm_extension_name': 'GuestAttestation',
+                'vm_name': vm_name2,
+                'location': vm['location'],
+                'auto_upgrade_minor_version': True,
+                'enable_automatic_upgrade': not disable_integrity_monitoring_autoupgrade,
+                'protected_settings': None,
+                'publisher': publisher,
+                'settings': None,
+                'type': 'GuestAttestation',
+                'type_handler_version': version
+            }
 
-        try:
-            from .operations.vm_extension import VMExtensionCreate
-            create_vm_extension = VMExtensionCreate(cli_ctx=cmd.cli_ctx)(command_args=vm_extension_args)
-            LongRunningOperation(cmd.cli_ctx)(create_vm_extension)
-            logger.info('Guest Attestation Extension has been successfully installed by default '
-                        'when Trusted Launch configuration is met')
-        except Exception as e:
-            error_type = "Trusted Launch" if is_trusted_launch else "Confidential VM"
-            logger.error('Failed to install Guest Attestation Extension for %s. %s', error_type, e)
-    if count:
-        vm_names = [vm_name + str(i) for i in range(count)]
-    else:
-        vm_names = [vm_name]
+            try:
+                from .operations.vm_extension import VMExtensionCreate
+                create_vm_extension = VMExtensionCreate(cli_ctx=cmd.cli_ctx)(command_args=vm_extension_args)
+                LongRunningOperation(cmd.cli_ctx)(create_vm_extension)
+                logger.info('Guest Attestation Extension has been successfully installed by default '
+                            'when Trusted Launch configuration is met')
+            except Exception as e:
+                error_type = "Trusted Launch" if is_trusted_launch else "Confidential VM"
+                logger.error('Failed to install Guest Attestation Extension for %s. %s', error_type, e)
+
     vms = []
     # Use vm_name2 to avoid R1704: Redefining argument with the local name 'vm_name' (redefined-argument-from-local)
     for vm_name2 in vm_names:
