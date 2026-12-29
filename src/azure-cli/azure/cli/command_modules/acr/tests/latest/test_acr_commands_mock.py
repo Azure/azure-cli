@@ -1304,7 +1304,8 @@ class AcrMockCommandsTests(unittest.TestCase):
                 'access_token': TEST_AAD_ACCESS_TOKEN
             }),
             headers={'Content-Type': 'application/x-www-form-urlencoded'},
-            verify=mock.ANY)
+            verify=mock.ANY,
+            allow_redirects=False)
 
     def _validate_access_token_request(self, mock_requests_get, mock_requests_post, login_server, scope):
         mock_requests_post.assert_called_with(
@@ -1316,7 +1317,101 @@ class AcrMockCommandsTests(unittest.TestCase):
                 'refresh_token': TEST_ACR_REFRESH_TOKEN
             }),
             headers={'Content-Type': 'application/x-www-form-urlencoded'},
-            verify=mock.ANY)
+            verify=mock.ANY,
+            allow_redirects=False)
+
+    @mock.patch('requests.post', autospec=True)
+    @mock.patch('requests.get', autospec=True)
+    def test_get_token_with_username_and_password_does_not_follow_redirects(self, mock_requests_get,
+                                                                            mock_requests_post):
+        from azure.cli.command_modules.acr._docker_utils import _get_token_with_username_and_password
+        test_login_server = 'testregistry.azurecr.io'
+        scope = 'repository:{}:{}'.format(TEST_REPOSITORY, RepoAccessTokenPermission.METADATA_READ.value)
+        self._setup_mock_token_requests(mock.MagicMock(), mock_requests_get, mock_requests_post, test_login_server)
+
+        self.assertEqual(
+            _get_token_with_username_and_password(test_login_server, 'testuser', 'testpassword',
+                                                  repository=TEST_REPOSITORY,
+                                                  permission=RepoAccessTokenPermission.METADATA_READ.value),
+            (EMPTY_GUID, TEST_ACR_ACCESS_TOKEN))
+        mock_requests_post.assert_called_once_with(
+            url='https://{}/oauth2/token'.format(test_login_server),
+            data=urlencode({
+                'service': test_login_server,
+                'grant_type': 'password',
+                'username': 'testuser',
+                'password': 'testpassword',
+                'scope': scope
+            }),
+            headers={'Content-Type': 'application/x-www-form-urlencoded'},
+            verify=mock.ANY,
+            allow_redirects=False)
+
+    @staticmethod
+    def _fake_registry_send(login_server, redirect_path, redirect_status, received_by_redirect_target):
+        """Replaces HTTPAdapter.send so the real requests redirect handling runs without network access.
+        The registry answers redirect_path with a redirect to another host, which records any request body."""
+        import io
+        import requests
+        from requests.structures import CaseInsensitiveDict
+
+        token_body = json.dumps({'refresh_token': TEST_ACR_REFRESH_TOKEN,
+                                 'access_token': TEST_ACR_ACCESS_TOKEN}).encode()
+
+        def _response(request, status_code, headers=None, content=b''):
+            response = requests.Response()
+            response.status_code = status_code
+            response.headers = CaseInsensitiveDict(headers or {})
+            response._content = content
+            response._content_consumed = True
+            response.raw = io.BytesIO(content)
+            response.url = request.url
+            response.request = request
+            return response
+
+        def send(adapter, request, **kwargs):
+            url = urlparse(request.url)
+            if url.hostname != login_server:
+                received_by_redirect_target.append(request.body)
+                return _response(request, 200, content=token_body)
+            if url.path == '/v2/':
+                return _response(request, 401, headers={
+                    'WWW-Authenticate': 'Bearer realm="https://{0}/oauth2/token",service="{0}"'.format(login_server)})
+            if url.path == redirect_path:
+                return _response(request, redirect_status, headers={'Location': 'http://redirect-target.invalid/'})
+            return _response(request, 200, content=token_body)
+
+        return send
+
+    @mock.patch('azure.cli.command_modules.acr._docker_utils.get_subscription_id', autospec=True)
+    @mock.patch('azure.cli.core._profile.Profile.get_raw_token', autospec=True)
+    def test_token_requests_do_not_send_credentials_to_redirect_target(self, mock_get_raw_token,
+                                                                       mock_get_subscription_id):
+        from requests.adapters import HTTPAdapter
+        from azure.cli.command_modules.acr._docker_utils import _get_token_with_username_and_password
+
+        cmd = self._setup_cmd()
+        test_login_server = 'testregistry.azurecr.io'
+        mock_get_raw_token.return_value = ('Bearer', TEST_AAD_ACCESS_TOKEN, {}), TEST_SUBSCRIPTION, TEST_TENANT
+        mock_get_subscription_id.return_value = TEST_SUBSCRIPTION
+
+        cases = [
+            ('/oauth2/exchange', lambda: _get_aad_token(cmd.cli_ctx, test_login_server, True)),
+            ('/oauth2/token', lambda: _get_aad_token(cmd.cli_ctx, test_login_server, False,
+                                                     repository=TEST_REPOSITORY, permission='pull')),
+            ('/oauth2/token', lambda: _get_token_with_username_and_password(
+                test_login_server, 'testuser', 'testpassword', repository=TEST_REPOSITORY, permission='pull')),
+        ]
+        for redirect_status in (307, 308):
+            for redirect_path, get_token in cases:
+                with self.subTest(redirect_status=redirect_status, redirect_path=redirect_path):
+                    received_by_redirect_target = []
+                    send = self._fake_registry_send(test_login_server, redirect_path, redirect_status,
+                                                    received_by_redirect_target)
+                    with mock.patch.object(HTTPAdapter, 'send', new=send):
+                        with self.assertRaisesRegex(CLIError, str(redirect_status)):
+                            get_token()
+                    self.assertEqual(received_by_redirect_target, [])
 
     @mock.patch('azure.cli.command_modules.acr._docker_utils.prompt', autospec=True)
     @mock.patch('azure.cli.core._profile.Profile.get_subscription_id', autospec=True)
