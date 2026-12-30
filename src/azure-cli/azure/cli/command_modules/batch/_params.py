@@ -255,6 +255,16 @@ def load_arguments(self, _):
                      'If you specify a new interval, then the existing autoscale evaluation schedule will be stopped and a new autoscale evaluation '
                      'schedule will be started, with its starting time being the time when this request was issued.')
 
+    with self.argument_context('batch pool identity') as c:
+        c.argument('account_name', batch_name_type)
+        c.argument('pool_id', help='The ID of the pool.')
+
+    with self.argument_context('batch pool identity assign') as c:
+        c.argument('user_assigned', nargs='+', help='Space-separated resource IDs of the user-assigned managed identities to add. Use `az identity list` to find them.')
+
+    with self.argument_context('batch pool identity remove') as c:
+        c.argument('user_assigned', nargs='*', help='Space-separated resource IDs of the user-assigned managed identities to remove. Without a value, all identities are removed.')
+
     with self.argument_context('batch private-endpoint-connection show') as c:
         c.argument('private_endpoint_connection_name', options_list=['--name', '-n'],
                    help='The private endpoint connection name. This must be unique within the account.')

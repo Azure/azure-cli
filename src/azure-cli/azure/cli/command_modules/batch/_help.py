@@ -546,6 +546,44 @@ examples:
         az batch pool create --id mypool --vm-size Standard_D4ds_v5 --target-dedicated-nodes 2 --image canonical:ubuntu-24_04-lts:server --node-agent-sku-id "batch.node.ubuntu 24.04" --account-name clibatch --account-key BatchAccountKey --account-endpoint https://clibatch.eastus.batch.azure.com
 """
 
+helps['batch pool identity'] = """
+type: group
+short-summary: Manage the user-assigned managed identities of a Batch pool.
+long-summary: These commands use your 'az login' credentials (Microsoft Entra ID). They don't take an account key.
+"""
+
+helps['batch pool identity assign'] = """
+type: command
+short-summary: Add user-assigned managed identities to a Batch pool.
+long-summary: The pool keeps the identities that it already has. It's best to add identities while the pool has no nodes. Otherwise its nodes don't get the new identities, and new nodes can miss them too, until the pool is scaled to 0 nodes and up again.
+examples:
+  - name: Add a managed identity to a pool.
+    text: >
+        az batch pool identity assign --resource-group MyResourceGroup --account-name MyBatchAccount --pool-id pool1 --user-assigned /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/MyResourceGroup/providers/Microsoft.ManagedIdentity/userAssignedIdentities/MyIdentity
+"""
+
+helps['batch pool identity remove'] = """
+type: command
+short-summary: Remove user-assigned managed identities from a Batch pool.
+long-summary: Nodes that are already in the pool keep the identities, and new nodes can get them too, until the pool is scaled to 0 nodes.
+examples:
+  - name: Remove a managed identity from a pool.
+    text: >
+        az batch pool identity remove --resource-group MyResourceGroup --account-name MyBatchAccount --pool-id pool1 --user-assigned /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/MyResourceGroup/providers/Microsoft.ManagedIdentity/userAssignedIdentities/MyIdentity
+  - name: Remove all managed identities from a pool.
+    text: >
+        az batch pool identity remove --resource-group MyResourceGroup --account-name MyBatchAccount --pool-id pool1 --user-assigned
+"""
+
+helps['batch pool identity show'] = """
+type: command
+short-summary: Show the managed identities of a Batch pool.
+examples:
+  - name: Show the managed identities of a pool.
+    text: >
+        az batch pool identity show --resource-group MyResourceGroup --account-name MyBatchAccount --pool-id pool1
+"""
+
 helps['batch pool node-counts'] = """
 type: group
 short-summary: Get node counts for Batch pools.
