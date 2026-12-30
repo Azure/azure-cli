@@ -56,6 +56,9 @@ operation_name_map = {"deleteProtection": rsc_type + "/backupFabrics/protectionC
                       "/backupFabrics/protectionContainers/protectedItems/write#stopProtectionWithRetainData",
                       "RecoveryServicesRestore": rsc_type +
                       "/backupFabrics/protectionContainers/protectedItems/recoveryPoints/restore/action",
+                      "RecoveryServicesProvisionILR": rsc_type +
+                      "/backupFabrics/protectionContainers/protectedItems/recoveryPoints/"
+                      "provisionInstantItemRecovery/action",
                       "RecoveryServicesModifyEncryptionSettings": rsc_type +
                       "/write#modifyEncryptionSettings"}
 

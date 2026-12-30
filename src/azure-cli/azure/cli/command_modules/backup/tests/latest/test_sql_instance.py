@@ -887,7 +887,7 @@ class SqlInstanceTests(unittest.TestCase):
             models.RestoreRequestResource(properties=request), polling=False)
         wire_request = transport.send.call_args.args[0]
         self.assertIn("/recoveryPoints/snapshot-rp/restore", wire_request.url)
-        self.assertIn("api-version=2026-10-01", wire_request.url)
+        self.assertIn("api-version=2027-01-01", wire_request.url)
         payload = json.loads(wire_request.body)["properties"]
         self.assertEqual({"all": "C:\\temp"}, payload["targetInfo"]["targetDirectoryMapping"])
         self.assertEqual("AzureWorkloadSQLPointInTimeRestoreRequest", payload["objectType"])

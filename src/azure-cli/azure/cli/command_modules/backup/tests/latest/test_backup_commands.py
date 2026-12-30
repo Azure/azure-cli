@@ -2140,7 +2140,18 @@ class BackupJobContainerSubscriptionIdTests(unittest.TestCase):
 
 
 class BackupRestoreFilesMountRpTests(unittest.TestCase):
-    def _run_mount_rp(self, client_scripts, is_active_session=False):
+    guard_id = ('/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/guard-rg/'
+                'providers/Microsoft.DataProtection/resourceGuards/guard')
+    ilr_operation = SimpleNamespace(
+        vault_critical_operation='Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/'
+                                 'protectedItems/recoveryPoints/provisionInstantItemRecovery/action',
+        default_resource_request=guard_id + '/provisionInstantItemRecoveryRequests/default')
+    restore_operation = SimpleNamespace(
+        vault_critical_operation='Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/'
+                                 'protectedItems/recoveryPoints/restore/action',
+        default_resource_request=guard_id + '/triggerRestoreRequests/default')
+
+    def _run_mount_rp(self, client_scripts, is_active_session=False, operation_details=None, tenant_id=None):
         from azure.cli.command_modules.backup import custom
 
         item = SimpleNamespace(
@@ -2149,33 +2160,49 @@ class BackupRestoreFilesMountRpTests(unittest.TestCase):
             properties=SimpleNamespace(virtual_machine_id='vm-id'))
         recovery_point = SimpleNamespace(
             properties=SimpleNamespace(is_instant_ilr_session_active=is_active_session))
+        mapping = SimpleNamespace(
+            properties=SimpleNamespace(resource_guard_operation_details=operation_details or []))
         client = mock.MagicMock()
-        client.provision.return_value = 'provision-response'
-        client.list_instant_item_recovery_operation_result.return_value = SimpleNamespace(client_scripts=client_scripts)
+        auxiliary_client = mock.MagicMock()
+        for operation_client in (client, auxiliary_client):
+            operation_client.provision.return_value = 'provision-response'
+            operation_client.list_instant_item_recovery_operation_result.return_value = SimpleNamespace(
+                client_scripts=client_scripts)
 
         with mock.patch.object(custom, 'show_item', return_value=item), \
                 mock.patch.object(custom.cust_help, 'validate_item'), \
                 mock.patch.object(custom, 'backup_protected_items_cf'), \
                 mock.patch.object(custom, 'recovery_points_cf') as recovery_points_cf_mock, \
+                mock.patch.object(custom.cust_help, 'resource_guard_proxies_cf') as guard_proxies_cf_mock, \
+                mock.patch.object(custom.cust_help, 'resource_guard_proxy_cf') as guard_proxy_cf_mock, \
+                mock.patch.object(custom, 'get_mgmt_service_client') as client_factory_mock, \
                 mock.patch.object(custom.cust_help, 'track_backup_ilr',
                                   return_value='provision-operation-id') as track_ilr_mock, \
                 mock.patch.object(custom, '_run_client_script_for_linux') as linux_runner_mock, \
                 mock.patch.object(custom, '_run_client_script_for_windows') as windows_runner_mock:
             recovery_points_cf_mock.return_value.get.return_value = recovery_point
+            guard_proxies_cf_mock.return_value.get.return_value = [mapping] if operation_details else []
+            guard_proxy_cf_mock.return_value.get.return_value = mapping
+            client_factory_mock.return_value.item_level_recovery_connections = auxiliary_client
 
             custom.restore_files_mount_rp(
-                SimpleNamespace(cli_ctx=SimpleNamespace()), client, 'rg', 'vault', 'container', 'item', 'rp')
+                SimpleNamespace(cli_ctx=SimpleNamespace()), client, 'rg', 'vault', 'container', 'item', 'rp',
+                tenant_id=tenant_id)
 
         track_ilr_mock.assert_called_once_with(
             mock.ANY, 'provision-response', 'vault', 'rg', 'Azure', 'container', 'item')
-        return client, linux_runner_mock, windows_runner_mock, recovery_point
+        return client, linux_runner_mock, windows_runner_mock, client_factory_mock
 
     def test_mount_rp_lists_scripts_after_provision(self):
         linux_script = SimpleNamespace(os_type='Linux')
 
-        client, linux_runner_mock, windows_runner_mock, _ = self._run_mount_rp([linux_script])
+        client, linux_runner_mock, windows_runner_mock, client_factory = self._run_mount_rp([linux_script])
 
         client.provision.assert_called_once()
+        properties = client.provision.call_args.args[6].as_dict()['properties']
+        self.assertNotIn('resourceGuardOperationRequests', properties)
+        self.assertNotIn('renewExistingRegistration', properties)
+        client_factory.assert_not_called()
         client.list_instant_item_recovery_operation_result.assert_called_once()
         list_kwargs = client.list_instant_item_recovery_operation_result.call_args.kwargs
         self.assertEqual(
@@ -2203,13 +2230,84 @@ class BackupRestoreFilesMountRpTests(unittest.TestCase):
     def test_mount_rp_preserves_active_session_renewal(self):
         windows_scripts = [SimpleNamespace(os_type='Windows'), SimpleNamespace(os_type='Windows')]
 
-        client, linux_runner_mock, windows_runner_mock, recovery_point = self._run_mount_rp(
+        client, linux_runner_mock, windows_runner_mock, _ = self._run_mount_rp(
             windows_scripts, is_active_session=True)
 
-        self.assertTrue(recovery_point.properties.renew_existing_registration)
+        properties = client.provision.call_args.args[6].as_dict()['properties']
+        self.assertTrue(properties['renewExistingRegistration'])
         client.list_instant_item_recovery_operation_result.assert_called_once()
         windows_runner_mock.assert_called_once_with(windows_scripts)
         linux_runner_mock.assert_not_called()
+
+    def test_mount_rp_uses_ilr_approval_for_provision_and_renewal(self):
+        for is_active_session in (False, True):
+            with self.subTest(is_active_session=is_active_session):
+                client, _, _, client_factory = self._run_mount_rp(
+                    [SimpleNamespace(os_type='Linux')], is_active_session=is_active_session,
+                    operation_details=[self.restore_operation, self.ilr_operation])
+
+                properties = client.provision.call_args.args[6].as_dict()['properties']
+                self.assertEqual(properties['resourceGuardOperationRequests'],
+                                 [self.ilr_operation.default_resource_request])
+                self.assertEqual(properties['objectType'], 'IaasVMILRRegistrationRequest')
+                self.assertEqual(properties['recoveryPointId'], 'rp')
+                self.assertEqual(properties.get('renewExistingRegistration', False), is_active_session)
+                client_factory.assert_not_called()
+
+    def test_mount_rp_uses_auxiliary_tenant_for_ilr(self):
+        from azure.cli.command_modules.backup import custom
+
+        for is_active_session in (False, True):
+            with self.subTest(is_active_session=is_active_session):
+                client, linux_runner, _, client_factory = self._run_mount_rp(
+                    [SimpleNamespace(os_type='Linux')], is_active_session=is_active_session,
+                    operation_details=[self.restore_operation, self.ilr_operation], tenant_id='guard-tenant')
+
+                client_factory.assert_called_once_with(
+                    mock.ANY, custom.RecoveryServicesBackupClient, aux_tenants=['guard-tenant'])
+                client.provision.assert_not_called()
+                auxiliary_client = client_factory.return_value.item_level_recovery_connections
+                auxiliary_client.provision.assert_called_once()
+                properties = auxiliary_client.provision.call_args.args[6].as_dict()['properties']
+                self.assertEqual(properties['resourceGuardOperationRequests'],
+                                 [self.ilr_operation.default_resource_request])
+                self.assertEqual(properties.get('renewExistingRegistration', False), is_active_session)
+                auxiliary_client.list_instant_item_recovery_operation_result.assert_called_once()
+                linux_runner.assert_called_once()
+
+    def test_mount_rp_does_not_use_restore_approval_for_ilr(self):
+        client, _, _, client_factory = self._run_mount_rp(
+            [SimpleNamespace(os_type='Linux')], operation_details=[self.restore_operation],
+            tenant_id='guard-tenant')
+
+        properties = client.provision.call_args.args[6].as_dict()['properties']
+        self.assertNotIn('resourceGuardOperationRequests', properties)
+        client_factory.assert_not_called()
+
+    def test_mount_rp_serializes_ilr_approval_with_sdk(self):
+        from urllib.parse import parse_qs, urlsplit
+        from azure.mgmt.recoveryservicesbackup import RecoveryServicesBackupClient
+
+        client, _, _, _ = self._run_mount_rp(
+            [SimpleNamespace(os_type='Linux')], is_active_session=True,
+            operation_details=[self.restore_operation, self.ilr_operation])
+        sdk_client = RecoveryServicesBackupClient(
+            credential=mock.Mock(), subscription_id='00000000-0000-0000-0000-000000000000')
+
+        with mock.patch.object(sdk_client._client._pipeline, 'run') as pipeline_run:
+            pipeline_run.return_value.http_response.status_code = 202
+            sdk_client.item_level_recovery_connections.provision(
+                *client.provision.call_args.args, **client.provision.call_args.kwargs)
+
+        pipeline_run.assert_called_once()
+        request = pipeline_run.call_args.args[0]
+        self.assertEqual(request.method, 'POST')
+        self.assertTrue(urlsplit(request.url).path.endswith('/provisionInstantItemRecovery'))
+        self.assertEqual(parse_qs(urlsplit(request.url).query)['api-version'], ['2027-01-01'])
+        properties = json.loads(request.content)['properties']
+        self.assertEqual(properties['resourceGuardOperationRequests'],
+                         [self.ilr_operation.default_resource_request])
+        self.assertTrue(properties['renewExistingRegistration'])
 
 
 class BackupTrackIlrTests(unittest.TestCase):
