@@ -2328,8 +2328,8 @@ class ComputeListSkusScenarioTest(ScenarioTest):
 
     @AllowLargeResponse(size_kb=99999)
     def test_list_compute_skus_filter(self):
-        result = self.cmd('vm list-skus -l eastus2 --size Standard_DS1_V2 --zone').get_output_in_json()
-        self.assertTrue(result and len(result) == len([x for x in result if x['name'] == 'Standard_DS1_v2' and x['locationInfo'][0]['zones']]))
+        result = self.cmd('vm list-skus -l eastus2 --size Standard_D2s_v5 --zone').get_output_in_json()
+        self.assertTrue(result and len(result) == len([x for x in result if x['name'] == 'Standard_D2s_v5' and x['locationInfo'][0]['zones']]))
         result = self.cmd('vm list-skus -l westus --resource-type disks').get_output_in_json()
         self.assertTrue(result and len(result) == len([x for x in result if x['resourceType'] == 'disks']))
 
@@ -7157,7 +7157,7 @@ class VMLiveScenarioTest(LiveScenarioTest):
 @api_version_constraint(ResourceType.MGMT_COMPUTE, min_api='2017-03-30')
 class VMZoneScenarioTest(ScenarioTest):
 
-    @ResourceGroupPreparer(name_prefix='cli_test_vm_zone', location='eastus2')
+    @ResourceGroupPreparer(name_prefix='cli_test_vm_zone', location='eastus')
     @AllowLargeResponse(size_kb=99999)
     def test_vm_create_zones(self, resource_group, resource_group_location):
 
@@ -7166,10 +7166,11 @@ class VMZoneScenarioTest(ScenarioTest):
             'vm': 'vm123',
             'ip': 'vm123ip',
             'subnet': 'subnet1',
-            'vnet': 'vnet1'
+            'vnet': 'vnet1',
+            'loc': resource_group_location
         })
-        self.cmd('vm create -g {rg} -n {vm} --admin-username clitester --admin-password PasswordPassword1! --image Debian:debian-10:10:latest '
-                 '--zone {zones} --public-ip-address {ip} --subnet {subnet} --vnet-name {vnet} --size Standard_B2ms --nsg-rule NONE',
+        self.cmd('vm create -g {rg} -n {vm} --location {loc} --admin-username clitester --admin-password PasswordPassword1! --image ubuntu2204 '
+                 '--zone {zones} --public-ip-address {ip} --subnet {subnet} --vnet-name {vnet} --size Standard_D2s_v4 --nsg-rule NONE',
                  checks=self.check('zones', '{zones}'))
 
         # Disable default outbound access
@@ -7308,14 +7309,16 @@ class VMZoneScenarioTest(ScenarioTest):
         ])
 
     @AllowLargeResponse(size_kb=99999)
-    @ResourceGroupPreparer(name_prefix='cli_test_vmss_update_zones', location='eastus2')
-    def test_vmss_update_zones(self, resource_group):
+    @ResourceGroupPreparer(name_prefix='cli_test_vmss_update_zones', location='eastus')
+    def test_vmss_update_zones(self, resource_group, resource_group_location):
 
         self.kwargs.update({
             'vmss1': self.create_random_name('vmss', 10),
-            'vmss2': self.create_random_name('vmss', 10)
+            'vmss2': self.create_random_name('vmss', 10),
+            'loc': resource_group_location
         })
-        self.cmd('vmss create -g {rg} -n {vmss1} --image ubuntu2204 --zones 1 --vm-sku Standard_B2ms')
+        self.cmd('vmss create -g {rg} -n {vmss1} --location {loc} --image ubuntu2204 --zones 1 --vm-sku Standard_D2s_v4 '
+                 '--admin-username clitester --admin-password PasswordPassword1!')
         self.cmd('vmss show -g {rg} -n {vmss1}', checks=[
             self.check('zones', ['1'])
         ])
@@ -7323,7 +7326,8 @@ class VMZoneScenarioTest(ScenarioTest):
             self.check('zones', ['1', '2'])
         ])
 
-        self.cmd('vmss create -g {rg} -n {vmss2} --image ubuntu2204 --vm-sku Standard_B1ls')
+        self.cmd('vmss create -g {rg} -n {vmss2} --location {loc} --image ubuntu2204 --vm-sku Standard_D2s_v4 '
+                 '--admin-username clitester --admin-password PasswordPassword1!')
         self.cmd('vmss show -g {rg} -n {vmss2}', checks=[
             self.check('zones', None)
         ])
