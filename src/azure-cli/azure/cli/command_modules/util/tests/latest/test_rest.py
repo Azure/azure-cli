@@ -3,9 +3,11 @@
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 
+import io
 import unittest
 import time
 import os
+from unittest import mock
 
 from azure.cli.testsdk import ScenarioTest, ResourceGroupPreparer
 
@@ -220,6 +222,24 @@ class ResourceGroupScenarioTest(ScenarioTest):
 
         # Delete group
         self.cmd('az rest --method DELETE --url https://graph.microsoft.com/v1.0/groups/{id}')
+
+
+class RestUnitTest(unittest.TestCase):
+
+    def test_rest_unencodable_output(self):
+        from requests import Response
+        from azure.cli.command_modules.util.custom import rest_call
+
+        response = Response()
+        response.encoding = 'utf-8'
+        response._content = 'café ∞'.encode('utf-8')
+        # On Windows, this is what stdout is like if it's redirected
+        stdout = io.TextIOWrapper(io.BytesIO(), encoding='cp1252', newline='\n')
+        with mock.patch('azure.cli.core.util.send_raw_request', return_value=response), \
+                mock.patch('sys.stdout', stdout):
+            rest_call(mock.MagicMock(), 'https://example.com')
+            stdout.flush()
+        self.assertEqual(stdout.buffer.getvalue(), 'café ?\n'.encode('cp1252'))
 
 
 if __name__ == '__main__':

@@ -28,7 +28,15 @@ def rest_call(cmd, url, method=None, headers=None, uri_parameters=None,
         except ValueError:
             logger.warning('Not a json response, outputting to stdout. For binary data '
                            'suggest use "--output-file" to write to a file')
-            print(r.text)
+            try:
+                print(r.text)
+            except UnicodeEncodeError:
+                # On Windows, redirected output uses the ANSI code page, such as cp1252, which lacks most characters.
+                import sys
+                encoding = sys.stdout.encoding
+                logger.warning('Unable to encode the output with %s encoding. Unsupported characters are replaced '
+                               'with "?".', encoding)
+                print(r.text.encode(encoding, errors='replace').decode(encoding))
     return None
 
 
