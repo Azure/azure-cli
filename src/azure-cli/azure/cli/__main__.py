@@ -74,6 +74,8 @@ finally:
                 sys.argv[1] != 'upgrade' and (sys.argv[1] != 'extension' or sys.argv[2] != 'update'):
             from azure.cli.core._session import VERSIONS  # pylint: disable=ungrouped-imports
             from azure.cli.core.util import get_cached_latest_versions, _VERSION_UPDATE_TIME  # pylint: disable=ungrouped-imports
+            if not VERSIONS[_VERSION_UPDATE_TIME]:
+                get_cached_latest_versions()
             if VERSIONS[_VERSION_UPDATE_TIME]:
                 import datetime
                 version_update_time = datetime.datetime.strptime(VERSIONS[_VERSION_UPDATE_TIME], '%Y-%m-%d %H:%M:%S.%f')
