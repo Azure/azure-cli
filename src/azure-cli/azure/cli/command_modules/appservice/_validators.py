@@ -300,6 +300,12 @@ def validate_add_vnet(cmd, namespace):
     name = namespace.name
     slot = namespace.slot
 
+    if not vnet_identifier:
+        if not is_valid_resource_id(namespace.subnet):
+            raise ArgumentUsageError("Must either specify subnet by resource ID or include --vnet argument")
+        # The subnet ID also identifies the parent vnet
+        vnet_identifier = namespace.subnet
+
     if is_valid_resource_id(vnet_identifier):
         current_sub_id = get_subscription_id(cmd.cli_ctx)
         parsed_vnet = parse_resource_id(vnet_identifier)
