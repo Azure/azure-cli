@@ -476,6 +476,34 @@ class TestCommandRegistration(unittest.TestCase):
     @mock.patch('importlib.import_module', _mock_import_lib)
     @mock.patch('pkgutil.iter_modules', _mock_iter_modules)
     @mock.patch('azure.cli.core.commands._load_command_loader', _mock_load_command_loader)
+    @mock.patch('azure.cli.core.extension.get_extensions', _mock_no_extensions)
+    def test_command_index_single_module_command(self):
+        from azure.cli.core import CommandIndex, SINGLE_MODULE_COMMANDS, __version__
+
+        cli = DummyCli()
+        loader = cli.commands_loader
+
+        packaged_index = {
+            CommandIndex._COMMAND_INDEX_VERSION: __version__,
+            CommandIndex._COMMAND_INDEX_CLOUD_PROFILE: cli.cloud.profile,
+            CommandIndex._COMMAND_INDEX: {
+                'hello': ['azure.cli.command_modules.hello', 'azure.cli.command_modules.extra']
+            }
+        }
+
+        with mock.patch.object(CommandIndex, '_load_packaged_command_index', return_value=packaged_index), \
+                mock.patch.dict(SINGLE_MODULE_COMMANDS, {('hello', 'mod-only'): 'hello'}):
+            # Only the module of the command is loaded
+            cmd_tbl = loader.load_command_table(["hello", "mod-only"])
+            self.assertEqual(list(cmd_tbl), ['hello mod-only', 'hello overridden'])
+
+            # Other commands of the group still load every module of the group
+            cmd_tbl = loader.load_command_table(["hello", "overridden"])
+            self.assertEqual(list(cmd_tbl), ['hello mod-only', 'hello overridden', 'extra final'])
+
+    @mock.patch('importlib.import_module', _mock_import_lib)
+    @mock.patch('pkgutil.iter_modules', _mock_iter_modules)
+    @mock.patch('azure.cli.core.commands._load_command_loader', _mock_load_command_loader)
     @mock.patch('azure.cli.core.extension.get_extension_modname', _mock_get_extension_modname)
     @mock.patch('azure.cli.core.extension.get_extensions', _mock_get_extensions)
     def test_command_index_loads_all_extensions_when_overlay_missing(self):
