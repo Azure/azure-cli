@@ -14,6 +14,8 @@ long-summary: >-
     This command is interactive. If possible, it launches the default
     web browser to open GitHub issue creation page with the body auto-generated and pre-filled.
     You will have a chance to edit the issue body before submitting it.
+    For extension feedback, the command uses the Azure CLI Extensions issue tracker
+    if the extension doesn't list a valid GitHub repository URL.
 """
 
 helps['survey'] = """

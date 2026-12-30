@@ -7,6 +7,7 @@ import datetime
 import math
 import os
 import platform
+import re
 from collections import namedtuple
 from urllib.parse import urlencode
 
@@ -403,6 +404,7 @@ def _get_extension_repo_url(ext_name, raw=False):
             if not raw and raw_url == _RAW_EXTENSIONS_ISSUES_URL:
                 return _EXTENSIONS_ISSUES_URL
             return raw_url
+        logger.debug('Invalid GitHub project URL in extension metadata; using the default issue tracker.')
     except (CLIError, NoExtensionCandidatesError) as ex:
         # since this is going to feedback let it fall back to the generic extensions repo
         logger.debug(ex)
@@ -410,11 +412,11 @@ def _get_extension_repo_url(ext_name, raw=False):
 
 
 def _is_valid_github_project_url(url):
-    # valid project URL will be of format https://github.com/org/project
-    _GITHUB_URL_STR = 'https://github.com'
-    if url.startswith(_GITHUB_URL_STR):
-        return len(url.strip(_GITHUB_URL_STR).strip('/').split('/')) == 2
-    return False
+    if not isinstance(url, str):
+        return False
+
+    match = re.fullmatch(r'https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/?', url)
+    return match is not None and all(segment not in ('.', '..') for segment in match.groups())
 
 
 def _get_issue_url(command_log_file, issue_body, is_ext, ext_name):
@@ -441,7 +443,6 @@ def _get_az_version_summary():
     az_vers_string = get_az_version_string()[0]
 
     # Remove consecutive spaces
-    import re
     az_vers_string = re.sub(' +', ' ', az_vers_string)
 
     # Add each line until 'python location'
