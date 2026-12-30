@@ -5,6 +5,7 @@
 # --------------------------------------------------------------------------------------------
 
 from knack.help_files import helps  # pylint: disable=unused-import
+from azure.cli.command_modules.batch._breaking_change import DEFAULT_PORT_MESSAGE
 # pylint: disable=line-too-long, too-many-lines
 
 OUTPUT_WITH_SECRET = (
@@ -464,6 +465,20 @@ type: group
 short-summary: Retrieve the remote login settings for a Batch compute node.
 """
 
+helps['batch node remote-login-settings show'] = f"""
+type: command
+long-summary: >
+    Before you can remotely login to a Compute Node using the remote login settings, you must create a user Account on the Compute Node. This API can be invoked only on Pools created with the virtual machine configuration property.
+
+    {DEFAULT_PORT_MESSAGE}
+
+    For more information, see 'Limit remote access to pool nodes' at https://learn.microsoft.com/azure/batch/security-best-practices.
+examples:
+  - name: Show the address and port for SSH or RDP connections to a node.
+    text: >
+        az batch node remote-login-settings show --pool-id pool1 --node-id node1
+"""
+
 helps['batch node scheduling'] = """
 type: group
 short-summary: Manage task scheduling for a Batch compute node.
@@ -544,6 +559,32 @@ examples:
   - name: Create a Batch pool of two Ubuntu 24.04 compute nodes.
     text: >
         az batch pool create --id mypool --vm-size Standard_D4ds_v5 --target-dedicated-nodes 2 --image canonical:ubuntu-24_04-lts:server --node-agent-sku-id "batch.node.ubuntu 24.04" --account-name clibatch --account-key BatchAccountKey --account-endpoint https://clibatch.eastus.batch.azure.com
+  - name: Create a Linux pool that accepts SSH connections only from your own addresses. For RDP to a Windows pool, use port 3389.
+    text: |
+        az batch pool create --json-file ssh-pool.json
+        ("ssh-pool.json" contains the following content. Replace 203.0.113.0/24 with your own public address or range. Keep both rules: without them, anyone on the internet can reach the port. If the nodes use SSH between each other, write "Internet" instead of "*" in the deny rule.)
+        {
+          "id": "linux-ssh-pool",
+          "vmSize": "Standard_D2ds_v5",
+          "targetDedicatedNodes": 1,
+          "virtualMachineConfiguration": {
+            "imageReference": {
+              "publisher": "canonical", "offer": "ubuntu-24_04-lts", "sku": "server"
+            },
+            "nodeAgentSKUId": "batch.node.ubuntu 24.04"
+          },
+          "networkConfiguration": {"endpointConfiguration": {"inboundNATPools": [{
+            "name": "SSH",
+            "protocol": "tcp",
+            "backendPort": 22,
+            "frontendPortRangeStart": 4000,
+            "frontendPortRangeEnd": 4100,
+            "networkSecurityGroupRules": [
+              {"priority": 150, "access": "allow", "sourceAddressPrefix": "203.0.113.0/24"},
+              {"priority": 160, "access": "deny", "sourceAddressPrefix": "*"}
+            ]
+          }]}}
+        }
 """
 
 helps['batch pool node-counts'] = """

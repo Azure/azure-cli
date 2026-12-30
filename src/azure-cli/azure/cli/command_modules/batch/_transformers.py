@@ -5,6 +5,9 @@
 
 from collections.abc import Mapping
 from azure.core.paging import ItemPaged
+from knack.log import get_logger
+
+logger = get_logger(__name__)
 
 
 class Transformer:
@@ -74,3 +77,15 @@ transform_map = {
 }
 
 batch_transformer = Transformer(transform_map)
+
+
+def transform_remote_login_settings(result):
+    """Also warn that new pools won't have an SSH or RDP port by default, only when Batch opened this one by default
+    (see _breaking_change.py). The output stays the same."""
+    # Batch reserves ports 50000 to 55000 for the ports it opens itself: a pool's own inbound NAT pools can't use them
+    if getattr(result, 'remote_login_port', None) in range(50000, 55001):
+        from azure.cli.core.breaking_change import print_conditional_breaking_change
+        from azure.cli.command_modules.batch._breaking_change import DEFAULT_PORT_TAG
+        print_conditional_breaking_change(None, DEFAULT_PORT_TAG, custom_logger=logger,
+                                          command_name='batch node remote-login-settings show')
+    return batch_transformer.transform_result(result)
