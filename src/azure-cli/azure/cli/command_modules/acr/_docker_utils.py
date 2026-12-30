@@ -22,7 +22,7 @@ from azure.cli.core.util import should_disable_connection_verify
 from azure.cli.core.cloud import CloudSuffixNotSetException
 from azure.cli.core._profile import _AZ_LOGIN_MESSAGE
 from azure.cli.core.commands.client_factory import get_subscription_id
-from azure.cli.core.azclierror import AzureResponseError
+from azure.cli.core.azclierror import AzureResponseError, InvalidArgumentValueError
 
 from ._client_factory import cf_acr_registries
 from ._constants import get_managed_sku
@@ -751,6 +751,11 @@ def request_data_from_registry(http_method,
 
 
 def parse_image_name(image, allow_digest=False, default_latest=True):
+    # An empty tag or digest would be treated by the callers as a reference to the whole repository
+    if image.endswith((':', '@')):
+        raise InvalidArgumentValueError(
+            "Invalid image name '{}': the tag or digest after '{}' is empty.".format(image, image[-1]))
+
     if allow_digest and '@' in image:
         # This is probably an image name by manifest digest
         tokens = image.split('@')
