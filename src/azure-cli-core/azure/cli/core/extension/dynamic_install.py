@@ -174,7 +174,7 @@ def _check_value_in_extensions(cli_ctx, parser, args, no_prompt):  # pylint: dis
                 choice_idx = prompt_choice_list(prompt_msg, ext_name)
                 ext_name = ext_name[choice_idx]
                 no_prompt = True
-            except NoTTYException:
+            except (NoTTYException, EOFError):  # EOFError: stdin is NUL, which isatty() takes for a tty on Windows
                 tty_err_msg = "{}{}\nUnable to prompt for selection as no tty available. Please update or " \
                     "install the extension with 'az extension add --upgrade -n <extension-name>'." \
                     .format(prompt_msg, ext_name)
@@ -227,7 +227,7 @@ def _check_value_in_extensions(cli_ctx, parser, args, no_prompt):  # pylint: dis
             if install_ext:
                 prompt_info = " with prompt"
                 logger.warning(NO_PROMPT_CONFIG_MSG)
-        except NoTTYException:
+        except (NoTTYException, EOFError):  # EOFError: stdin is NUL, which isatty() takes for a tty on Windows
             tty_err_msg = "The command requires the extension {}. " \
                           "Unable to prompt for extension install confirmation as no tty " \
                           "available. {}".format(ext_name, NO_PROMPT_CONFIG_MSG)
