@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, unquote, urlencode, urlparse
 from azure.core import PipelineClient
 from azure.core.pipeline.policies import ContentDecodePolicy
 from azure.cli.command_modules.vm._vm_utils import list_sku_info
-from azure.cli.command_modules.vm.operations.vm import VMListSkus
+from azure.cli.command_modules.vm.aaz.latest.vm import ListSkus
 from azure.cli.core.aaz._command_ctx import AAZCommandCtx
 from azure.cli.core.mock import DummyCli
 
@@ -21,7 +21,7 @@ class TestListSkuInfo(unittest.TestCase):
 
     def setUp(self):
         self.cli_ctx = mock.MagicMock()
-        patcher = mock.patch('azure.cli.command_modules.vm.operations.vm.VMListSkus')
+        patcher = mock.patch('azure.cli.command_modules.vm.aaz.latest.vm.ListSkus')
         self.list_skus_cls = patcher.start()
         self.addCleanup(patcher.stop)
         self.list_skus = self.list_skus_cls.return_value
@@ -92,11 +92,11 @@ class TestListSkuInfo(unittest.TestCase):
         with mock.patch('azure.cli.core.aaz._command_ctx.Profile'):
             ctx = AAZCommandCtx(
                 cli_ctx=self.cli_ctx,
-                schema=VMListSkus.get_arguments_schema(),
+                schema=ListSkus.get_arguments_schema(),
                 command_args=command_args,
             )
         with mock.patch.object(ctx, 'get_http_client'):
-            operation = VMListSkus.ResourceSkusList(ctx)
+            operation = ListSkus.ResourceSkusList(ctx)
 
         self.assertEqual(unquote(operation.query_parameters['$filter']), "location eq 'eastus'")
 
@@ -108,14 +108,9 @@ class TestListSkuInfoRequests(unittest.TestCase):
         endpoint = 'https://management.azure.com'
         path = '/subscriptions/{}/providers/Microsoft.Compute/skus'.format(subscription_id)
         skus = [
-            {'name': 'Standard_D2s_v5', 'locations': ['eastus'], 'locationInfo': [
-                {'location': 'eastus', 'zoneDetails': [{'name': ['1']}]},
-            ]},
+            {'name': 'Standard_D2s_v5', 'locations': ['eastus']},
             {'name': 'Standard_D4s_v5', 'locations': ['eastus']},
         ]
-        first_page_sku = dict(skus[0], locationInfo=[{
-            'location': 'eastus', 'zoneDetails': [{'Name': ['1']}], 'extendedLocations': ['example'], 'type': 'EdgeZone',
-        }])
         cli_ctx = DummyCli()
 
         for location in (None, 'eastus'):
@@ -125,7 +120,7 @@ class TestListSkuInfoRequests(unittest.TestCase):
                     query['$filter'] = "location eq 'eastus'"
                 next_query = dict(query, **{'$skiptoken': 'next-page'})
                 pages = [
-                    {'value': [first_page_sku], 'nextLink': endpoint + path + '?' + urlencode(next_query)},
+                    {'value': skus[:1], 'nextLink': endpoint + path + '?' + urlencode(next_query)},
                     {'value': skus[1:]},
                 ]
                 sessions = []
