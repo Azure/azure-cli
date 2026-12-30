@@ -730,7 +730,11 @@ class TestBatchLoader(unittest.TestCase):  # pylint: disable=protected-access
         # pylint: disable=too-many-statements
         handler = azure.batch._client.BatchClient.create_pool
         args = list(self.command_pool._load_transformed_arguments(handler))
-        self.assertEqual(len(args), 46)
+        self.assertEqual(len(args), 47)
+        # enable_auto_scale is loaded for validate_pool_settings to set from --auto-scale-formula, but stays hidden
+        import argparse
+        self.assertEqual(dict(args)['enable_auto_scale'].type.settings['help'], argparse.SUPPRESS)
+        self.assertEqual(dict(args)['enable_auto_scale'].type.settings['options_list'], ['--__ENABLE_AUTO_SCALE'])
         self.assertFalse('yes' in [a for a, _ in args])
         self.assertFalse('resource_tags' in [a for a, _ in args])
         self.assertTrue('json_file' in [a for a, _ in args])
@@ -911,6 +915,97 @@ class TestBatchDurationOptions(unittest.TestCase):
 
         self.assertEqual(exit_code, 2)
         self.assertEqual(bodies, {})
+
+
+class TestBatchSentRequests(unittest.TestCase):
+    """Run commands with the HTTP call mocked, and check the requests they send."""
+
+    ENDPOINT = 'https://test1.westus.batch.azure.com'
+    ACCOUNT_ARGS = ['--account-name', 'test1', '--account-key', 'ZmFrZV9hY29jdW50X2tleQ==',
+                    '--account-endpoint', ENDPOINT]
+
+    def setUp(self):
+        # No Batch settings from AZURE_BATCH_* environment variables or the CLI config
+        environ = {name: value for name, value in os.environ.items() if not name.startswith('AZURE_BATCH_')}
+        environ_patch = mock.patch.dict(os.environ, environ, clear=True)
+        environ_patch.start()
+        self.addCleanup(environ_patch.stop)
+        self.cli = DummyCli(random_config_dir=True)
+        self.addCleanup(self.cli.env_patch.stop)
+        self.addCleanup(rmtree_with_retry, self.cli.config.config_dir)
+
+    @staticmethod
+    def _response(request, **_):
+        # The status code the SDK expects: 201 for a pool create, 200 for the rest
+        status = 201 if request.method == 'POST' and request.url.split('?')[0].endswith('/pools') else 200
+        response = mock.Mock(status_code=status, headers={})
+        response.json.return_value = {'id': 'pool1'}
+        return mock.Mock(http_response=response)
+
+    def _invoke(self, command, *args):
+        """Run the command; return its exit code and the requests it sends: method and path, headers, JSON body."""
+        with mock.patch('azure.core.pipeline.Pipeline.run', side_effect=self._response) as run:
+            try:
+                exit_code = self.cli.invoke(shlex.split(command) + list(args) + self.ACCOUNT_ARGS,
+                                            out_file=io.StringIO())
+            except SystemExit as ex:  # argument validation errors exit with code 2
+                exit_code = ex.code
+        requests = []
+        for call in run.call_args_list:
+            request = call.args[0]
+            path = request.url.split('?')[0][len(self.ENDPOINT):]
+            requests.append((f'{request.method} {path}', request.headers,
+                             json.loads(request.content) if request.content else None))
+        return exit_code, requests
+
+    def test_batch_node_scheduling_disable(self):
+        # --node-disable-scheduling-option's value is the request's nodeDisableSchedulingOption
+        command = 'batch node scheduling disable --pool-id pool1 --node-id node1'
+        for option in ('requeue', 'terminate', 'taskcompletion'):
+            with self.subTest(option=option):
+                exit_code, requests = self._invoke(command, '--node-disable-scheduling-option', option)
+
+                self.assertEqual(exit_code, 0)
+                self.assertEqual([(r[0], r[2]) for r in requests],
+                                 [('POST /pools/pool1/nodes/node1/disablescheduling',
+                                   {'nodeDisableSchedulingOption': option})])
+        exit_code, requests = self._invoke(command)  # without the option, the service uses its default
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(requests[0][2], {})
+
+    def test_batch_node_scheduling_disable_json_file(self):
+        # The fix covers only the option: a --json-file body is sent as before, inside nodeDisableSchedulingOption
+        with tempfile.TemporaryDirectory() as folder:
+            json_file = os.path.join(folder, 'disable.json')
+            with open(json_file, 'w') as f:
+                json.dump({'nodeDisableSchedulingOption': 'terminate'}, f)
+            exit_code, requests = self._invoke('batch node scheduling disable --pool-id pool1 --node-id node1',
+                                               '--json-file', json_file)
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(requests[0][2], {'nodeDisableSchedulingOption': {'nodeDisableSchedulingOption': 'terminate'}})
+
+    def test_batch_pool_create_auto_scale_formula(self):
+        # --auto-scale-formula turns on autoscale in the pool it creates; without it, enableAutoScale isn't sent
+        command = ('batch pool create --id pool1 --vm-size Standard_D4ds_v5 --image canonical:ubuntu-24_04-lts:server '
+                   '--node-agent-sku-id "batch.node.ubuntu 24.04"')
+        exit_code, requests = self._invoke(command, '--auto-scale-formula', '$TargetDedicatedNodes=1')
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(requests[0][0], 'POST /pools')
+        self.assertIs(requests[0][2]['enableAutoScale'], True)
+        self.assertEqual(requests[0][2]['autoScaleFormula'], '$TargetDedicatedNodes=1')
+        exit_code, requests = self._invoke(command, '--target-dedicated-nodes', '1')
+
+        self.assertEqual(exit_code, 0)
+        self.assertNotIn('enableAutoScale', requests[0][2])
+        self.assertNotIn('autoScaleFormula', requests[0][2])
+        # The hidden argument doesn't change abbreviations: --enable-auto still means --enable-auto-os-upgrade
+        exit_code, requests = self._invoke(command, '--upgrade-policy-mode', 'automatic', '--enable-auto', 'true')
+
+        self.assertEqual(exit_code, 0)
+        self.assertIs(requests[0][2]['upgradePolicy']['automaticOSUpgradePolicy']['enableAutomaticOSUpgrade'], True)
 
 
 class TestBatchPoolCreate(unittest.TestCase):
