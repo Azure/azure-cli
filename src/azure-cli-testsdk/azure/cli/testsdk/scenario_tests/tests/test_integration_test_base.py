@@ -5,8 +5,9 @@
 
 import os
 import unittest
+from unittest.mock import patch
 
-from azure.cli.testsdk.scenario_tests.base import IntegrationTestBase, LiveTest
+from azure.cli.testsdk.scenario_tests.base import IntegrationTestBase, LiveTest, ReplayableTest
 
 
 class TestIntegrationTestBase(unittest.TestCase):
@@ -65,3 +66,20 @@ class TestIntegrationTestBase(unittest.TestCase):
                 pass
         result = MockTest().run()
         self.assertTrue(result.skipped)
+
+    def test_replayable_test_restores_environment_in_place(self):
+        class MockTest(ReplayableTest):
+            def sample_test(self):
+                self.set_env('CHANGED', 'during')
+                self.set_env('ADDED', 'temporary')
+                self.pop_env('REMOVED')
+
+        initial = {'CHANGED': 'before', 'REMOVED': 'present'}
+        with patch.object(os, 'environ', initial.copy()):
+            @patch.dict(os.environ, {'CHANGED': 'patched'})
+            def later_test():
+                self.assertEqual(os.environ['CHANGED'], 'patched')
+
+            MockTest('sample_test').debug()
+            self.assertEqual(os.environ, initial)
+            later_test()

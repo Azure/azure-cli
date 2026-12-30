@@ -1,6 +1,13 @@
 Azure CLI Test Modules
 ======================
 
+Scenario environment
+++++++++++++++++++++
+
+``ReplayableTest`` restores environment variables in place during teardown.
+This keeps ``os.environ`` references captured by other tests, including
+``@patch.dict(os.environ, ...)`` decorators, valid across scenarios.
+
 Playback polling
 ++++++++++++++++
 
