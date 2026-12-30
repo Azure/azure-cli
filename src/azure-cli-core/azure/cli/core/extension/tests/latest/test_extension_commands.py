@@ -175,6 +175,18 @@ class TestExtensionCommands(unittest.TestCase):
             if '--proxy' in pip_cmd:
                 raise AssertionError("proxy parameter in check_output args although no proxy specified")
 
+    def test_add_extension_overrides_pip_require_virtualenv(self):
+        with mock.patch.dict('os.environ', {'PIP_REQUIRE_VIRTUALENV': 'true', 'MY_VAR': 'my-value'}), \
+                mock.patch('azure.cli.core.extension.operations.shutil'), \
+                mock.patch('azure.cli.core.extension.operations.check_output') as check_output:
+            add_extension(cmd=self.cmd, source=MY_EXT_SOURCE)
+            pip_env = check_output.call_args.kwargs['env']
+            # An explicit 0, not just an unset variable, is needed to also override pip's config file.
+            self.assertEqual(pip_env['PIP_REQUIRE_VIRTUALENV'], '0')
+            self.assertEqual(pip_env['MY_VAR'], 'my-value')
+            # The environment of the current process is not changed.
+            self.assertEqual(os.environ['PIP_REQUIRE_VIRTUALENV'], 'true')
+
     def test_add_extension_with_specific_version(self):
         extension_name = MY_EXT_NAME
         extension1 = 'myfirstcliextension-0.0.3+dev-py2.py3-none-any.whl'

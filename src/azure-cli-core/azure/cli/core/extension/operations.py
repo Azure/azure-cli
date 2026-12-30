@@ -46,9 +46,12 @@ LSB_RELEASE_FILE = os.path.join(os.sep, 'etc', 'lsb-release')
 
 def _run_pip(pip_exec_args, extension_path=None):
     cmd = get_python_module_cmd('pip') + pip_exec_args + ['--disable-pip-version-check', '--no-cache-dir']
+    # Extensions are installed with --target into a dedicated directory, so pip's require-virtualenv safeguard doesn't
+    # apply. Set it to 0 instead of removing it, so that the value in pip's config file is overridden as well.
+    env = {**os.environ, 'PIP_REQUIRE_VIRTUALENV': '0'}
     logger.debug('Running: %s', cmd)
     try:
-        log_output = check_output(cmd, stderr=STDOUT, universal_newlines=True)
+        log_output = check_output(cmd, stderr=STDOUT, universal_newlines=True, env=env)
         logger.debug(log_output)
         returncode = 0
     except CalledProcessError as e:
