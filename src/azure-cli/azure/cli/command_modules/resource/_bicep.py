@@ -40,6 +40,7 @@ from ._bicep_config import (
     resolve_bicep_version_constraint,
     set_use_binary_from_path_config
 )
+from ._bicep_survey import register_bicep_survey_hook
 from ._bicep_version import BicepVersionConstraint, parse_bicep_version_constraint
 
 # See: https://semver.org/#is-there-a-suggested-regular-expression-regex-to-check-a-semver-string
@@ -269,7 +270,9 @@ def run_bicep_command(cli_ctx, args, auto_install=True, custom_env=None,
                       installation: Optional[BicepInstallation] = None):
     if installation is not None:
         _logger.debug("Using pinned Bicep CLI %s at '%s'.", installation.version, installation.executable_path)
-        return _run_command(installation.executable_path, args, custom_env)
+        output = _run_command(installation.executable_path, args, custom_env)
+        register_bicep_survey_hook(cli_ctx)
+        return output
 
     if _use_binary_from_path(cli_ctx):
         from shutil import which
@@ -283,7 +286,9 @@ def run_bicep_command(cli_ctx, args, auto_install=True, custom_env=None,
 
         _logger.debug("Using Bicep CLI from PATH. %s", bicep_version_message)
 
-        return _run_command("bicep", args, custom_env)
+        output = _run_command("bicep", args, custom_env)
+        register_bicep_survey_hook(cli_ctx)
+        return output
 
     installation_path = _get_bicep_installation_path(platform.system())
     _logger.debug("Bicep CLI installation path: %s", installation_path)
@@ -317,7 +322,9 @@ def run_bicep_command(cli_ctx, args, auto_install=True, custom_env=None,
             if cache_expired:
                 _refresh_bicep_version_check_cache(latest_release_tag)
 
-    return _run_command(installation_path, args, custom_env)
+    output = _run_command(installation_path, args, custom_env)
+    register_bicep_survey_hook(cli_ctx)
+    return output
 
 
 def ensure_bicep_installation(cli_ctx, release_tag=None, target_platform=None, stdout=True):
