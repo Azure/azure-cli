@@ -41,7 +41,6 @@ from azure.cli.command_modules.acr._docker_utils import (
     _is_trusted_realm,
     _resolve_acr_scope,
     RepoAccessTokenPermission,
-    HelmAccessTokenPermission,
     EMPTY_GUID
 )
 from azure.cli.command_modules.acr._docker_utils import ResourceNotFound
@@ -1253,10 +1252,6 @@ class AcrMockCommandsTests(unittest.TestCase):
         # Test get access token for container image repository
         get_access_credentials(cmd, registry_name, suffix=suffix, repository=TEST_REPOSITORY, permission=RepoAccessTokenPermission.METADATA_READ.value)
         self._validate_access_token_request(mock_requests_get, mock_requests_post, login_server, 'repository:{}:{}'.format(TEST_REPOSITORY, RepoAccessTokenPermission.METADATA_READ.value))
-
-        # Test get access token for artifact image repository
-        get_access_credentials(cmd, registry_name, suffix=suffix, artifact_repository=TEST_REPOSITORY, permission=HelmAccessTokenPermission.PULL.value)
-        self._validate_access_token_request(mock_requests_get, mock_requests_post, login_server, 'artifact-repository:{}:{}'.format(TEST_REPOSITORY, HelmAccessTokenPermission.PULL.value))
 
     def _setup_mock_token_requests(self, mock_get_aad_token, mock_requests_get, mock_requests_post, login_server,
                                    realm=None):

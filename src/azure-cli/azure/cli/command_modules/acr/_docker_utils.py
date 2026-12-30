@@ -63,14 +63,6 @@ class RegistryAccessTokenPermission(Enum):
     DELETED_CATALOG = 'deleted_catalog'
 
 
-class HelmAccessTokenPermission(Enum):
-    PULL = 'pull'
-    PUSH = 'push'
-    DELETE = 'delete'
-    PUSH_PULL = 'push,pull'
-    DELETE_PULL = 'delete,pull'
-
-
 def _normalize_netloc(netloc):
     # Hostnames are case-insensitive, and 443 is the default HTTPS port.
     return netloc.lower().removesuffix(':443')
@@ -93,25 +85,14 @@ def _get_token_endpoint(login_server, path):
 
 def _handle_challenge_phase(login_server,
                             repository,
-                            artifact_repository,
                             permission,
                             is_aad_token=True,
                             is_diagnostics_context=False):
-
-    if repository and artifact_repository:
-        raise ValueError("Only one of repository and artifact_repository can be provided.")
-
     repo_permissions = {permission.value for permission in RepoAccessTokenPermission}
     if repository and permission not in repo_permissions:
         raise ValueError(
             "Permission is required for a repository. Allowed access token permission: {}"
             .format(repo_permissions))
-
-    helm_permissions = {permission.value for permission in HelmAccessTokenPermission}
-    if artifact_repository and permission not in helm_permissions:
-        raise ValueError(
-            "Permission is required for an artifact_repository. Allowed access token permission: {}"
-            .format(helm_permissions))
 
     login_server = login_server.rstrip('/')
 
@@ -181,7 +162,6 @@ def _get_aad_token_after_challenge(cli_ctx,
                                    login_server,
                                    only_refresh_token,
                                    repository,
-                                   artifact_repository,
                                    permission,
                                    is_diagnostics_context,
                                    verify_user_permissions):
@@ -228,8 +208,6 @@ def _get_aad_token_after_challenge(cli_ctx,
 
     if repository:
         scope = 'repository:{}:{}'.format(repository, permission)
-    elif artifact_repository:
-        scope = 'artifact-repository:{}:{}'.format(artifact_repository, permission)
     else:
         # Registry level permissions only have * as permission, even for a read operation
         scope = 'registry:{}:*'.format(permission)
@@ -308,7 +286,6 @@ def _get_aad_token(cli_ctx,
                    login_server,
                    only_refresh_token,
                    repository=None,
-                   artifact_repository=None,
                    permission=None,
                    is_diagnostics_context=False,
                    verify_user_permissions=False):
@@ -317,13 +294,12 @@ def _get_aad_token(cli_ctx,
     :param str login_server: The registry login server URL to log in to
     :param bool only_refresh_token: Whether to ask for only refresh token, or for both refresh and access tokens
     :param str repository: Repository for which the access token is requested
-    :param str artifact_repository: Artifact repository for which the access token is requested
     :param str permission: The requested permission on the repository
     :param bool verify_user_permissions: Specifies whether to verify the allowed permissions in the access token.
     This is set to True when the --repository flag is used with the check-health command.
     """
     token_params = _handle_challenge_phase(
-        login_server, repository, artifact_repository, permission, True, is_diagnostics_context
+        login_server, repository, permission, True, is_diagnostics_context
     )
     from ._errors import ErrorClass
     if isinstance(token_params, ErrorClass):
@@ -336,7 +312,6 @@ def _get_aad_token(cli_ctx,
                                           login_server,
                                           only_refresh_token,
                                           repository,
-                                          artifact_repository,
                                           permission,
                                           is_diagnostics_context,
                                           verify_user_permissions)
@@ -346,7 +321,6 @@ def _get_token_with_username_and_password(login_server,
                                           username,
                                           password,
                                           repository=None,
-                                          artifact_repository=None,
                                           permission=None,
                                           is_login_context=False,
                                           is_diagnostics_context=False):
@@ -355,7 +329,6 @@ def _get_token_with_username_and_password(login_server,
     :param str login_server: The registry login server URL to log in to
     :param bool only_refresh_token: Whether to ask for only refresh token, or for both refresh and access tokens
     :param str repository: Repository for which the access token is requested
-    :param str artifact_repository: Artifact repository for which the access token is requested
     :param str permission: The requested permission on the repository, '*' or 'pull'
     """
 
@@ -363,7 +336,7 @@ def _get_token_with_username_and_password(login_server,
         return username, password
 
     token_params = _handle_challenge_phase(
-        login_server, repository, artifact_repository, permission, False, is_diagnostics_context
+        login_server, repository, permission, False, is_diagnostics_context
     )
 
     from ._errors import ErrorClass
@@ -377,8 +350,6 @@ def _get_token_with_username_and_password(login_server,
 
     if repository:
         scope = 'repository:{}:{}'.format(repository, permission)
-    elif artifact_repository:
-        scope = 'artifact-repository:{}:{}'.format(artifact_repository, permission)
     else:
         # Registry level permissions only have * as permission, even for a read operation
         scope = 'registry:{}:*'.format(permission)
@@ -416,7 +387,6 @@ def _get_credentials(cmd,  # pylint: disable=too-many-statements
                      password,
                      only_refresh_token,
                      repository=None,
-                     artifact_repository=None,
                      permission=None,
                      is_login_context=False,
                      resource_group_name=None):
@@ -427,7 +397,6 @@ def _get_credentials(cmd,  # pylint: disable=too-many-statements
     :param str password: The password used to log into the container registry
     :param bool only_refresh_token: Whether to ask for only refresh token, or for both refresh and access tokens
     :param str repository: Repository for which the access token is requested
-    :param str artifact_repository: Artifact repository for which the access token is requested
     :param str permission: The requested permission on the repository, '*' or 'pull'
     """
     # Raise an error if password is specified but username isn't
@@ -486,7 +455,7 @@ def _get_credentials(cmd,  # pylint: disable=too-many-statements
                 raise CLIError('Please specify both username and password in non-interactive mode.')
 
         username, password = _get_token_with_username_and_password(
-            login_server, username, password, repository, artifact_repository, permission, is_login_context
+            login_server, username, password, repository, permission, is_login_context
         )
         return login_server, username, password
 
@@ -498,7 +467,6 @@ def _get_credentials(cmd,  # pylint: disable=too-many-statements
                                                             login_server,
                                                             only_refresh_token,
                                                             repository,
-                                                            artifact_repository,
                                                             permission)
         except CLIError as e:
             raise_toomanyrequests_error(str(e))
@@ -525,7 +493,7 @@ def _get_credentials(cmd,  # pylint: disable=too-many-statements
         username = prompt('Username: ')
         password = prompt_pass(msg='Password: ')
         username, password = _get_token_with_username_and_password(
-            login_server, username, password, repository, artifact_repository, permission, is_login_context
+            login_server, username, password, repository, permission, is_login_context
         )
         return login_server, username, password
     except NoTTYException:
@@ -568,7 +536,6 @@ def get_access_credentials(cmd,
                            username=None,
                            password=None,
                            repository=None,
-                           artifact_repository=None,
                            permission=None,
                            resource_group_name=None):
     """Try to get AAD authorization tokens or admin user credentials to access a registry.
@@ -576,7 +543,6 @@ def get_access_credentials(cmd,
     :param str username: The username used to log into the container registry
     :param str password: The password used to log into the container registry
     :param str repository: Repository for which the access token is requested
-    :param str artifact_repository: Artifact repository for which the access token is requested
     :param str permission: The requested permission on the repository
     """
     return _get_credentials(cmd,
@@ -586,7 +552,6 @@ def get_access_credentials(cmd,
                             password,
                             only_refresh_token=False,
                             repository=repository,
-                            artifact_repository=artifact_repository,
                             permission=permission,
                             resource_group_name=resource_group_name)
 
