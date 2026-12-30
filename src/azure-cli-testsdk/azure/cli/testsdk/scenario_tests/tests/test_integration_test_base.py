@@ -4,9 +4,14 @@
 # --------------------------------------------------------------------------------------------
 
 import os
+import subprocess
+import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
-from azure.cli.testsdk.scenario_tests.base import IntegrationTestBase, LiveTest
+from azure.cli.testsdk import ScenarioTest
+from azure.cli.testsdk.scenario_tests.base import IntegrationTestBase, LiveTest, ReplayableTest
 
 
 class TestIntegrationTestBase(unittest.TestCase):
@@ -65,3 +70,55 @@ class TestIntegrationTestBase(unittest.TestCase):
                 pass
         result = MockTest().run()
         self.assertTrue(result.skipped)
+
+    def test_replayable_test_restores_environment_in_place(self):
+        class MockTest(ReplayableTest):
+            def sample_test(self):
+                self.set_env('CHANGED', 'during')
+                self.set_env('ADDED', 'temporary')
+                self.pop_env('REMOVED')
+
+        initial = {'CHANGED': 'before', 'REMOVED': 'present'}
+        with patch.object(os, 'environ', initial.copy()):
+            @patch.dict(os.environ, {'CHANGED': 'patched'})
+            def later_test():
+                self.assertEqual(os.environ['CHANGED'], 'patched')
+
+            MockTest('sample_test').debug()
+            self.assertEqual(os.environ, initial)
+            later_test()
+
+
+class TestScenarioConfigDir(unittest.TestCase):
+    def setUp(self):
+        self.original = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch('azure.cli.core._config.GLOBAL_CONFIG_DIR', self.original))
+        self.enterContext(patch.dict(os.environ, AZURE_CONFIG_DIR=self.original))
+        self.scenario = ScenarioTest('runTest', random_config_dir=True)
+        self.addCleanup(self.scenario.cli_ctx.env_patch.stop)
+
+    def test_teardown_restores_config_dir_for_child_processes(self):
+        temporary = self.scenario.cli_ctx.config.config_dir
+        self.assertNotEqual(temporary, self.original)
+        self.assertEqual(os.environ['AZURE_CONFIG_DIR'], temporary)
+
+        self.scenario.tearDown()
+
+        inherited = subprocess.check_output(
+            [sys.executable, '-I', '-c', 'import os; print(os.environ["AZURE_CONFIG_DIR"])'], text=True)
+        self.assertEqual(inherited.strip(), self.original)
+        self.assertEqual(os.environ['AZURE_CONFIG_DIR'], self.original)
+        self.assertFalse(os.path.exists(temporary))
+
+    def test_base_teardown_failure_still_cleans_up_config_dir(self):
+        with patch.object(ReplayableTest, 'tearDown', side_effect=RuntimeError('base teardown failed')):
+            with self.assertRaisesRegex(RuntimeError, 'base teardown failed'):
+                self.scenario.tearDown()
+        self.assertEqual(os.environ['AZURE_CONFIG_DIR'], self.original)
+        self.assertFalse(os.path.exists(self.scenario.cli_ctx.config.config_dir))
+
+    def test_directory_removal_failure_does_not_leak_config_patch(self):
+        with patch('azure.cli.core.util.rmtree_with_retry', side_effect=OSError('cleanup failed')):
+            with self.assertRaisesRegex(OSError, 'cleanup failed'):
+                self.scenario.tearDown()
+        self.assertEqual(os.environ['AZURE_CONFIG_DIR'], self.original)

@@ -151,7 +151,13 @@ class ReplayableTest(IntegrationTestBase):  # pylint: disable=too-many-instance-
                 patch(self)
 
     def tearDown(self):
-        os.environ = self.original_env
+        # Existing @patch.dict(os.environ, ...) decorators still reference this mapping.
+        for key in os.environ.keys() - self.original_env.keys():
+            del os.environ[key]
+        for key, value in self.original_env.items():
+            if os.environ.get(key) != value:
+                os.environ[key] = value
+
         # Autorest.Python 3.x
         assert not [t for t in threading.enumerate() if t.name.startswith("LROPoller")], \
             "You need to call 'result' or 'wait' on all LROPoller you have created"
