@@ -12,6 +12,8 @@ from unittest import mock
 import requests
 import websocket
 
+from azure.mgmt.web.models import Site
+
 from azure.cli.core.azclierror import (
     ResourceNotFoundError,
     ValidationError,
@@ -34,6 +36,7 @@ from azure.cli.command_modules.appservice.webapp_exec import (
     _send_to_server_non_windows,
     _start_shell_session,
 )
+from azure.cli.command_modules.appservice.utils import is_linux_webapp
 
 _MODULE = 'azure.cli.command_modules.appservice.webapp_exec'
 
@@ -184,6 +187,47 @@ class WebappExecValidationTest(unittest.TestCase):
     def test_execute_mode_failed_instance_raises(self, _scm, _headers, _resolve, _run_parallel):
         with self.assertRaisesRegex(AzureResponseError, "not accepted on 1 of 1 instance"):
             webapp_exec(self.cmd, 'rg', 'app', mode='execute', exec_command='ls')
+
+
+class WebappExecSiteKindTest(unittest.TestCase):
+    """Validate which site kinds webapp_exec accepts, without mocking is_linux_webapp."""
+
+    def test_is_linux_webapp_by_kind(self):
+        cases = {
+            'app,linux': True,
+            'app,linux,container': True,
+            'linux,container': True,
+            'app': False,
+            'app,container,windows': False,
+            'functionapp,linux': False,
+            'functionapp,linux,container': False,
+            'functionapp,linux,container,azurecontainerapps': False,
+            'functionapp,linux,workflowapp': False,
+            None: False,
+        }
+        for kind, expected in cases.items():
+            with self.subTest(kind=kind):
+                self.assertIs(is_linux_webapp(Site(location='westus', kind=kind)), expected)
+        self.assertFalse(is_linux_webapp(None))
+
+    @mock.patch(_MODULE + '._start_shell_session')
+    @mock.patch(_MODULE + '._resolve_target_instances', return_value=[None])
+    @mock.patch(_MODULE + '.get_scm_site_headers', return_value={})
+    @mock.patch(_MODULE + '._get_scm_url', return_value='https://app.scm.azurewebsites.net')
+    @mock.patch(_MODULE + '._generic_site_operation')
+    def test_exec_accepts_linux_container_kind(self, site_op, _scm, _headers, _resolve, start_session):
+        # Some custom container sites are returned without "app" in their kind.
+        site_op.return_value = Site(location='westus', kind='linux,container', reserved=True)
+        webapp_exec(_get_test_cmd(), 'rg', 'app')
+        start_session.assert_called_once()
+
+    @mock.patch(_MODULE + '._get_scm_url')
+    @mock.patch(_MODULE + '._generic_site_operation')
+    def test_exec_rejects_linux_function_app(self, site_op, scm_mock):
+        site_op.return_value = Site(location='westus', kind='functionapp,linux,container', reserved=True)
+        with self.assertRaisesRegex(ValidationError, "not a Linux web app"):
+            webapp_exec(_get_test_cmd(), 'rg', 'app')
+        scm_mock.assert_not_called()
 
 
 class BuildExecuteInvocationTest(unittest.TestCase):
