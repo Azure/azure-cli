@@ -1443,16 +1443,14 @@ def get_vm_details(cmd, resource_group_name, vm_name, include_user_data=False):
     return result
 
 
-def list_skus(cmd, location=None, size=None, zone=None, show_all=None, resource_type=None):
-    from ._vm_utils import list_sku_info, is_sku_available
-    result = list_sku_info(cmd.cli_ctx, location)
-    # pylint: disable=too-many-nested-blocks
+def list_skus(cmd, location=None, size=None, zone=None, show_all=None, resource_type=None, edge_zone=None):
+    from ._vm_utils import list_sku_info, is_sku_available, is_edge_zone_sku_available
+    result = list_sku_info(cmd.cli_ctx, location, edge_zone=edge_zone)
     if not show_all:
-        available_skus = []
-        for sku_info in result:
-            if is_sku_available(sku_info, zone):
-                available_skus.append(sku_info)
-        result = available_skus
+        if edge_zone is not None:
+            result = [sku for sku in result if is_edge_zone_sku_available(sku, edge_zone)]
+        else:
+            result = [sku for sku in result if is_sku_available(sku, zone)]
     if resource_type:
         result = [x for x in result if x['resourceType'].lower() == resource_type.lower()]
     if size:

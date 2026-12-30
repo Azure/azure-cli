@@ -120,19 +120,47 @@ def get_key_vault_base_url(cli_ctx, vault_name):
     return 'https://{}{}'.format(vault_name, suffix)
 
 
-def list_sku_info(cli_ctx, location=None):
-    from .aaz.latest.vm import ListSkus as _ListSkus
-
-    def _match_location(loc, locations):
-        return next((x for x in locations if str(x).lower() == str(loc).lower()), None)
+def list_sku_info(cli_ctx, location=None, edge_zone=None):
+    from .aaz.latest.vm import ListSkus
 
     command_args = {}
     if location:
         command_args['filter'] = "location eq '{}'".format(location.lower().replace("'", "''"))
-    result = _ListSkus(cli_ctx=cli_ctx)(command_args=command_args)
+    if edge_zone is not None:
+        command_args['include_extended_locations'] = 'true'
+        return _filter_edge_zone_skus(ListSkus(cli_ctx=cli_ctx)(command_args=command_args), location, edge_zone)
+
+    result = ListSkus(cli_ctx=cli_ctx)(command_args=command_args)
     if location:
-        result = [r for r in result if _match_location(location, r['locations'])]
+        result = [r for r in result if any(str(loc).lower() == location.lower() for loc in r['locations'])]
     return result
+
+
+def _filter_edge_zone_skus(skus, location, edge_zone):
+    parent = location.casefold()
+    zone = edge_zone.casefold()
+    result = []
+    for sku in skus:
+        matches = [
+            info for info in (sku.get('locationInfo') or [])
+            if (info.get('location') or '').casefold() == parent and
+            (info.get('type') is None or info['type'].casefold() == 'edgezone') and
+            any(name and name.casefold() == zone for name in (info.get('extendedLocations') or []))
+        ]
+        if matches:
+            result.append(dict(sku, locationInfo=matches))
+    return result
+
+
+def is_edge_zone_sku_available(sku, edge_zone):
+    zone = edge_zone.casefold()
+    for restriction in sku.get('restrictions') or []:
+        if restriction.get('type') != 'Location' or restriction.get('reasonCode') != 'NotAvailableForSubscription':
+            continue
+        locations = (restriction.get('restrictionInfo') or {}).get('locations') or []
+        if any(name and name.casefold() == zone for name in locations + (restriction.get('values') or [])):
+            return False
+    return True
 
 
 # pylint: disable=line-too-long
