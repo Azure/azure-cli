@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 from azure.core import PipelineClient
+from azure.core.pipeline.policies import ContentDecodePolicy
 from knack.util import CLIError
 
 from azure.cli.command_modules.vm import custom
@@ -49,6 +50,50 @@ def _get_test_cmd():
     cmd.command_kwargs = {'resource_type': ResourceType.MGMT_COMPUTE, 'operation_group': 'virtual_machines'}
     cmd.cli_ctx = cli_ctx
     return cmd
+
+
+class TestVMSSList(unittest.TestCase):
+
+    def _list_all_scopes(self, payload):
+        from azure.cli.command_modules.vm.aaz.latest.vmss import List
+
+        client = mock.Mock()
+        client.send_request.return_value = mock.Mock(
+            http_response=mock.Mock(status_code=200),
+            context={ContentDecodePolicy.CONTEXT_NAME: payload},
+        )
+        results = []
+        for resource_group in (None, 'rg1'):
+            args = {'subscription': '00000000-0000-0000-0000-000000000000'}
+            if resource_group:
+                args['resource_group'] = resource_group
+            with mock.patch.object(AAZCommandCtx, 'get_http_client', return_value=client):
+                results.append(list(List(cli_ctx=DummyCli())(command_args=args)))
+        return results
+
+    def test_vmss_list_hides_admin_password(self):
+        payload = {'value': [{'name': 'vmss1', 'properties': {
+            'virtualMachineProfile': {'osProfile': {
+                'adminPassword': 'not-a-real-password',
+                'adminUsername': 'myadmin',
+            }},
+        }}]}
+        for result in self._list_all_scopes(payload):
+            self.assertEqual(result[0]['name'], 'vmss1')
+            self.assertEqual(result[0]['virtualMachineProfile']['osProfile'], {'adminUsername': 'myadmin'})
+
+    def test_vmss_list_extension_string_settings(self):
+        payload = {'value': [{'name': 'vmss1', 'properties': {
+            'virtualMachineProfile': {'extensionProfile': {'extensions': [
+                {'name': 'ext-str', 'properties': {'settings': '{}', 'protectedSettings': '{}'}},
+                {'name': 'ext-obj', 'properties': {'settings': {'key': 'value'}}},
+            ]}},
+        }}]}
+        for result in self._list_all_scopes(payload):
+            extensions = result[0]['virtualMachineProfile']['extensionProfile']['extensions']
+            self.assertEqual(extensions[0]['settings'], '{}')
+            self.assertEqual(extensions[0]['protectedSettings'], '{}')
+            self.assertEqual(extensions[1]['settings'], {'key': 'value'})
 
 
 class TestIdentityAssignment(unittest.TestCase):
