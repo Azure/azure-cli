@@ -693,10 +693,13 @@ def __read_kv_from_app_service(
                             secret_name = appsvc_value_dict.get("secretname")
                             secret_version = appsvc_value_dict.get("secretversion")
                             secret_identifier = (
-                                "https://{0}.vault.azure.net/secrets/{1}/{2}".format(
-                                    vault_name, secret_name, secret_version
+                                "https://{0}.vault.azure.net/secrets/{1}".format(
+                                    vault_name, secret_name
                                 )
                             )
+                            # SecretVersion is optional. Without it, the reference uses the latest version.
+                            if secret_version:
+                                secret_identifier += "/" + secret_version
                         try:
                             # this throws an exception for invalid format of secret identifier
                             parse_key_vault_id(source_id=secret_identifier)
