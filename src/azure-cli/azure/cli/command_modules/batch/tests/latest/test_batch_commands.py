@@ -290,15 +290,16 @@ class TestBatchFileDownloadCommand(unittest.TestCase):
     @unittest.skipUnless(os.name == 'nt', 'Needs Windows paths')
     def test_batch_file_download_to_windows_namespace_path(self):
         # \\.\C:\folder\file is an ordinary file, not a device, so it has to be new as well
-        for command in self.commands:
-            with self.subTest(command=command), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        for command, prefix in itertools.product(self.commands, ['\\\\.\\', '\\\\?\\', '//./']):
+            with self.subTest(command=command, prefix=prefix), \
+                    tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
                 file = os.path.join(os.path.realpath(folder), 'output.txt')
 
                 def create_file():
                     with open(file, 'w') as f:
                         f.write('other content')
 
-                exit_code, _ = self._invoke(command, '\\\\.\\' + file, create_file)
+                exit_code, _ = self._invoke(command, prefix + file, create_file)
 
                 self.assertEqual(exit_code, 1)
                 with open(file) as f:
@@ -306,14 +307,15 @@ class TestBatchFileDownloadCommand(unittest.TestCase):
 
     @unittest.skipUnless(os.path.isdir('/dev/fd'), 'Needs /dev/fd')
     def test_batch_file_download_to_device(self):
-        # Such as --destination /dev/stdout. It exists, but it's written to.
-        for command in self.commands:
-            with self.subTest(command=command):
+        # Such as --destination /dev/stdout, or >(command) in bash and zsh. It exists, but it's written to.
+        folders = [folder for folder in ('/dev/fd', '/proc/self/fd') if os.path.isdir(folder)]
+        for command, folder in itertools.product(self.commands, folders):
+            with self.subTest(command=command, folder=folder):
                 reader, writer = os.pipe()
                 self.addCleanup(os.close, reader)
                 self.addCleanup(os.close, writer)
 
-                exit_code, _ = self._invoke(command, f'/dev/fd/{writer}')
+                exit_code, _ = self._invoke(command, f'{folder}/{writer}')
 
                 self.assertEqual(exit_code, 0)
                 self.assertEqual(os.read(reader, 100), b'file content')

@@ -26,8 +26,10 @@ from knack.introspection import extract_args_from_signature
 
 _CLASS_NAME = re.compile(r"~(.*)")  # Strip model name from class docstring
 _UNDERSCORE_CASE = re.compile('(?!^)([A-Z]+)')  # Convert from CamelCase to underscore_case
-# A device, such as /dev/stdout. On Windows, \\.\C:\folder\file is an ordinary file, not a device.
-_DEVICE_PATH = re.compile(r'\\\\\.\\((?i:pipe)\\)?[^\\/]+' if os.name == 'nt' else r'/dev/(fd/)?[^/]+')
+# A device or pipe, such as /dev/stdout, or /proc/self/fd/11, which zsh passes for >(command). On Windows,
+# \\.\C:\folder\file is an ordinary file, not a device.
+_DEVICE_PATH = re.compile(r'[\\/]{2}[.?][\\/]((?i:pipe)[\\/])?[^\\/]+' if os.name == 'nt'
+                          else r'(/dev/((fd|pts)/)?|/proc/(self|\d+)/fd/)[^/]+')
 
 
 def _load_model(name):
@@ -63,7 +65,8 @@ def _join_prefix(prefix, name):
 
 
 def _open_download(path):
-    """Open the file to save a download to. It has to be new, as validators.validate_file_destination requires.
+    """Open the file to save a download to. Unless it's a device, it has to be new, as
+    validators.validate_file_destination requires.
     :param str path: The destination path.
     :returns: A binary file object
     """
