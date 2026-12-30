@@ -5587,12 +5587,12 @@ class NetworkPrivateLinkPostgreSQLFlexibleServerScenarioTest(ScenarioTest):
         state = self.get_provisioning_state_for_postgresql_flexible_server()
         print(state)
         while state!="Ready":
+            if count >= 15:
+                print("TimeOut after waiting for 15 mins!")
+                self.assertTrue(False)
             if state == "Provisioning":
                 print("instance not yet created. waiting for 1 more min...")
                 time.sleep(60) # Wait for 1 minute
-            elif (count == 15):
-                print("TimeOut after waiting for 15 mins!")
-                self.assertTrue(False)
             count+=1
             state = self.get_provisioning_state_for_postgresql_flexible_server()
         print("Server creation succeeded!")
