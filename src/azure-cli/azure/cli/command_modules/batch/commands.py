@@ -109,6 +109,11 @@ def load_command_table(self, _):
         g.show_command('show', 'get')
         g.command('list', 'list_by_batch_account')
 
+    with self.command_group('batch pool identity', get_mgmt_type('pool'), client_factory=get_mgmt_factory('pool'), is_preview=True) as g:
+        g.custom_command('assign', 'assign_pool_identity')
+        g.custom_command('remove', 'remove_pool_identity', confirmation=True)
+        g.custom_show_command('show', 'show_pool_identity')
+
     # Data Plane Commands
     with self.command_group('batch job', get_data_type(), client_factory=get_data_factory()) as g:
         g.batch_command('create', 'create_job')

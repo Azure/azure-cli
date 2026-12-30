@@ -17,13 +17,14 @@ from azure.mgmt.batch.models import (BatchAccountCreateParameters, BatchAccountU
                                      KeyVaultProperties, BatchAccountIdentity,
                                      BatchAccountRegenerateKeyParameters, PublicNetworkAccessType, BatchAccount,
                                      NetworkProfile, EndpointAccessProfile, IPRule, IPRuleAction,
+                                     AllocationState, PoolIdentityType,
                                      EndpointAccessDefaultAction, ResourceIdentityType, UserAssignedIdentities)
 from azure.mgmt.batch.operations import (ApplicationPackageOperations)
 
 from azure.batch.models import (AffinityInfo, BatchPoolResizeContent, BatchStartTask, BatchTaskConstraints, BatchTask,
                                 BatchTaskGroup, BatchPoolReplaceContent, BatchTaskCreateContent)
 
-from azure.cli.core.azclierror import RequiredArgumentMissingError
+from azure.cli.core.azclierror import InvalidArgumentValueError, RequiredArgumentMissingError
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
 from azure.cli.core.profiles import get_sdk, ResourceType
 from azure.cli.core._profile import Profile
@@ -431,6 +432,55 @@ def activate_application_package(client, resource_group_name, account_name, appl
     # activate the application package
     parameters = ActivateApplicationPackageParameters(format=f_ormat)
     return client.activate(resource_group_name, account_name, application_name, version_name, parameters)
+
+
+def _update_pool_identity(client, resource_group_name, account_name, pool_id, identity, etag=None):
+    """Send only the identity, so that the rest of the pool stays as it is. With an ETag, the update fails if the
+    pool has changed since."""
+    pool = client.update(resource_group_name, account_name, pool_id, {'identity': identity},
+                         etag=etag, match_condition=MatchConditions.IfNotModified)
+    # A pool that is adding its first nodes still has 0 current nodes, so look at its resize too
+    resize = pool.resize_operation_status
+    adds_nodes = (pool.allocation_state != AllocationState.STEADY and resize and
+                  (resize.target_dedicated_nodes or resize.target_low_priority_nodes))
+    if pool.current_dedicated_nodes or pool.current_low_priority_nodes or adds_nodes:
+        logger.warning("Pool '%s' has nodes, or is adding some. These nodes don't get the change, and new nodes can "
+                       "miss it too. To update all nodes, scale the pool to 0 dedicated and 0 low-priority nodes, "
+                       "and then up again.", pool_id)
+    return pool.identity
+
+
+def assign_pool_identity(client, resource_group_name, account_name, pool_id, user_assigned):
+    # The pool keeps the identities that the update doesn't name
+    identity = {'type': PoolIdentityType.USER_ASSIGNED,
+                'userAssignedIdentities': {identity_id: {} for identity_id in user_assigned}}
+    return _update_pool_identity(client, resource_group_name, account_name, pool_id, identity)
+
+
+def remove_pool_identity(client, resource_group_name, account_name, pool_id, user_assigned):
+    pool = client.get(resource_group_name, account_name, pool_id)
+    # Both by the ID in lower case: capital letters make no difference in a resource ID
+    assigned = {identity_id.lower(): identity_id
+                for identity_id in (pool.identity and pool.identity.user_assigned_identities) or {}}
+    to_remove = {identity_id.lower(): identity_id for identity_id in user_assigned} or assigned
+    unknown = [identity_id for key, identity_id in to_remove.items() if key not in assigned]
+    if unknown:
+        raise InvalidArgumentValueError(
+            f"Pool '{pool_id}' doesn't have these identities: {', '.join(unknown)}. Nothing was removed.",
+            "To see the identities that it has, use 'az batch pool identity show'.")
+
+    if not user_assigned:
+        logger.warning("Removing all identities from pool '%s'.", pool_id)
+    if to_remove.keys() == assigned.keys():
+        identity = {'type': PoolIdentityType.NONE}  # Removes all
+    else:
+        identity = {'type': PoolIdentityType.USER_ASSIGNED,
+                    'userAssignedIdentities': {assigned[key]: None for key in to_remove}}
+    return _update_pool_identity(client, resource_group_name, account_name, pool_id, identity, etag=pool.etag)
+
+
+def show_pool_identity(client, resource_group_name, account_name, pool_id):
+    return client.get(resource_group_name, account_name, pool_id).identity
 
 
 # Data plane custom commands
