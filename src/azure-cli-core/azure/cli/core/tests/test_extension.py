@@ -465,6 +465,26 @@ class TestExtensions(TestExtensionsBase):
         from azure.cli.core.extension.dynamic_install import _get_extension_use_dynamic_install_config
         self.assertEqual(_get_extension_use_dynamic_install_config(None), 'yes_without_prompt')
 
+    @mock.patch('builtins.input', side_effect=EOFError)
+    @mock.patch('sys.stdin.isatty', return_value=True)
+    def test_ext_dynamic_install_prompt_no_input(self, *_):
+        # This is what a prompt gets on Windows if stdin is NUL.
+        from azure.cli.core.extension.dynamic_install import _check_value_in_extensions
+        for ext_name, recommended_command in [
+                ('ext-a', 'az config set extension.use_dynamic_install=yes_without_prompt'),
+                (['ext-a', 'ext-b'], 'az extension add --upgrade -n <extension-name>')]:
+            parser = mock.Mock()
+            parser.exit.side_effect = SystemExit
+            with mock.patch('azure.cli.core.extension.dynamic_install._search_in_extension_commands',
+                            return_value=ext_name), \
+                    mock.patch('azure.cli.core.extension.operations.add_extension') as add_extension_mock, \
+                    self.assertLogs('cli.azure.cli.core.azclierror', 'ERROR') as logs, \
+                    self.assertRaises(SystemExit):
+                _check_value_in_extensions(self.cmd.cli_ctx, parser, ['az', 'test', 'create'], no_prompt=False)
+            self.assertIn(recommended_command, logs.output[0])
+            parser.exit.assert_called_once_with(2)
+            add_extension_mock.assert_not_called()
+
 
 class TestWheelExtension(TestExtensionsBase):
 
