@@ -139,13 +139,17 @@ class ScenarioTest(ReplayableTest, CheckerMixin, unittest.TestCase):
         )
 
     def tearDown(self):
-        for processor in self._processors_to_reset:
-            processor.reset()
-        if self.random_config_dir:
-            from azure.cli.core.util import rmtree_with_retry
-            rmtree_with_retry(self.cli_ctx.config.config_dir)
-            self.cli_ctx.env_patch.stop()
-        super().tearDown()
+        try:
+            for processor in self._processors_to_reset:
+                processor.reset()
+            super().tearDown()
+        finally:
+            if self.random_config_dir:
+                # ReplayableTest took its snapshot while AZURE_CONFIG_DIR was patched.
+                config_dir = self.cli_ctx.config.config_dir
+                self.cli_ctx.env_patch.stop()
+                from azure.cli.core.util import rmtree_with_retry
+                rmtree_with_retry(config_dir)
 
     def create_random_name(self, prefix, length):
         self.test_resources_count += 1
