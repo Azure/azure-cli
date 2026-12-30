@@ -40,10 +40,12 @@ def batch_mgmt_client_factory(cli_ctx, **_):
 
 def batch_data_client_factory(cli_ctx, kwargs):
     from azure.batch import BatchClient
+    from azure.cli.command_modules.batch._validators import account_endpoint_format
 
     account_name = kwargs.pop('account_name', None)
     account_key = kwargs.pop('account_key', None)
-    account_endpoint = kwargs.pop('account_endpoint', None)
+    # Checked here as well: tab completion doesn't run validate_client_parameters
+    account_endpoint = account_endpoint_format(kwargs.pop('account_endpoint', None))
     token_credential = kwargs.pop('token_credential', None)
 
     credential = None
@@ -59,10 +61,6 @@ def batch_data_client_factory(cli_ctx, kwargs):
     else:
         credential = token_credential
 
-    if not (account_endpoint.startswith('https://') or
-            account_endpoint.startswith('http://')):
-        account_endpoint = 'https://' + account_endpoint
-
     from azure.cli.core.auth.util import resource_to_scopes
-    return BatchClient(credential=credential, endpoint=account_endpoint.rstrip('/'),
+    return BatchClient(credential=credential, endpoint=account_endpoint,
                        credential_scopes=resource_to_scopes(cli_ctx.cloud.endpoints.batch_resource_id))

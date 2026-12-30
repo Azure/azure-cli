@@ -20,7 +20,9 @@ import requests
 from urllib3 import HTTPResponse
 
 import azure.batch
+from azure.cli.command_modules.batch._client_factory import batch_data_client_factory
 from azure.cli.core.auth.credential_adaptor import CredentialAdaptor
+from azure.cli.core.azclierror import InvalidArgumentValueError
 from azure.cli.core.mock import DummyCli
 from azure.cli.core.util import rmtree_with_retry
 
@@ -132,3 +134,27 @@ class TestBatchDataPlaneAuth(unittest.TestCase):
                 self.assertEqual(run.exit_code, 0)
                 self.assertEqual(run.authorization, ['Bearer fake-token'])
                 self.assertEqual(run.scopes, [(scope,)])
+
+    def test_batch_http_endpoint(self):
+        # The Batch service only answers over https://, so nothing is sent, wherever the endpoint comes from
+        endpoint = ENDPOINT.replace('https://', 'http://')
+        settings = {'account': 'test1', 'access_key': KEY, 'endpoint': endpoint, 'auth_mode': 'shared_key'}
+        for case, command, environ, config in [
+                ('account key', f'batch pool list --account-name test1 --account-key {KEY} '
+                                f'--account-endpoint {endpoint}', None, None),
+                ('token', f'batch pool list --account-name test1 --account-endpoint {endpoint}', None, None),
+                ('environment', 'batch pool list', {'AZURE_BATCH_ACCOUNT': 'test1', 'AZURE_BATCH_ACCESS_KEY': KEY,
+                                                    'AZURE_BATCH_ENDPOINT': endpoint}, None),
+                ('CLI config', 'batch pool list', None, settings)]:
+            with self.subTest(case=case), self.assertLogs('cli.azure.cli.core.azclierror', 'ERROR') as logs:
+                run = self._run(command, environ=environ, config=config)
+
+                self.assertEqual(run.exit_code, 1)
+                self.assertEqual(logs.records[0].getMessage(), 'The Batch account endpoint must start with https://.')
+                self.assertEqual((run.authorization, run.scopes), ([], []))
+
+    def test_batch_http_endpoint_tab_completion(self):
+        # Tab completion of --image makes its client from the saved settings, without validate_client_parameters
+        with self.assertRaises(InvalidArgumentValueError):
+            batch_data_client_factory(DummyCli(), {
+                'account_name': 'test1', 'account_key': KEY, 'account_endpoint': 'http://test1.westus.batch.azure.com'})

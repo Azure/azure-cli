@@ -5,6 +5,7 @@
 
 import importlib
 import inspect
+import os
 import re
 from enum import Enum
 from typing import get_args, get_type_hints
@@ -15,7 +16,7 @@ from azure.cli.command_modules.batch._transformers import batch_transformer
 from azure.cli.command_modules.batch import _parameter_format as pformat
 from azure.cli.command_modules.batch import _validators as validators
 from azure.cli.core import EXCLUDED_PARAMS
-from azure.cli.core.azclierror import RequiredArgumentMissingError
+from azure.cli.core.azclierror import FileOperationError, RequiredArgumentMissingError
 from azure.cli.core.commands import CONFIRM_PARAM_NAME, AzCommandGroup
 from azure.cli.core.util import get_file_json
 from azure.core import MatchConditions
@@ -25,6 +26,8 @@ from knack.introspection import extract_args_from_signature
 
 _CLASS_NAME = re.compile(r"~(.*)")  # Strip model name from class docstring
 _UNDERSCORE_CASE = re.compile('(?!^)([A-Z]+)')  # Convert from CamelCase to underscore_case
+# A device, such as /dev/stdout. On Windows, \\.\C:\folder\file is an ordinary file, not a device.
+_DEVICE_PATH = re.compile(r'\\\\\.\\((?i:pipe)\\)?[^\\/]+' if os.name == 'nt' else r'/dev/(fd/)?[^/]+')
 
 
 def _load_model(name):
@@ -57,6 +60,21 @@ def _join_prefix(prefix, name):
     if prefix.endswith("_update_parameter"):
         return prefix[:-17] + "_" + name
     return prefix + "_" + name
+
+
+def _open_download(path):
+    """Open the file to save a download to. It has to be new, as validators.validate_file_destination requires.
+    :param str path: The destination path.
+    :returns: A binary file object
+    """
+    if _DEVICE_PATH.fullmatch(path):
+        return open(path, 'wb')
+    try:
+        if not os.path.islink(path):  # On Windows, 'x' would create the missing file that a link points to
+            return open(path, 'xb')
+    except FileExistsError:
+        pass
+    raise FileOperationError(f'File {path} already exists.')
 
 
 def _build_prefix(arg, param, path):
@@ -517,7 +535,7 @@ class AzureBatchDataPlaneCommand:
 
             # File download
             if stream_output:
-                with open(stream_output, "wb") as file_handle:
+                with _open_download(stream_output) as file_handle:
                     for data in result:
                         file_handle.write(data)
                 return

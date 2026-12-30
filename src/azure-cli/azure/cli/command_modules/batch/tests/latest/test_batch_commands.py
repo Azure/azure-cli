@@ -4,6 +4,7 @@
 # --------------------------------------------------------------------------------------------
 
 import io
+import itertools
 import json
 import os
 import shlex
@@ -199,15 +200,21 @@ class TestBatchFileDownloadCommand(unittest.TestCase):
                 'batch node file download --pool-id pool1 --node-id node1']
 
     @staticmethod
-    def _invoke(command, destination):
+    def _invoke(command, destination, while_downloading=None):
         args = command.split() + [
             '--file-path', 'wd/path/to/file.txt', '--destination', destination,
             '--account-name', 'test1', '--account-key', 'ZmFrZV9hY29jdW50X2tleQ==',
             '--account-endpoint', 'https://test1.westus.batch.azure.com']
         response = mock.Mock(status_code=200, headers={})
         response.iter_bytes.return_value = iter([b'file content'])
+
+        def run_pipeline(*_, **__):
+            if while_downloading:
+                while_downloading()
+            return mock.Mock(http_response=response)
+
         # Mock the HTTP pipeline, so the real arguments, validators and SDK operation run without a Batch account
-        with mock.patch('azure.core.pipeline.Pipeline.run', return_value=mock.Mock(http_response=response)) as run:
+        with mock.patch('azure.core.pipeline.Pipeline.run', side_effect=run_pipeline) as run:
             try:
                 exit_code = DummyCli().invoke(args)
             except SystemExit as ex:  # argument validation errors exit with code 2
@@ -240,6 +247,76 @@ class TestBatchFileDownloadCommand(unittest.TestCase):
 
                 self.assertEqual(exit_code, 2)
                 run.assert_not_called()
+
+    def _symlink(self, target, link):
+        try:
+            os.symlink(target, link)
+        except OSError as ex:  # On Windows, links need Developer Mode or admin rights
+            self.skipTest(f'Cannot create a link: {ex}')
+
+    def test_batch_file_download_to_link(self):
+        # The missing file that the link points to isn't created, and nothing is downloaded
+        for command in self.commands:
+            with self.subTest(command=command), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                destination, target = os.path.join(folder, 'link.txt'), os.path.join(folder, 'target.txt')
+                self._symlink(target, destination)
+
+                exit_code, run = self._invoke(command, destination)
+
+                self.assertEqual(exit_code, 2)
+                run.assert_not_called()
+                self.assertFalse(os.path.exists(target))
+
+    def test_batch_file_download_when_link_appears(self):
+        # The destination still has to be new when the file is opened
+        for command, content in itertools.product(self.commands, ['other content', None]):
+            with self.subTest(command=command, content=content), \
+                    tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                destination, link, target = (os.path.join(folder, name) for name in ('output.txt', 'link', 'target'))
+                if content:
+                    with open(target, 'w') as f:
+                        f.write(content)
+                self._symlink(target, link)
+
+                exit_code, _ = self._invoke(command, destination, lambda: os.rename(link, destination))
+
+                self.assertEqual(exit_code, 1)
+                if content:
+                    with open(target) as f:
+                        self.assertEqual(f.read(), content)
+                else:
+                    self.assertFalse(os.path.exists(target))
+
+    @unittest.skipUnless(os.name == 'nt', 'Needs Windows paths')
+    def test_batch_file_download_to_windows_namespace_path(self):
+        # \\.\C:\folder\file is an ordinary file, not a device, so it has to be new as well
+        for command in self.commands:
+            with self.subTest(command=command), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                file = os.path.join(os.path.realpath(folder), 'output.txt')
+
+                def create_file():
+                    with open(file, 'w') as f:
+                        f.write('other content')
+
+                exit_code, _ = self._invoke(command, '\\\\.\\' + file, create_file)
+
+                self.assertEqual(exit_code, 1)
+                with open(file) as f:
+                    self.assertEqual(f.read(), 'other content')
+
+    @unittest.skipUnless(os.path.isdir('/dev/fd'), 'Needs /dev/fd')
+    def test_batch_file_download_to_device(self):
+        # Such as --destination /dev/stdout. It exists, but it's written to.
+        for command in self.commands:
+            with self.subTest(command=command):
+                reader, writer = os.pipe()
+                self.addCleanup(os.close, reader)
+                self.addCleanup(os.close, writer)
+
+                exit_code, _ = self._invoke(command, f'/dev/fd/{writer}')
+
+                self.assertEqual(exit_code, 0)
+                self.assertEqual(os.read(reader, 100), b'file content')
 
 
 class TestBatchFileShowCommand(unittest.TestCase):
