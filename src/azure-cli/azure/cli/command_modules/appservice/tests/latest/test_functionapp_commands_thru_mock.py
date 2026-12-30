@@ -2779,3 +2779,49 @@ class TestFlexMigrationCopiedSettingsMocked(_PatchingTestCase):
                                      deployment_storage_setting='DEPLOYMENT_STORAGE_CONNECTION_STRING')
 
         update.assert_called_once_with(mock.ANY, 'rg', 'src-flex', ['OTHER=1'])
+
+
+class TestFunctionappPlanUpdateMocked(unittest.TestCase):
+
+    def _update(self, safe_params=(), sku_name='EP1', tier='ElasticPremium', **kwargs):
+        cmd = _get_test_cmd()
+        cmd.cli_ctx.data['safe_params'] = list(safe_params)
+        SkuDescription, AppServicePlan = cmd.get_models('SkuDescription', 'AppServicePlan')
+        plan = AppServicePlan(location='eastus', maximum_elastic_worker_count=1,
+                              sku=SkuDescription(name=sku_name, tier=tier, capacity=1))
+        with mock.patch.object(custom.logger, 'warning') as warning:
+            result = custom.update_functionapp_app_service_plan(cmd, plan, **kwargs)
+        return result, warning
+
+    def test_max_burst_only_does_not_warn(self):
+        plan, warning = self._update(max_burst='5')
+
+        self.assertEqual(plan.maximum_elastic_worker_count, 5)
+        self.assertEqual((plan.sku.name, plan.sku.capacity), ('EP1', 1))
+        warning.assert_not_called()
+
+    def test_all_options_are_applied(self):
+        plan, warning = self._update(sku='EP2', number_of_workers='3', max_burst='5')
+
+        self.assertEqual(plan.maximum_elastic_worker_count, 5)
+        self.assertEqual((plan.sku.name, plan.sku.tier, plan.sku.capacity), ('EP2', 'ElasticPremium', 3))
+        warning.assert_not_called()
+
+    def test_max_burst_is_checked_against_the_new_sku(self):
+        plan, _ = self._update(sku_name='S1', tier='Standard', sku='EP1', max_burst='5')
+        self.assertEqual(plan.maximum_elastic_worker_count, 5)
+
+        with self.assertRaises(ValidationError):
+            self._update(sku='S1', max_burst='5')
+
+    def test_no_options_warns_once_with_supported_options(self):
+        _, warning = self._update()
+
+        warning.assert_called_once()
+        message = warning.call_args.args[0] % warning.call_args.args[1:]
+        self.assertIn("['--number-of-workers', '--sku', '--max-burst']", message)
+
+    def test_generic_set_does_not_warn(self):
+        _, warning = self._update(safe_params=['--set'])
+
+        warning.assert_not_called()
