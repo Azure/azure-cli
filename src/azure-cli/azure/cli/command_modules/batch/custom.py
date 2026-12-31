@@ -23,7 +23,7 @@ from azure.mgmt.batch.operations import (ApplicationPackageOperations)
 from azure.batch.models import (AffinityInfo, BatchPoolResizeContent, BatchStartTask, BatchTaskConstraints, BatchTask,
                                 BatchTaskGroup, BatchPoolReplaceContent, BatchTaskCreateContent)
 
-from azure.cli.core.azclierror import RequiredArgumentMissingError
+from azure.cli.core.azclierror import AzureResponseError, RequiredArgumentMissingError
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
 from azure.cli.core.profiles import get_sdk, ResourceType
 from azure.cli.core._profile import Profile
@@ -397,6 +397,9 @@ def update_application(client,
 
 def _upload_package_blob(ctx, package_file, url):
     """Upload the location file to storage url provided by autostorage"""
+    if not url.lower().startswith('https://'):
+        raise AzureResponseError('The package was not uploaded: the upload URL from the Batch service does not start '
+                                 'with https://.')
     BlobClient = get_sdk(ctx, ResourceType.DATA_STORAGE_BLOB, '_blob_client#BlobClient')
     blob_client = BlobClient.from_blob_url(url)
     with open(package_file, "rb") as file:
@@ -416,8 +419,8 @@ def create_application_package(cmd, client,
 
     result = client.create(resource_group_name, account_name, application_name, version_name)
 
-    # upload binary as application package
-    logger.info('Uploading %s to storage blob %s...', package_file, result.storage_url)
+    # upload binary as application package; only the blob's address is logged
+    logger.info('Uploading %s to storage blob %s...', package_file, result.storage_url.split('?', 1)[0])
     _upload_package_blob(cmd.cli_ctx, package_file, result.storage_url)
 
     # activate the application package

@@ -6,6 +6,7 @@
 import os
 from knack.log import get_logger
 from knack.util import CLIError
+from azure.cli.core.azclierror import InvalidArgumentValueError
 from azure.cli.core.util import get_file_json
 from urllib.parse import urlsplit
 from azure.batch.models import (DiskEncryptionTarget)
@@ -138,6 +139,18 @@ def resource_file_format(value):
     return {'filePath': file_name, 'httpUrl': http_url}
 
 
+def account_endpoint_format(value):
+    """Batch account endpoint as an https:// URL, the only kind the Batch service supports."""
+    if '://' not in value:
+        value = 'https://' + value
+    if not value.lower().startswith('https://'):
+        raise InvalidArgumentValueError(
+            'The Batch account endpoint must start with https://.',
+            'Check --account-endpoint, the AZURE_BATCH_ENDPOINT environment variable, and the endpoint in the [batch] '
+            'section of the CLI config.')
+    return value.rstrip('/')
+
+
 # COMMAND NAMESPACE VALIDATORS
 
 def validate_required_parameter(cmd, namespace, parser):
@@ -251,7 +264,8 @@ def validate_file_destination(namespace):
         except OSError as exp:
             message = "Directory {} does not exist, and cannot be created: {}"
             raise ValueError(message.format(file_dir, exp))
-    if os.path.isfile(file_path):
+    # A link to a missing file counts too: writing to it would create that file
+    if os.path.isfile(file_path) or (os.path.islink(file_path) and not os.path.exists(file_path)):
         raise ValueError(f"File {file_path} already exists.")
     namespace.destination = file_path
 
@@ -302,10 +316,8 @@ def validate_client_parameters(cmd, namespace):
         namespace.account_endpoint = cmd.cli_ctx.config.get('batch', 'endpoint', None)
 
     # Simple validation for account_endpoint
-    if namespace.account_endpoint and not (namespace.account_endpoint.startswith('https://') or
-                                           namespace.account_endpoint.startswith('http://')):
-        namespace.account_endpoint = 'https://' + namespace.account_endpoint
-        namespace.account_endpoint = namespace.account_endpoint.rstrip('/')
+    if namespace.account_endpoint:
+        namespace.account_endpoint = account_endpoint_format(namespace.account_endpoint)
     # if account name is specified but no key, attempt to query if we use shared key auth
     if namespace.account_name and namespace.account_endpoint and not namespace.account_key:
 

@@ -5,7 +5,9 @@
 
 import importlib
 import inspect
+import os
 import re
+import stat
 from enum import Enum
 from typing import get_args, get_type_hints
 
@@ -15,7 +17,7 @@ from azure.cli.command_modules.batch._transformers import batch_transformer
 from azure.cli.command_modules.batch import _parameter_format as pformat
 from azure.cli.command_modules.batch import _validators as validators
 from azure.cli.core import EXCLUDED_PARAMS
-from azure.cli.core.azclierror import RequiredArgumentMissingError
+from azure.cli.core.azclierror import FileOperationError, RequiredArgumentMissingError
 from azure.cli.core.commands import CONFIRM_PARAM_NAME, AzCommandGroup
 from azure.cli.core.util import get_file_json
 from azure.core import MatchConditions
@@ -57,6 +59,68 @@ def _join_prefix(prefix, name):
     if prefix.endswith("_update_parameter"):
         return prefix[:-17] + "_" + name
     return prefix + "_" + name
+
+
+def _is_device_path(path):
+    """Check whether a path is in a place for devices and pipes, not for ordinary files.
+    :param str path: The path to check.
+    :returns: bool
+    """
+    if os.name == 'nt':
+        # Such as NUL or \\.\pipe\name, but not \\.\C:\folder\file
+        return bool(re.fullmatch(r'[\\/]{2}[.?][\\/]((?i:pipe)[\\/])?[^\\/]+', os.path.abspath(path)))
+    # Such as /dev/stdout, or /proc/self/fd/11, which zsh passes for >(command), but not files in /dev/shm.
+    # /dev/fd/3/file can be in any folder: the one that descriptor 3 has open.
+    folder, name = os.path.split(path)
+    return bool(re.fullmatch(r'/(dev/(?!shm/)|proc/.+/fd/).+', os.path.join(os.path.realpath(folder), name)))
+
+
+def _create_windows_file(name, flags):
+    """An opener for open(name, 'xb') that also fails if name is a link to a missing file, as on Linux and macOS.
+    By default, Windows creates the missing file.
+    :param str name: The path of the file.
+    :param int flags: The flags from open().
+    :returns: A file descriptor
+    """
+    # These modules exist only on Windows
+    import _winapi  # pylint: disable=import-error
+    import msvcrt  # pylint: disable=import-error
+
+    file_share_read_write = 0x00000003
+    create_new = 1
+    file_flag_open_reparse_point = 0x00200000
+    try:
+        handle = _winapi.CreateFile(name, _winapi.GENERIC_WRITE, file_share_read_write, _winapi.NULL,
+                                    create_new, file_flag_open_reparse_point, _winapi.NULL)
+    except OSError as ex:
+        ex.filename = name  # CreateFile leaves it out of the error message
+        raise
+    try:
+        return msvcrt.open_osfhandle(handle, flags)
+    except OSError:
+        _winapi.CloseHandle(handle)
+        raise
+
+
+def _open_download(path):
+    """Open the file to save a download to. Unless it's a device, it has to be new, as
+    validators.validate_file_destination requires.
+    :param str path: The destination path.
+    :returns: A binary file object
+    """
+    if _is_device_path(path):
+        try:
+            # Opened without creating or emptying it, in case it's an ordinary file after all
+            device = open(path, 'wb', opener=lambda name, _: os.open(name, os.O_WRONLY))
+            if not stat.S_ISREG(os.fstat(device.fileno()).st_mode):
+                return device
+            device.close()
+        except FileNotFoundError:
+            pass
+    try:
+        return open(path, 'xb', opener=_create_windows_file if os.name == 'nt' else None)
+    except FileExistsError as ex:
+        raise FileOperationError(f'File {path} already exists.') from ex
 
 
 def _build_prefix(arg, param, path):
@@ -517,7 +581,7 @@ class AzureBatchDataPlaneCommand:
 
             # File download
             if stream_output:
-                with open(stream_output, "wb") as file_handle:
+                with _open_download(stream_output) as file_handle:
                     for data in result:
                         file_handle.write(data)
                 return

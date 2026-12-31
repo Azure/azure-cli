@@ -12,10 +12,12 @@ import time
 import unittest
 from unittest import mock
 
-from azure.mgmt.batch.models import Application, BatchAccount, BatchAccountIdentity, BatchAccountKeys
+from azure.mgmt.batch.models import (Application, ApplicationPackage, BatchAccount, BatchAccountIdentity,
+                                     BatchAccountKeys)
+from azure.cli.core.azclierror import AzureResponseError
 from azure.cli.core.mock import DummyCli
 from azure.cli.core.util import rmtree_with_retry
-from azure.cli.command_modules.batch import _client_factory
+from azure.cli.command_modules.batch import _client_factory, custom
 from azure.cli.testsdk import (
     ScenarioTest, ResourceGroupPreparer, StorageAccountPreparer)
 from azure.cli.testsdk.scenario_tests import AllowLargeResponse
@@ -641,6 +643,41 @@ class TestBatchApplicationRequestBodies(unittest.TestCase):
     def test_batch_application_set_default_version_and_display_name(self):
         self.assertEqual(self._sent(' --default-version 1.0 --display-name app1'),
                          {'properties': {'defaultVersion': '1.0', 'displayName': 'app1'}})
+
+
+class TestBatchApplicationPackageCreate(unittest.TestCase):
+    """Create an application package with the management clients and the blob client mocked."""
+
+    BLOB_URL = 'https://sa.blob.core.windows.net/app-app1/app1-1.0'
+    SAS_TOKEN = '?sv=2025-05-05&sr=b&sp=rw&sig=fakeSignature'
+
+    def setUp(self):
+        self.client = mock.Mock()
+        self.blob_client_class = mock.Mock()
+        for patch in (mock.patch.object(custom, 'get_mgmt_service_client'),
+                      mock.patch.object(custom, 'get_sdk', return_value=self.blob_client_class)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def _create(self, storage_url):
+        self.client.create.return_value = ApplicationPackage({'properties': {'storageUrl': storage_url}})
+        custom.create_application_package(mock.Mock(), self.client, 'rg', 'acc', 'app1', '1.0', __file__)
+
+    def test_batch_application_package_create_log(self):
+        with self.assertLogs(custom.logger, 'INFO') as logs:
+            self._create(self.BLOB_URL + self.SAS_TOKEN)
+
+        # The upload uses the whole URL; the log shows only the blob's address
+        self.blob_client_class.from_blob_url.assert_called_once_with(self.BLOB_URL + self.SAS_TOKEN)
+        self.assertEqual([record.getMessage() for record in logs.records],
+                         [f'Uploading {__file__} to storage blob {self.BLOB_URL}...'])
+
+    def test_batch_application_package_create_http_upload_url(self):
+        with self.assertRaises(AzureResponseError):
+            self._create(self.BLOB_URL.replace('https://', 'http://') + self.SAS_TOKEN)
+
+        self.blob_client_class.from_blob_url.assert_not_called()
+        self.client.activate.assert_not_called()
 
 
 class TestBatchAccountLogin(unittest.TestCase):
