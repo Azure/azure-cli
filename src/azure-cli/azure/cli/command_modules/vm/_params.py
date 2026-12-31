@@ -703,6 +703,7 @@ def load_arguments(self, _):
         c.argument('password', options_list=['--password', '-p'], help='The user password')
 
     with self.argument_context('vm list-skus') as c:
+        c.argument('edge_zone', help='Name of the Extended Zone. Requires --location and cannot be used with --zone.')
         c.argument('size', options_list=['--size', '-s'], help="size name, partial name is accepted")
         c.argument('zone', options_list=['--zone', '-z'], arg_type=get_three_state_flag(), help="show skus supporting availability zones")
         c.argument('show_all', options_list=['--all'], arg_type=get_three_state_flag(),

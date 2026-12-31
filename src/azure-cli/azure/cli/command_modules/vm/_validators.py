@@ -372,6 +372,17 @@ def _get_storage_profile_description(profile):
         return 'create OS disk from community gallery image'
 
 
+def validate_vm_list_skus(namespace):
+    if namespace.edge_zone is None:
+        return
+    if not namespace.edge_zone.strip():
+        raise ArgumentUsageError('--edge-zone must not be empty.')
+    if not namespace.location:
+        raise RequiredArgumentMissingError('--edge-zone requires --location.')
+    if namespace.zone is not None:
+        raise ArgumentUsageError('--edge-zone cannot be used with --zone.')
+
+
 def _validate_location(cmd, namespace, zone_info, size_info):
     if not namespace.location:
         get_default_location_from_resource_group(cmd, namespace)

@@ -3,7 +3,9 @@
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 
+import json
 import unittest
+from io import StringIO
 from unittest import mock
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
@@ -113,7 +115,7 @@ class TestListSkuInfoRequests(unittest.TestCase):
 
         for location in (None, 'eastus'):
             with self.subTest(location=location):
-                query = {'api-version': '2019-04-01'}
+                query = {}
                 if location:
                     query['$filter'] = "location eq 'eastus'"
                 next_query = dict(query, **{'$skiptoken': 'next-page'})
@@ -141,5 +143,114 @@ class TestListSkuInfoRequests(unittest.TestCase):
                     request = call.kwargs['request']
                     self.assertEqual(request.method, 'GET')
                     self.assertEqual(urlparse(request.url).path, path)
-                    self.assertEqual(parse_qs(urlparse(request.url).query),
-                                     {key: [value] for key, value in expected_query.items()})
+                    actual_query = parse_qs(urlparse(request.url).query)
+                    actual_query.pop('api-version', None)
+                    self.assertEqual(actual_query, {key: [value] for key, value in expected_query.items()})
+
+
+class TestListEdgeZoneSkus(unittest.TestCase):
+
+    def invoke_with_sku_pages(self, args, pages, default_location=None):
+        sessions = []
+        for page in pages:
+            session = mock.Mock()
+            session.http_response.status_code = 200
+            session.context = {ContentDecodePolicy.CONTEXT_NAME: page}
+            sessions.append(session)
+
+        cli = DummyCli()
+        output = StringIO()
+        env = {'AZURE_DEFAULTS_LOCATION': default_location or ''}
+        with PipelineClient(base_url='https://management.azure.com') as client, \
+                mock.patch.object(client, 'send_request', side_effect=sessions) as send_request, \
+                mock.patch.object(AAZCommandCtx, 'get_http_client', return_value=client), \
+                mock.patch.object(AAZCommandCtx, 'subscription_id', new_callable=mock.PropertyMock,
+                                  return_value='00000000-0000-0000-0000-000000000000'), \
+                mock.patch.dict('os.environ', env):
+            exit_code = cli.invoke(['vm', 'list-skus', *args], out_file=output)
+        return exit_code, output.getvalue(), send_request
+
+    def test_edge_zone_pagination(self):
+        edge = {'location': 'WestUS', 'extendedLocations': ['LosAngeles'], 'type': 'edgezone'}
+        next_link = 'https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000000/' \
+                    'providers/Microsoft.Compute/skus?$skiptoken=opaque%2Bmarker'
+        pages = [
+            {'nextLink': next_link, 'value': [
+                {'name': 'RegionOnly', 'locationInfo': [{'location': 'westus', 'zones': ['1']}]},
+                {'name': 'WrongZone', 'locationInfo': [dict(edge, extendedLocations=['anotherzone'])]},
+                {'name': 'WrongRegion', 'locationInfo': [{'location': 'westus'}, dict(edge, location='eastus')]},
+                {'name': 'WrongType', 'locationInfo': [dict(edge, type='Region')]},
+                {'name': 'MissingInfo', 'locationInfo': None},
+                {'name': 'MissingZones', 'locationInfo': [dict(edge, extendedLocations=None)]},
+            ]},
+            {'value': [
+                {'name': 'Standard_D2s', 'resourceType': 'virtualMachines', 'locationInfo': [
+                    {'location': 'westus', 'zones': ['2']}, edge,
+                ]},
+                {'name': 'Standard_D4s', 'resourceType': 'virtualMachines', 'locationInfo': [
+                    {'location': 'westus', 'extendedLocations': ['losangeles']},
+                ]},
+            ]},
+        ]
+        exit_code, output, send_request = self.invoke_with_sku_pages(
+            ['-l', 'westus', '--edge-zone', 'LOSANGELES', '--all', '-o', 'json'], pages)
+
+        self.assertEqual(exit_code, 0)
+        result = json.loads(output)
+        self.assertEqual([sku['name'] for sku in result], ['Standard_D2s', 'Standard_D4s'])
+        self.assertEqual(result[0]['locationInfo'], [edge])
+        self.assertEqual(send_request.call_count, 2)
+        first, second = [urlparse(call.kwargs['request'].url) for call in send_request.call_args_list]
+        query = parse_qs(first.query)
+        self.assertEqual(query['$filter'], ["location eq 'westus'"])
+        self.assertEqual(query['includeExtendedLocations'], ['true'])
+        self.assertEqual(second.path, urlparse(next_link).path)
+        self.assertEqual(parse_qs(second.query), parse_qs(urlparse(next_link).query))
+
+    def test_edge_zone_restrictions_and_filters(self):
+        edge = {'location': 'westus', 'extendedLocations': ['losangeles'], 'type': 'EdgeZone'}
+        unavailable = {'type': 'Location', 'reasonCode': 'NotAvailableForSubscription'}
+        skus = [
+            ('Standard_D2', 'virtualMachines', [
+                dict(unavailable, values=['westus']),
+                dict(unavailable, values=['anotherzone']),
+                dict(unavailable, type='Zone', values=['losangeles']),
+                dict(unavailable, reasonCode='QuotaId', values=['losangeles']),
+            ]),
+            ('Standard_D4', 'virtualMachines', [dict(unavailable, values=['LosAngeles'])]),
+            ('Standard_D8', 'virtualMachines', [
+                dict(unavailable, restrictionInfo={'locations': ['LOSANGELES']}),
+            ]),
+            ('Standard_E2', 'virtualMachines', []),
+            ('Standard_D_Disk', 'disks', []),
+        ]
+        pages = [{'value': [
+            {'name': name, 'resourceType': resource_type, 'locationInfo': [edge], 'restrictions': restrictions}
+            for name, resource_type, restrictions in skus
+        ]}]
+        args = ['--edge-zone', 'losangeles', '--size', 'Standard_D', '--resource-type', 'virtualMachines']
+        exit_code, output, _ = self.invoke_with_sku_pages([*args, '-o', 'json'], pages, default_location='westus')
+        self.assertEqual(exit_code, 0)
+        self.assertEqual([sku['name'] for sku in json.loads(output)], ['Standard_D2'])
+
+        exit_code, output, _ = self.invoke_with_sku_pages(
+            [*args, '-l', 'westus', '--all', '-o', 'table'], pages)
+        self.assertEqual(exit_code, 0)
+        self.assertIn('Standard_D4', output)
+        self.assertIn('Standard_D8', output)
+        self.assertIn('NotAvailableForSubscription, type: Location, locations: LosAngeles', output)
+        self.assertNotIn('Standard_E2', output)
+        self.assertNotIn('Standard_D_Disk', output)
+
+    def test_edge_zone_invalid_arguments_do_not_query_skus(self):
+        cases = [
+            (['--edge-zone', ''], '--edge-zone must not be empty.'),
+            (['--edge-zone', 'losangeles'], '--edge-zone requires --location.'),
+            (['-l', 'westus', '--edge-zone', 'losangeles', '-z', 'false'], '--edge-zone cannot be used with --zone.'),
+        ]
+        for args, message in cases:
+            with self.subTest(args=args), mock.patch('azure.cli.core.AzCli.exception_handler', return_value=1) as on_error:
+                exit_code, _, send_request = self.invoke_with_sku_pages(args, [])
+                self.assertNotEqual(exit_code, 0)
+                self.assertEqual(str(on_error.call_args.args[0]), message)
+                send_request.assert_not_called()

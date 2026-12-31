@@ -1736,6 +1736,8 @@ examples:
     text: az vm list-skus -l eastus2 --zone --size standard_ds1
   - name: List availability set related sku information in The West US region.
     text: az vm list-skus -l westus --resource-type availabilitySets
+  - name: List compute resource SKUs in the Los Angeles Extended Zone.
+    text: az vm list-skus -l westus --edge-zone losangeles
 """
 
 helps['vm list-usage'] = """

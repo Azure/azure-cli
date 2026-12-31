@@ -18,9 +18,9 @@ class ListSkus(AAZCommand):
     """
 
     _aaz_info = {
-        "version": "2019-04-01",
+        "version": "2021-07-01",
         "resources": [
-            ["mgmt-plane", "/subscriptions/{}/providers/microsoft.compute/skus", "2019-04-01"],
+            ["mgmt-plane", "/subscriptions/{}/providers/microsoft.compute/skus", "2021-07-01"],
         ]
     }
 
@@ -44,6 +44,10 @@ class ListSkus(AAZCommand):
         _args_schema.filter = AAZStrArg(
             options=["--filter"],
             help="The filter to apply on the operation. Only **location** filter is supported currently.",
+        )
+        _args_schema.include_extended_locations = AAZStrArg(
+            options=["--include-extended-locations"],
+            help="To Include Extended Locations information or not in the response.",
         )
         return cls._args_schema
 
@@ -108,7 +112,10 @@ class ListSkus(AAZCommand):
                     "$filter", self.ctx.args.filter,
                 ),
                 **self.serialize_query_param(
-                    "api-version", "2019-04-01",
+                    "includeExtendedLocations", self.ctx.args.include_extended_locations,
+                ),
+                **self.serialize_query_param(
+                    "api-version", "2021-07-01",
                     required=True,
                 ),
             }
@@ -237,7 +244,14 @@ class ListSkus(AAZCommand):
             location_info.Element = AAZObjectType()
 
             _element = cls._schema_on_200.value.Element.location_info.Element
+            _element.extended_locations = AAZListType(
+                serialized_name="extendedLocations",
+                flags={"read_only": True},
+            )
             _element.location = AAZStrType(
+                flags={"read_only": True},
+            )
+            _element.type = AAZStrType(
                 flags={"read_only": True},
             )
             _element.zone_details = AAZListType(
@@ -248,23 +262,27 @@ class ListSkus(AAZCommand):
                 flags={"read_only": True},
             )
 
+            extended_locations = cls._schema_on_200.value.Element.location_info.Element.extended_locations
+            extended_locations.Element = AAZStrType()
+
             zone_details = cls._schema_on_200.value.Element.location_info.Element.zone_details
             zone_details.Element = AAZObjectType()
 
             _element = cls._schema_on_200.value.Element.location_info.Element.zone_details.Element
+            _element.name = AAZListType(
+                serialized_name="Name",
+                flags={"read_only": True},
+            )
             _element.capabilities = AAZListType(
                 flags={"read_only": True},
             )
-            _element.name = AAZListType(
-                flags={"read_only": True},
-            )
+
+            name = cls._schema_on_200.value.Element.location_info.Element.zone_details.Element.name
+            name.Element = AAZStrType()
 
             capabilities = cls._schema_on_200.value.Element.location_info.Element.zone_details.Element.capabilities
             capabilities.Element = AAZObjectType()
             _ListSkusHelper._build_schema_resource_sku_capabilities_read(capabilities.Element)
-
-            name = cls._schema_on_200.value.Element.location_info.Element.zone_details.Element.name
-            name.Element = AAZStrType()
 
             zones = cls._schema_on_200.value.Element.location_info.Element.zones
             zones.Element = AAZStrType()

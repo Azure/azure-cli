@@ -68,22 +68,32 @@ def transform_sku_for_table_output(skus):
     for k in skus:
         order_dict = OrderedDict()
         order_dict['resourceType'] = k['resourceType']
-        order_dict['locations'] = str(k['locations']) if len(k['locations']) > 1 else k['locations'][0]
+        location_info = k.get('locationInfo') or []
+        locations = k.get('locations') or []
+        if not locations and location_info and location_info[0].get('location'):
+            locations = [location_info[0]['location']]
+        order_dict['locations'] = str(locations) if len(locations) > 1 else next(iter(locations), None)
         order_dict['name'] = k['name']
-        if k.get('locationInfo'):
-            order_dict['zones'] = ','.join(sorted(k['locationInfo'][0].get('zones', [])))
+        if location_info:
+            order_dict['zones'] = ','.join(sorted(location_info[0].get('zones') or []))
         else:
             order_dict['zones'] = 'None'
-        if k['restrictions']:
+        if k.get('restrictions'):
             reasons = []
             for x in k['restrictions']:
-                reason = x['reasonCode']
-                if x['type']:
-                    reason += ', type: ' + x['type']
-                if x['restrictionInfo']['locations']:
-                    reason += ', locations: ' + ','.join(x['restrictionInfo']['locations'])
-                if x['restrictionInfo'].get('zones', None):
-                    reason += ', zones: ' + ','.join(x['restrictionInfo']['zones'])
+                reason = x.get('reasonCode') or 'None'
+                restriction_type = x.get('type')
+                if restriction_type:
+                    reason += ', type: ' + restriction_type
+                info = x.get('restrictionInfo') or {}
+                restricted_locations = info.get('locations')
+                if not restricted_locations and restriction_type == 'Location' and location_info and \
+                        location_info[0].get('extendedLocations'):
+                    restricted_locations = x.get('values')
+                if restricted_locations:
+                    reason += ', locations: ' + ','.join(restricted_locations)
+                if info.get('zones'):
+                    reason += ', zones: ' + ','.join(info['zones'])
                 reasons.append(reason)
             order_dict['restrictions'] = str(reasons) if len(reasons) > 1 else reasons[0]
         else:
