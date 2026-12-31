@@ -204,8 +204,14 @@ def remove_batch_identity(cmd, client, resource_group_name, account_name, mi_sys
 
     client.update(resource_group_name=resource_group_name, account_name=account_name, parameters=parameters)
 
-    return show_batch_identity(cmd=cmd, client=client, resource_group_name=resource_group_name,
-                               account_name=account_name)
+    identity = show_batch_identity(cmd=cmd, client=client, resource_group_name=resource_group_name,
+                                   account_name=account_name)
+    # The user-assigned identity, if the update above didn't remove it and the account still has it
+    kept = batch_account.identity.user_assigned_identities and identity and identity.user_assigned_identities
+    if mi_user_assigned and kept:
+        logger.warning("No user-assigned identity was removed. The account has only '%s'. If you want to remove this "
+                       "one, give only this ID, with the same upper and lower case.", next(iter(kept)))
+    return identity
 
 
 def show_batch_identity(cmd, client, resource_group_name, account_name):

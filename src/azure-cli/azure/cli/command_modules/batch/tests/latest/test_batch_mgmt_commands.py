@@ -594,6 +594,38 @@ class TestBatchAccountRequestBodies(unittest.TestCase):
         getattr(self.client, operation).assert_called_once()
         return getattr(self.client, operation).call_args.kwargs['parameters'].as_dict()
 
+    def test_batch_account_identity_remove_user_assigned(self):
+        first, second = ('/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/'
+                         f'Microsoft.ManagedIdentity/userAssignedIdentities/identity{number}' for number in (1, 2))
+        user = {'type': 'UserAssigned', 'userAssignedIdentities': {first: {}}}
+        system, none = {'type': 'SystemAssigned'}, {'type': 'None'}
+        warning = (f"No user-assigned identity was removed. The account has only '{first}'. If you want to remove "
+                   "this one, give only this ID, with the same upper and lower case.")
+        logger = 'cli.azure.cli.command_modules.batch.custom'
+        # The account's identity, the options, the identity in the update, and the account's identity after it
+        for before, options, sent, after, warned in [
+                (user, f'--user-assigned {second}', user, user, True),
+                (user, f'--user-assigned {first.lower()}', user, user, True),
+                (user, f'--user-assigned {second} {first}', user, user, True),
+                (user, f'--user-assigned {first}', none, none, False),
+                (user, f'--user-assigned {first} {second}', none, none, False),
+                (user, '--user-assigned', none, none, False),
+                (user, '--system-assigned', user, user, False),
+                (system, f'--user-assigned {first}', system, system, False),
+                # Azure's answer isn't up to date yet, or someone else removed the identity
+                (user, f'--user-assigned {first}', none, user, False),
+                (user, f'--user-assigned {second}', user, none, False)]:
+            with self.subTest(before=before['type'], options=options, after=after['type']):
+                self.client.update.reset_mock()
+                self.client.get.side_effect = [
+                    BatchAccount({'location': 'eastus', 'identity': identity}) for identity in (before, after)]
+                with self.assertLogs(logger, 'WARNING') if warned else self.assertNoLogs(logger, 'WARNING') as logs:
+                    self.assertEqual(self._sent(f'batch account identity remove -g rg -n acc --yes {options}',
+                                                'update'), {'identity': sent})
+
+                if warned:
+                    self.assertEqual([record.getMessage() for record in logs.records], [warning])
+
     def test_batch_account_create_without_account_properties(self):
         self.assertEqual(self._sent('batch account create -g rg -n acc -l eastus --no-wait', 'begin_create'),
                          {'location': 'eastus'})
