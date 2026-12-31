@@ -170,6 +170,60 @@ class TestBatchValidators(unittest.TestCase):
         self.assertFalse(hasattr(ns, 'end_range'))
         self.assertEqual(ns.ocp_range, "bytes=11-22")
 
+    def test_batch_validate_client_parameters_saved_endpoint(self):
+        cli = DummyCli(random_config_dir=True)
+        self.addCleanup(cli.env_patch.stop)
+        self.addCleanup(rmtree_with_retry, cli.config.config_dir)
+        environment = {name: value for name, value in os.environ.items() if not name.startswith('AZURE_BATCH_')}
+        endpoint, endpoint_2 = 'https://test1.westus.batch.azure.com', 'https://test2.westus.batch.azure.com'
+        gateway, key = 'https://gateway.contoso.com', 'ZmFrZV9hY29jdW50X2tleQ=='
+        # What `az batch account login` saves for test1, without and with --shared-key-auth
+        login = {'account': 'test1', 'endpoint': endpoint, 'auth_mode': 'aad'}
+        key_login = {**login, 'auth_mode': 'shared_key', 'access_key': key}
+        test1, test2 = {'account_name': 'test1'}, {'account_name': 'test2'}
+        resource_id = '/subscriptions/0/resourceGroups/test1/providers/Microsoft.Batch/batchAccounts/'
+        warning = ("This command goes to Batch account 'test1', not to 'test2', because it uses the endpoint that 'az "
+                   "batch account login' or 'az config' saved. To use 'test2', add its {}, or log in to it with 'az "
+                   "batch account login'.")
+        add_endpoint = "endpoint with '--account-endpoint'"
+        add_both = "endpoint and key with '--account-endpoint' and '--account-key'"
+        logger = 'cli.azure.cli.command_modules.batch._validators'
+        for config, options, environ, used, missing in [
+                (login, test2, {}, endpoint, add_endpoint),
+                (login, {**test2, 'account_key': key}, {}, endpoint, add_endpoint),
+                (login, test2, {'AZURE_BATCH_ACCESS_KEY': key}, endpoint, add_endpoint),
+                (login, test2, {'AZURE_BATCH_ACCOUNT': 'test2'}, endpoint, add_endpoint),
+                (login, {'account_name': resource_id + 'test2'}, {}, endpoint, add_endpoint),
+                (key_login, test2, {}, endpoint, add_both),
+                (key_login, {**test2, 'account_key': key}, {}, endpoint, add_endpoint),
+                # No warning: the command goes to the account in --account-name
+                (login, {'account_name': 'TEST1'}, {}, endpoint, None),
+                (login, {'account_name': resource_id + 'test1'}, {}, endpoint, None),
+                (login, {'account_name': 'test1.westus.batch.azure.com'}, {}, endpoint, None),
+                (login, test1, {'AZURE_BATCH_ACCOUNT': 'test2'}, endpoint, None),
+                ({**login, 'endpoint': endpoint_2}, test2, {}, endpoint_2, None),
+                # No warning: the endpoint is given too, so it isn't the saved one
+                (login, {**test2, 'account_endpoint': endpoint}, {}, endpoint, None),
+                (login, test2, {'AZURE_BATCH_ENDPOINT': endpoint}, endpoint, None),
+                # No warning: the variable can be older than the login
+                (login, {}, {'AZURE_BATCH_ACCOUNT': 'test2'}, endpoint, None),
+                # No warning: this endpoint doesn't show its account
+                ({**login, 'endpoint': gateway}, test2, {}, gateway, None)]:
+            with self.subTest(config=config, options=options, environ=environ):
+                cli.config.remove_option('batch', 'access_key')
+                for name, value in config.items():
+                    cli.config.set_value('batch', name, value)
+                ns = mock.Mock(**{'account_name': None, 'account_key': None, 'account_endpoint': None, **options})
+                with mock.patch.dict(os.environ, {**environment, **environ}, clear=True), \
+                        mock.patch('azure.cli.core._profile.Profile.get_login_credentials',
+                                   return_value=(mock.Mock(), None, None)), \
+                        self.assertLogs(logger, 'WARNING') if missing else self.assertNoLogs(logger, 'WARNING') as logs:
+                    _validators.validate_client_parameters(mock.Mock(cli_ctx=cli), ns)
+
+                if missing:
+                    self.assertEqual([record.getMessage() for record in logs.records], [warning.format(missing)])
+                self.assertEqual(ns.account_endpoint, used)
+
     def test_batch_validate_file_destination(self):
         ns = TestObj()
         _validators.validate_file_destination(ns)
