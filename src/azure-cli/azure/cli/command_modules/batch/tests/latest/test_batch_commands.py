@@ -5,11 +5,13 @@
 
 import io
 import json
+import logging
 import os
 import shlex
 import unittest
 import datetime
 import tempfile
+from types import SimpleNamespace
 from unittest import mock
 from urllib.parse import quote
 
@@ -22,9 +24,11 @@ from azure.batch import models, BatchClient
 from azure.batch._operations._patch import BatchClientOperationsMixin
 from azure.core.credentials import AzureNamedKeyCredential
 
+from azure.cli.core.breaking_change import upcoming_breaking_changes
 from azure.cli.core.mock import DummyCli
 from azure.cli.command_modules.batch import _validators
 from azure.cli.command_modules.batch import _command_type
+from azure.cli.command_modules.batch import custom
 from azure.cli.core.util import rmtree_with_retry
 
 
@@ -833,6 +837,98 @@ class TestBatchTaskCreateCommand(unittest.TestCase):
 
         self.assertEqual(exit_code, 2)
         create_task.assert_not_called()
+
+    # What the second line of the warning about refused tasks says. It's also in the CLI's list of breaking changes
+    REFUSED_TASKS_NOTICE = (
+        "From 2.100.0 (June 2027) on, this command will end with an error and exit code 1 if Azure doesn't add all "
+        "tasks of the list in '--json-file'. Tasks that are already in the job don't count as errors.")
+
+    def _create_list(self, count, refused, options=(), failing_request=None):
+        """Create task1 to task<count> from a list in --json-file, with the HTTP calls mocked. Every task is added,
+        except for those in `refused`, which has the other fields of their results by task ID. Return the exit code,
+        the number of tasks in each request, the number of results on stdout, and the warnings on stderr."""
+        content = [{'id': f'task{number}', 'commandLine': 'hostname'} for number in range(1, count + 1)]
+        requests, sent, results = [], [], []
+
+        def send(request, **_):
+            tasks = json.loads(request.content)['value']
+            requests.append(len(tasks))
+            sent.extend(tasks)
+            if len(requests) == failing_request:
+                raise ConnectionError('No connection')
+            answer = [{'taskId': task['id'], **refused.get(task['id'], {'status': 'Success'})} for task in tasks]
+            results.extend(answer)
+            return mock.Mock(http_response=mock.Mock(status_code=200, headers={}, json=lambda: {'value': answer}))
+
+        cli = DummyCli(random_config_dir=True)
+        self.addCleanup(cli.env_patch.stop)
+        self.addCleanup(rmtree_with_retry, cli.config.config_dir)
+        path = os.path.join(cli.config.config_dir, 'tasks.json')
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(content, f)
+        stdout = io.StringIO()
+        # The CLI sets up the log handlers that print its warnings only if there are none yet, such as pytest's
+        with mock.patch.multiple(logging.root, handlers=[], level=logging.WARNING), \
+                mock.patch.multiple(logging.getLogger('cli'), handlers=[], level=logging.NOTSET, propagate=True), \
+                mock.patch.multiple(logging.getLogger('azure'), handlers=[], level=logging.NOTSET, propagate=True), \
+                mock.patch.object(cli, 'only_show_errors', False), \
+                mock.patch('azure.core.pipeline.Pipeline.run', side_effect=send), \
+                mock.patch('sys.stdout', new_callable=io.StringIO) as other_stdout, \
+                mock.patch('sys.stderr', new_callable=io.StringIO) as stderr:
+            exit_code = cli.invoke([
+                'batch', 'task', 'create', '--job-id', 'job1', '--json-file', path, '--account-name', 'test1',
+                '--account-key', 'ZmFrZV9hY29jdW50X2tleQ==', '--account-endpoint',
+                'https://test1.westus.batch.azure.com', '-o', 'json', *options], out_file=stdout)
+        printed = json.loads(stdout.getvalue() or '[]')
+        self.assertEqual(printed, results if printed else [])
+        self.assertEqual(other_stdout.getvalue(), '')
+        self.assertCountEqual(sent, content)
+        warnings = [line for line in stderr.getvalue().splitlines() if "n't add" in line]
+        return exit_code, requests, len(printed), warnings
+
+    def test_batch_task_create_warns_about_refused_tasks(self):
+        """A warning names the tasks of a list that Azure refuses. The requests, the output and the exit code stay."""
+        missing = {'status': 'ClientError', 'error': {'code': 'MissingRequiredProperty'}}
+        completed = {'status': 'ClientError', 'error': {'code': 'JobCompleted'}}
+        exists = {'status': 'ClientError', 'error': {'code': 'TaskExists'}}
+        timeout = {'status': 'ServerError', 'error': {'code': 'OperationTimedOut'}}
+        one = "1 of 2 tasks: 'task2' (MissingRequiredProperty)"
+        for count, refused, more, exit_code, requests, printed, named in [
+                (2, {}, {}, 0, [2], 2, None),
+                (2, {'task2': missing}, {}, 0, [2], 2, one),
+                (2, {'task2': missing}, {'options': ['-o', 'none']}, 0, [2], 0, one),
+                (2, {'task2': missing}, {'options': ['--only-show-errors']}, 0, [2], 2, None),
+                (4, {f'task{number}': completed for number in range(1, 5)}, {}, 0, [4], 4,
+                 "4 of 4 tasks: 'task1' (JobCompleted), 'task2' (JobCompleted), 'task3' (JobCompleted) and 1 more"),
+                # Tasks that are already in the job don't count
+                (2, {'task1': exists, 'task2': exists}, {}, 0, [2], 2, None),
+                (3, {'task1': exists, 'task3': timeout}, {}, 0, [3], 3, "1 of 3 tasks: 'task3' (OperationTimedOut)"),
+                # More than 100 tasks: a warning for all requests, in the order of the file. None if a request fails
+                (150, {'task7': missing, 'task120': timeout, 'task150': timeout}, {}, 0, [100, 50], 150,
+                 "3 of 150 tasks: 'task7' (MissingRequiredProperty), 'task120' (OperationTimedOut), 'task150' "
+                 "(OperationTimedOut)"),
+                (150, {'task7': missing}, {'failing_request': 2}, 1, [100, 50], 0, None),
+                # An odd answer doesn't stop the command
+                (2, {'task2': {'status': 'ClientError'}}, {}, 0, [2], 2, "1 of 2 tasks: 'task2'"),
+                (2, {'task2': {'status': 'ClientError', 'error': 'No.', 'taskId': None}}, {}, 0, [2], 2,
+                 "1 of 2 tasks: 'None'"),
+                (2, {'task2': {'status': 'Unknown', 'error': {'code': 'JobCompleted'}}}, {}, 0, [2], 2, None)]:
+            with self.subTest(count=count, refused=refused, **more):
+                warnings = [f"WARNING: Azure didn't add {named}. For details, see 'error' in the JSON output.",
+                            f'WARNING: {self.REFUSED_TASKS_NOTICE}'] if named else []
+                self.assertEqual(self._create_list(count, refused, **more), (exit_code, requests, printed, warnings))
+
+        # A fixed version number: the CLI's list skips dates by default, and the next window can move
+        self.assertEqual([(change.message, str(change.target_version))
+                          for change in upcoming_breaking_changes['batch task create.refusedtasks']],
+                         [(self.REFUSED_TASKS_NOTICE, 'in 2.100.0')])
+
+    def test_batch_task_create_refused_task_spellings(self):
+        # Batch answers 'ClientError', but its REST reference has 'clienterror'
+        for status in ['ClientError', 'clienterror', 'ServerError', 'servererror']:
+            with self.subTest(status=status), self.assertLogs('cli.azure.cli.command_modules.batch.custom', 'WARNING'):
+                custom._warn_refused_tasks([{'id': 'task1'}], [
+                    SimpleNamespace(task_id='task1', status=status, error=None)])
 
 
 class TestBatchDurationOptions(unittest.TestCase):
