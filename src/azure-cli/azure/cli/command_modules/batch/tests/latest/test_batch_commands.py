@@ -794,6 +794,16 @@ class TestBatchLoader(unittest.TestCase):  # pylint: disable=protected-access
         # self.assertIsNotNone(option.choices)
         # self.assertFalse([a for a in option.choices if "'" in a])
 
+    def test_batch_requeued_argument_dependencies(self):
+        # An argument is queued again when another object's field has the same name, such as the ID of a job or a job
+        # schedule and of its job manager task. What its object requires must stay the same.
+        for command, handler in [(self.command_job, BatchClient.create_job),
+                                 (self.command_conflicts, BatchClient.create_job_schedule)]:
+            command._load_transformed_arguments(handler)
+            for name, details in command.parser:
+                for dependency in details['dependencies']:
+                    self.assertEqual(dependency.rpartition('.')[0], details['path'], name)
+
 
 class TestBatchTaskCreateCommand(unittest.TestCase):
 

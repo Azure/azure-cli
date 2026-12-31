@@ -685,6 +685,8 @@ class AzureBatchDataPlaneCommand:
             existing = self.parser.dequeue_argument(arg)
             existing['name'] = _build_prefix(arg, existing['root'], existing['path'])
             existing['options']['options_list'] = [arg_name(existing['name'])]
+            # The dependencies already have their path, and queue_argument adds it
+            existing['dependencies'] = [dep.removeprefix(existing['path'] + '.') for dep in existing['dependencies']]
             self.parser.queue_argument(**existing)
             new = _build_prefix(arg, param, path)
             options['options_list'] = [arg_name(new)]
