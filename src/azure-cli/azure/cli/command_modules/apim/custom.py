@@ -273,10 +273,10 @@ def apim_api_schema_list(client, resource_group_name, api_id, service_name,
                          top=None, skip=None):
     """Get the schema configuration at the API level. """
 
-    return client.api_schema.list_by_api(resource_group_name,
-                                         service_name, api_id,
-                                         filter=filter_display_name,
-                                         skip=skip, top=top)
+    return _take_top(client.api_schema.list_by_api(resource_group_name,
+                                                   service_name, api_id,
+                                                   filter=filter_display_name,
+                                                   skip=skip, top=top), top)
 
 
 # API Operations
@@ -356,7 +356,16 @@ def apim_api_list(client, resource_group_name, service_name, filter_display_name
     if filter_display_name is not None:
         filter_display_name = "properties/displayName eq '%s'" % filter_display_name
 
-    return client.api.list_by_service(resource_group_name, service_name, filter=filter_display_name, skip=skip, top=top)
+    return _take_top(client.api.list_by_service(resource_group_name, service_name, filter=filter_display_name,
+                                                skip=skip, top=top), top)
+
+
+def _take_top(items, top):
+    """`$top` only sizes the first page and the pager follows the nextLink APIM returns, so stop after `top` items."""
+    if top is None:
+        return items
+    import itertools
+    return list(itertools.islice(items, top))
 
 
 def apim_api_delete(
