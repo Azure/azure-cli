@@ -98,8 +98,8 @@ def load_arguments(self, _):
         c.argument('encryption_key_identifier', help='Part of the encryption configuration for the Batch account. Full path to the versioned secret. Example: `https://mykeyvault.vault.azure.net/keys/testkey/6e34a81fef704045975661e297a4c053`.')
 
     with self.argument_context('batch account identity assign') as c:
-        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group. If not specified will display currently set account.')
-        c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the batch account to show. If not specified will display currently set account.')
+        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group.')
+        c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the Batch account.')
         c.argument('mi_system_assigned', options_list=['--system-assigned'], action='store_true',
                    arg_group='Managed Identity', help='Provide this flag to use system assigned identity for batch accounts. '
                    'Check out help for more examples')
@@ -108,51 +108,51 @@ def load_arguments(self, _):
                    'Check out help for more examples')
 
     with self.argument_context('batch account identity remove') as c:
-        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group. If not specified will display currently set account.')
-        c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the batch account to show. If not specified will display currently set account.')
+        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group.')
+        c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the Batch account.')
         c.argument('mi_system_assigned', options_list=['--system-assigned'], action='store_true',
-                   arg_group='Managed Identity', help='Provide this flag to use system assigned identity for batch accounts. '
+                   arg_group='Managed Identity', help='Provide this flag to remove the system assigned identity from the batch account. '
                    'Check out help for more examples')
         c.argument('mi_user_assigned', options_list=['--user-assigned'], nargs='*',
-                   arg_group='Managed Identity', help='User Assigned Identity ids to be used for batch account. '
-                   'Check out help for more examples')
+                   arg_group='Managed Identity', help='User Assigned Identity id to remove from the batch account, which can have only one. '
+                   'Use this option without an id to remove the one it has. Check out help for more examples')
 
     with self.argument_context('batch account identity show') as c:
-        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group. If not specified will display currently set account.')
-        c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the batch account to show. If not specified will display currently set account.')
+        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group.')
+        c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the Batch account.')
 
     with self.argument_context('batch account network-profile show') as c:
-        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group. If not specified will display currently set account.')
+        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group.')
         c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the batch account to show. If not specified will display currently set account.')
 
     with self.argument_context('batch account network-profile set') as c:
-        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group. If not specified will display currently set account.')
-        c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the batch account to show. If not specified will display currently set account.')
+        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group.')
+        c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the Batch account. Required.')
         c.argument('profile', arg_type=profile_param_type)
         c.argument('default_action', help="Default action for endpoint access. It is only applicable when publicNetworkAccess is enabled. Possible values include: 'Allow', 'Deny'", arg_type=get_enum_type(EndpointAccessDefaultAction))
 
     with self.argument_context('batch account network-profile network-rule list') as c:
-        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group. If not specified will display currently set account.')
+        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group.')
         c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the batch account to show. If not specified will display currently set account.')
 
     with self.argument_context('batch account network-profile network-rule add') as c:
-        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group. If not specified will display currently set account.')
-        c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the batch account to show. If not specified will display currently set account.')
+        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group.')
+        c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the Batch account. Required.')
         c.argument('profile', arg_type=profile_param_type)
         c.argument('ip_address', help='IPv4 address or CIDR range.')
 
     with self.argument_context('batch account network-profile network-rule delete') as c:
-        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group. If not specified will display currently set account.')
-        c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the batch account to show. If not specified will display currently set account.')
+        c.argument('resource_group_name', resource_group_name_type, help='Name of the resource group.')
+        c.argument('account_name', batch_name_type, options_list=('--name', '-n'), help='Name of the Batch account. Required.')
         c.argument('profile', arg_type=profile_param_type)
         c.argument('ip_address', help='IPv4 address or CIDR range.')
 
     with self.argument_context('batch account keys renew') as c:
         c.argument('resource_group_name', resource_group_name_type,
-                   help='Name of the resource group. If not specified will display currently set account.',
+                   help='Name of the resource group. Required unless a default group is set.',
                    required=False)
         c.argument('account_name', batch_name_type, options_list=('--name', '-n'),
-                   help='Name of the batch account to show. If not specified will display currently set account.',
+                   help='Name of the Batch account. Required.',
                    required=False)
         c.argument('key_name', arg_type=get_enum_type(AccountKeyType), help='Name of the batch account key.')
 
@@ -195,8 +195,8 @@ def load_arguments(self, _):
 
     # TODO: Refactor so the help text can be extracted automatically
     with self.argument_context('batch pool resize') as c:
-        c.argument('if_modified_since', help='The operation will be performed only if the resource has been modified since the specified timestamp.', type=datetime_format, arg_group='Pre-condition and Query')
-        c.argument('if_unmodified_since', help='The operation will not be performed only if the resource has been modified since the specified timestamp.', type=datetime_format, arg_group='Pre-condition and Query')
+        c.argument('if_modified_since', help='The operation will be performed only if the resource has been modified since the specified timestamp. Ignored with --abort.', type=datetime_format, arg_group='Pre-condition and Query')
+        c.argument('if_unmodified_since', help='The operation will be performed only if the resource has not been modified since the specified timestamp. Ignored with --abort.', type=datetime_format, arg_group='Pre-condition and Query')
         c.argument('if_match', help='The operation will be performed only if the resource\'s current ETag exactly matches the specified value.', arg_group='Pre-condition and Query')
         c.argument('if_none_match', help='The operation will not be performed only if the resource\'s current ETag exactly matches the specified value.', arg_group='Pre-condition and Query')
         c.argument('pool_id', help='The ID of the pool.')
@@ -213,7 +213,7 @@ def load_arguments(self, _):
     with self.argument_context('batch pool reset') as c:
         c.argument('json_file', type=file_type, help='The file containing pool update properties parameter specification in JSON(formatted to match REST API request body). If this parameter is specified, all \'Pool Update Properties Parameter Arguments\' are ignored.', validator=validate_json_file, completer=FilesCompleter())
         c.argument('pool_id', help='The ID of the pool to update.')
-        c.argument('application_package_references', nargs='+', type=batch_application_package_reference_format, arg_group='Pool', help='Required. The list replaces any existing Application Package '
+        c.argument('application_package_references', nargs='+', type=batch_application_package_reference_format, arg_group='Pool', help='The list replaces any existing Application Package '
                                                                                                                                         'references on the Pool. Changes to Application Package '
                                                                                                                                         'references affect all new Compute Nodes joining the Pool, '
                                                                                                                                         'but do not affect Compute Nodes that are already in the Pool '
@@ -222,14 +222,14 @@ def load_arguments(self, _):
                                                                                                                                         'omitted, or if you specify an empty collection, any existing '
                                                                                                                                         'Application Packages references are removed from the Pool. A '
                                                                                                                                         'maximum of 10 references may be specified on a given Pool.')
-        c.argument('metadata', nargs='+', type=metadata_item_format, arg_group='Pool', help='Required. This list replaces any existing metadata'
-                                                                                            'configured on the Pool. If omitted, or if you specify an'
-                                                                                            'empty collection, any existing metadata is removed from the'
+        c.argument('metadata', nargs='+', type=metadata_item_format, arg_group='Pool', help='This list replaces any existing metadata '
+                                                                                            'configured on the Pool. If omitted, or if you specify an '
+                                                                                            'empty collection, any existing metadata is removed from the '
                                                                                             'Pool.')
         c.argument('start_task_command_line', arg_group='Pool: Start Task',
                    help='The command line of the start task. The command line does not run under a shell, and therefore cannot take advantage of shell features such as environment variable expansion. If you want to take advantage of such features, you should invoke the shell in the command line, for example using "cmd /c MyCommand" in Windows or "/bin/sh -c MyCommand" in Linux.')
         c.argument('start_task_wait_for_success', action='store_true', arg_group='Pool: Start Task',
-                   help='Whether the Batch service should wait for the start task to complete successfully (that is, to exit with exit code 0) before scheduling any tasks on the compute node. True if flag present, otherwise defaults to False.')
+                   help='Whether the Batch service should wait for the start task to complete successfully (that is, to exit with exit code 0) before scheduling any tasks on the compute node. The default is true. True if flag present.')
         c.argument('start_task_max_task_retry_count', arg_group='Pool: Start Task',
                    help='The maximum number of times the task may be retried.')
         c.argument('start_task_resource_files', nargs='+', type=resource_file_format, arg_group='Pool: Start Task',
@@ -268,6 +268,24 @@ def load_arguments(self, _):
         with self.argument_context(f'batch {command}') as c:
             c.argument('account_name', help='The name of the Batch account. Required.')
 
+    # The azure-batch docstrings describe these for another operation (such as delete for download); keep the help they had
+    for command, name, text in [
+            ('node delete', 'pool_id', 'The ID of the Pool from which you want to remove Compute Nodes. Required.'),
+            ('node file download', 'node_id', 'The ID of the Compute Node that contains the file. Required.'),
+            ('node file download', 'file_path', 'The path to the Compute Node file that you want to get the content of. Required.'),
+            ('node file show', 'node_id', 'The ID of the Compute Node that contains the file. Required.'),
+            ('node file show', 'file_path', 'The path to the Compute Node file that you want to get the properties of. Required.'),
+            ('node service-logs upload', 'node_id', 'The ID of the Compute Node from which you want to upload the Azure Batch service log files. Required.'),
+            ('pool autoscale enable', 'pool_id', 'The ID of the Pool on which to enable automatic scaling. Required.'),
+            ('pool delete', 'pool_id', 'The ID of the Pool to delete. Required.'),
+            ('pool set', 'pool_id', 'The ID of the Pool to update. Required.'),
+            ('task file delete', 'task_id', 'The ID of the Task whose file you want to delete. Required.'),
+            ('task file delete', 'file_path', 'The path to the Task file or directory that you want to delete. Required.'),
+            ('task file show', 'task_id', 'The ID of the Task whose file you want to get the properties of. Required.'),
+            ('task file show', 'file_path', 'The path to the Task file that you want to get the properties of. Required.')]:
+        with self.argument_context(f'batch {command}') as c:
+            c.argument(name, help=text)
+
     for command in [
         'pool delete', 'pool show', 'pool set', 'pool autoscale enable',
         'job delete', 'job show', 'job reset', 'job set', 'job disable', 'job enable', 'job stop',
@@ -291,7 +309,7 @@ def load_arguments(self, _):
                          'does not match the value specified by the client.')
             c.extra('if_unmodified_since', arg_group='Pre-condition and Query', type=datetime_format,
                     help='A timestamp indicating the last modified time of the resource known to the client. '
-                         'The operation will be performed only if the resource on the service has been modified '
+                         'The operation will be performed only if the resource on the service has not been modified '
                          'since the specified time.')
 
     for command in ['pool node-counts list', 'pool supported-images list', 'job list', 'pool list', 'job-schedule list', 'task list', 'job prep-release-status list', 'node list', 'node file list', 'task file list', 'pool usage-metrics list']:
@@ -327,12 +345,12 @@ def load_arguments(self, _):
 
     with self.argument_context('batch task reset') as c:
         c.argument('if_modified_since', help='The operation will be performed only if the resource has been modified since the specified timestamp.', type=datetime_format, arg_group='Pre-condition and Query')
-        c.argument('if_unmodified_since', help='The operation will not be performed only if the resource has been modified since the specified timestamp.', type=datetime_format, arg_group='Pre-condition and Query')
+        c.argument('if_unmodified_since', help='The operation will be performed only if the resource has not been modified since the specified timestamp.', type=datetime_format, arg_group='Pre-condition and Query')
         c.argument('if_match', help='The operation will be performed only if the resource\'s current ETag exactly matches the specified value.', arg_group='Pre-condition and Query')
         c.argument('if_none_match', help='The operation will not be performed only if the resource\'s current ETag exactly matches the specified value.', arg_group='Pre-condition and Query')
         c.argument('job_id', help='The ID of the Job containing the Task.', required=True)
         c.argument('task_id', help='The ID of the Task to update.', required=True)
-        c.argument('json_file', type=file_type, help='The file containing pool update properties parameter specification in JSON(formatted to match REST API request body). If this parameter is specified, all \'Pool Update Properties Parameter Arguments\' are ignored.', validator=validate_json_file, completer=FilesCompleter())
+        c.argument('json_file', type=file_type, help='The file containing the task specification in JSON (formatted to match REST API request body). If this parameter is specified, all \'Constraints Arguments\' are ignored.', validator=validate_json_file, completer=FilesCompleter())
         c.argument('max_task_retry_count', arg_group='Constraints',
                    help='The maximum number of times the Task may be retried. The Batch service '
                         'retries a Task if its exit code is nonzero. Note that this value '
@@ -383,7 +401,7 @@ def load_arguments(self, _):
                          'since the specified time.',)
             c.extra('if_unmodified_since', arg_group='Pre-condition and Query', type=datetime_format,
                     help='A timestamp indicating the last modified time of the resource known to the client. '
-                         'The operation will be performed only if the resource on the service has been modified '
+                         'The operation will be performed only if the resource on the service has not been modified '
                          'since the specified time.')
 
     with self.argument_context('batch pool create') as c:
@@ -436,14 +454,14 @@ def load_arguments(self, _):
         c.argument('rollback_failed_instances_on_policy_breach', arg_type=get_three_state_flag())
 
     with self.argument_context('batch task create') as c:
-        c.argument('json_file', type=file_type, help='The file containing the task(s) to create in JSON(formatted to match REST API request body). When submitting multiple tasks, accepts either an array of tasks or a TaskAddCollectionParamater. If this parameter is specified, all other parameters are ignored.', validator=validate_json_file, completer=FilesCompleter())
+        c.argument('json_file', type=file_type, help='The file containing the task(s) to create in JSON (formatted to match REST API request body). Accepts one task or an array of tasks. If this parameter is specified, all other task parameters are ignored.', validator=validate_json_file, completer=FilesCompleter())
         c.argument('application_package_references', nargs='+', help='The space-separated list of IDs specifying the application packages to be installed. Space-separated application IDs with optional version in \'id[#version]\' format.', type=batch_application_package_reference_format)
         c.argument('job_id', help='The ID of the job containing the task.')
         c.argument('task_id', help='The ID of the task.')
         c.argument('command_line', help='The command line of the task. The command line does not run under a shell, and therefore cannot take advantage of shell features such as environment variable expansion. If you want to take advantage of such features, you should invoke the shell in the command line, for example using "cmd /c MyCommand" in Windows or "/bin/sh -c MyCommand" in Linux.')
         c.argument('environment_settings', nargs='+', help='A list of environment variable settings for the task. Space-separated values in \'key=value\' format.', type=environment_setting_format)
         c.argument('resource_files', nargs='+', help='A list of files that the Batch service will download to the compute node before running the command line. Space-separated resource references in filename=httpurl format, with httpurl being any HTTP url with public access or a SAS url with read access.', type=resource_file_format)
-        c.argument('affinity_id', help='Required. You can pass the affinityId of a Node to indicate '
+        c.argument('affinity_id', help='You can pass the affinityId of a Node to indicate '
                                        'that this Task needs to run on that Compute Node. Note that '
                                        'this is just a soft affinity. If the target Compute Node is '
                                        'busy or unavailable at the time the Task is scheduled, then '
@@ -469,8 +487,9 @@ def load_arguments(self, _):
     for item in ['batch pool resize', 'batch pool reset', 'batch job list', 'batch task create', 'batch task reset']:
         with self.argument_context(item) as c:
             c.extra('account_name', arg_group='Batch Account', validator=validate_client_parameters,
-                    help='The Batch account name. Only needed Alternatively, set by environment variable: AZURE_BATCH_ACCOUNT')
+                    help='The Batch account name. Alternatively, set by environment variable: AZURE_BATCH_ACCOUNT')
             c.extra('account_key', arg_group='Batch Account',
-                    help='The Batch account key. Alternatively, set by environment variable: AZURE_BATCH_ACCESS_KEY')
+                    help='The Batch account key. Alternatively, set by environment variable: AZURE_BATCH_ACCESS_KEY. '
+                         "Ignored after 'az batch account login' without --shared-key-auth")
             c.extra('account_endpoint', arg_group='Batch Account',
                     help='Batch service endpoint. Alternatively, set by environment variable: AZURE_BATCH_ENDPOINT')

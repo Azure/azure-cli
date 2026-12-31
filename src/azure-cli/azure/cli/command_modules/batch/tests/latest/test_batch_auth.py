@@ -112,6 +112,20 @@ class TestBatchDataPlaneAuth(unittest.TestCase):
         self.assert_account_key(self._run('batch pool list', config={
             'account': 'test1', 'access_key': KEY, 'endpoint': ENDPOINT, 'auth_mode': 'shared_key'}))
 
+    def test_batch_account_key_ignored_after_microsoft_entra_id_login(self):
+        # The settings `az batch account login` saves without --shared-key-auth
+        config = {'account': 'test1', 'endpoint': ENDPOINT, 'auth_mode': 'aad'}
+        for options, environ in [(f' --account-key {KEY}', {}), ('', {'AZURE_BATCH_ACCESS_KEY': KEY})]:
+            with self.subTest(options=options, environ=environ):
+                run = self._run('batch pool list' + options, environ=environ, config=config)
+
+                self.assertEqual(run.exit_code, 0)
+                self.assertEqual(run.authorization, ['Bearer fake-token'])
+
+        # As the help of `az batch account login` says, this uses the key
+        self.assert_account_key(self._run(
+            f'batch pool list --account-key {KEY}', environ={'AZURE_BATCH_AUTH_MODE': 'shared_key'}, config=config))
+
     def test_batch_microsoft_entra_id_token(self):
         run = self._run(f'batch pool list --account-name test1 --account-endpoint {ENDPOINT}')
 

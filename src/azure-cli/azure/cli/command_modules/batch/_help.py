@@ -51,6 +51,9 @@ short-summary: List the Batch accounts associated with a subscription or resourc
 helps['batch account login'] = """
 type: command
 short-summary: Log in to a Batch account through Azure Active Directory or Shared Key authentication.
+long-summary: >
+    After a login without --shared-key-auth, later 'az batch' commands ignore --account-key and AZURE_BATCH_ACCESS_KEY.
+    To use a key, log in with --shared-key-auth, or set the environment variable AZURE_BATCH_AUTH_MODE to shared_key.
 """
 
 helps['batch account set'] = """
@@ -299,12 +302,12 @@ examples:
 
 helps['batch job list'] = """
 type: command
-short-summary: List all of the jobs or job schedule in a Batch account.
+short-summary: List all of the jobs in a Batch account or job schedule.
 examples:
   - name: List all of the jobs in a Batch account
     text: >
         az batch job list
-  - name: List all of the job schedule in a Batch account
+  - name: List all of the jobs in a job schedule
     text: >
         az batch job list --job-schedule-id jobschedule1
 """
