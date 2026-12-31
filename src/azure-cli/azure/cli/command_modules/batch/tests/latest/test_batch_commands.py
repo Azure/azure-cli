@@ -278,7 +278,9 @@ class TestBatchFileDownloadCommand(unittest.TestCase):
                         f.write(content)
                 self._symlink(target, link)
 
-                exit_code, _ = self._invoke(command, destination, lambda: os.rename(link, destination))
+                # Creating the file fails by itself, without a separate check for links
+                with mock.patch('os.path.islink', return_value=False):
+                    exit_code, _ = self._invoke(command, destination, lambda: os.rename(link, destination))
 
                 self.assertEqual(exit_code, 1)
                 if content:
@@ -308,7 +310,11 @@ class TestBatchFileDownloadCommand(unittest.TestCase):
     @unittest.skipUnless(os.path.isdir('/dev/fd'), 'Needs /dev/fd')
     def test_batch_file_download_to_device(self):
         # Such as --destination /dev/stdout, or >(command) in bash and zsh. It exists, but it's written to.
-        folders = [folder for folder in ('/dev/fd', '//dev//fd', '/proc/self/fd') if os.path.isdir(folder)]
+        folders = ['/dev/fd', '//dev//fd']
+        if os.path.isdir('/proc/self/fd'):  # Linux
+            fd_folder = os.open('/dev/fd', os.O_RDONLY)
+            self.addCleanup(os.close, fd_folder)
+            folders += ['/proc/self/fd', f'/dev/fd/{fd_folder}']
         for command, folder in itertools.product(self.commands, folders):
             with self.subTest(command=command, folder=folder):
                 reader, writer = os.pipe()
@@ -319,6 +325,20 @@ class TestBatchFileDownloadCommand(unittest.TestCase):
 
                 self.assertEqual(exit_code, 0)
                 self.assertEqual(os.read(reader, 100), b'file content')
+
+    @unittest.skipUnless(os.path.isdir('/dev/shm'), 'Needs /dev/shm')
+    def test_batch_file_download_to_shared_memory_folder(self):
+        # /dev/shm is for ordinary files, so the destination has to be new there, also when it's given as /dev/fd/N/file
+        for command in self.commands:
+            with self.subTest(command=command), tempfile.TemporaryDirectory(dir='/dev/shm') as folder:
+                self._symlink(os.devnull, os.path.join(folder, 'output.txt'))
+                folder_fd = os.open(folder, os.O_RDONLY)
+                self.addCleanup(os.close, folder_fd)
+
+                for destination in (f'{folder}/output.txt', f'/dev/fd/{folder_fd}/output.txt'):
+                    exit_code, _ = self._invoke(command, destination)
+
+                    self.assertEqual(exit_code, 1, destination)
 
     @unittest.skipUnless(os.path.isdir('/dev/fd'), 'Needs /dev/fd')
     def test_batch_file_download_when_device_becomes_file(self):
