@@ -289,18 +289,22 @@ def validate_pool_settings(namespace, _):
 
 
 def _warn_other_account(namespace, key_given):
-    """Warn if the saved endpoint belongs to another account than --account-name. The request stays the same."""
+    """Warn if the saved endpoint belongs to another account than --account-name, which will be an error (see
+    _breaking_change.py). The request stays the same."""
+    from azure.cli.command_modules.batch._breaking_change import TARGET_TEXT
     # An account's endpoint is https://<account>.<region>.batch.azure.com, or ends differently in other clouds. No
     # urlsplit here: it raises an error for some invalid endpoints, and a warning shouldn't stop the command.
     account, _, domain = namespace.account_endpoint.lower().split('://')[-1].split('/')[0].partition('.')
-    # With Microsoft Entra ID, the name isn't sent, so the account's resource ID or host name works as well
-    name = namespace.account_name.rstrip('/').split('/')[-1].split('.')[0]
+    # With Microsoft Entra ID, the name isn't sent, so the account's resource ID or host name works as well, and so does
+    # a name with spaces, line ends or quotes around it
+    name = namespace.account_name.strip(' \t\r\n\'"/').split('/')[-1].split('.')[0]
     if '.batch.' in domain and account != name.lower():
         missing = ("endpoint and key with '--account-endpoint' and '--account-key'"
                    if namespace.account_key and not key_given else "endpoint with '--account-endpoint'")
         logger.warning("This command goes to Batch account '%s', not to '%s', because it uses the endpoint that 'az "
-                       "batch account login' or 'az config' saved. To use '%s', add its %s, or log in to it with 'az "
-                       "batch account login'.", account, name, name, missing)
+                       "batch account login' or 'az config' saved. From %s on, it will stop with an error instead. To "
+                       "use '%s', add its %s, or log in to it with 'az batch account login'. To keep using '%s', "
+                       "correct '--account-name'.", account, name, TARGET_TEXT, name, missing, account)
 
 
 def validate_client_parameters(cmd, namespace):

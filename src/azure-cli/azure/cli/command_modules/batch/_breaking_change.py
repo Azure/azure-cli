@@ -10,6 +10,16 @@ from azure.cli.core.breaking_change import (AzCLILogicChange, AzCLIOtherChange, 
 # The messages are custom, so they include it too, as TARGET_TEXT.
 TARGET_VERSION = '2.100.0'
 TARGET_TEXT = f'{TARGET_VERSION} (June 2027)'
+# For the list of upcoming breaking changes on Microsoft Learn. The commands print their own text, which names both
+# accounts: _warn_other_account (_validators.py).
+register_conditional_breaking_change('otheraccount', AzCLIOtherChange(
+    'batch',
+    "If you give no endpoint, commands with an '--account-endpoint' option, such as 'az batch pool delete', use the "
+    "one that 'az batch account login' or 'az config' saved, even if you name another account with '--account-name'. "
+    f"From {TARGET_TEXT} on, they will stop with an error in that case. To use the account that you name, add its "
+    "endpoint with '--account-endpoint' (and its key, if you use keys), or log in to it with 'az batch account login'. "
+    "To keep using the saved account, correct '--account-name'.",
+    target_version=TARGET_VERSION))
 
 register_command_deprecate(
     'batch pool usage-metrics list',
