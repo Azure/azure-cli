@@ -10,6 +10,7 @@ from azure.cli.command_modules.cosmosdb._validators import (
     _parse_resource_path,
     validate_role_definition_id,
     validate_scope,
+    validate_virtual_network_rules,
 )
 
 ACCOUNT_ID = "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.DocumentDB/databaseAccounts/acct"
@@ -61,6 +62,34 @@ class TestCosmosDBRoleValidators(unittest.TestCase):
                        "/sqlRoleDefinitions/" + ROLE_DEFINITION_GUID)
         validate_role_definition_id(ns)
         self.assertEqual(ns.role_definition_id, ROLE_DEFINITION_GUID)
+
+
+class TestCosmosDBVirtualNetworkRules(unittest.TestCase):
+
+    SUBNET_1 = "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet/subnets/s1"
+    SUBNET_2 = "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet/subnets/s2"
+
+    def _rule_ids(self, value):
+        ns = mock.MagicMock(virtual_network_rules=value)
+        validate_virtual_network_rules(ns)
+        return [rule.id for rule in ns.virtual_network_rules]
+
+    def test_comma_clears_all_rules(self):
+        self.assertEqual(self._rule_ids([","]), [])
+
+    def test_empty_string_clears_all_rules(self):
+        self.assertEqual(self._rule_ids([""]), [])
+
+    def test_space_separated_rules(self):
+        self.assertEqual(self._rule_ids([self.SUBNET_1, self.SUBNET_2]), [self.SUBNET_1, self.SUBNET_2])
+
+    def test_comma_separated_rules(self):
+        self.assertEqual(self._rule_ids([self.SUBNET_1 + "," + self.SUBNET_2]), [self.SUBNET_1, self.SUBNET_2])
+
+    def test_not_given_is_left_alone(self):
+        ns = mock.MagicMock(virtual_network_rules=None)
+        validate_virtual_network_rules(ns)
+        self.assertIsNone(ns.virtual_network_rules)
 
 
 if __name__ == "__main__":

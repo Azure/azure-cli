@@ -58,12 +58,16 @@ def validate_capabilities(ns):
 
 
 def validate_virtual_network_rules(ns):
-    """ Extracts multiple space-separated virtual network rules """
+    """ Extracts multiple space- or comma-separated virtual network rules.
+    Empty values are dropped, so `--virtual-network-rules ","` clears every rule. """
     from azure.mgmt.cosmosdb.models import VirtualNetworkRule
     if ns.virtual_network_rules is not None:
         virtual_network_rules_list = []
         for item in ns.virtual_network_rules:
-            virtual_network_rules_list.append(VirtualNetworkRule(id=item))
+            for rule_id in item.split(","):
+                rule_id = rule_id.strip()
+                if rule_id:
+                    virtual_network_rules_list.append(VirtualNetworkRule(id=rule_id))
         ns.virtual_network_rules = virtual_network_rules_list
 
 
