@@ -154,6 +154,34 @@ class TestBatchRetainedDataWarning(unittest.TestCase):
                     with self.assertNoLogs(self.LOGGER, 'WARNING'):
                         self._invoke(operation, args + ['--json-file', json_file])
 
+    def test_batch_json_file_is_read_once(self):
+        # A pipe, such as /dev/stdin or bash's <(...), is empty when it's read again
+        for operation, (args, body, key) in self.JSON_COMMANDS.items():
+            for value, check_logs in [('retaineddata', self.assertLogs), ('requeue', self.assertNoLogs)]:
+                with self.subTest(command=' '.join(args[:3]), value=value):
+                    content = dict(body, **{key: value})
+                    with mock.patch('azure.cli.core.util.read_file_content',
+                                    side_effect=[json.dumps(content), '']) as read_file, \
+                            check_logs(self.LOGGER, 'WARNING'):
+                        self._invoke(operation, args + ['--json-file', '/dev/stdin'])
+                    read_file.assert_called_once()
+                    self.assertIn(content, self.operations[operation].call_args.kwargs.values())
+
+    def test_batch_retained_data_option_and_json_file(self):
+        # --json-file can't be combined with the option: one warning, then the usual error
+        for operation, (args, body, key) in self.JSON_COMMANDS.items():
+            option = self.COMMANDS[operation][1]
+            json_file = self._json_file('body.json', json.dumps(dict(body, **{key: 'retaineddata'})))
+            with self.subTest(command=' '.join(args[:3])):
+                self.operations[operation].reset_mock()
+                with self.assertLogs('cli', 'WARNING') as logs, self.assertRaises(SystemExit) as ex:
+                    self.cli.invoke(args + [option, 'retaineddata', '--json-file', json_file] + self.ACCOUNT_ARGS,
+                                    out_file=io.StringIO())
+                self.assertEqual(ex.exception.code, 2)
+                self.assertEqual([record.name for record in logs.records],
+                                 [self.LOGGER, 'cli.azure.cli.core.azclierror'])
+                self.operations[operation].assert_not_called()
+
     def test_batch_unreadable_json_file(self):
         # The usual --json-file errors: exit code 2 for a missing file, 1 for invalid JSON
         missing = os.path.join(self.cli.config.config_dir, 'missing.json')
