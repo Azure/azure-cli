@@ -23,7 +23,8 @@ from azure.mgmt.batch.operations import (ApplicationPackageOperations)
 from azure.batch.models import (AffinityInfo, BatchPoolResizeContent, BatchStartTask, BatchTaskConstraints, BatchTask,
                                 BatchTaskGroup, BatchPoolReplaceContent, BatchTaskCreateContent)
 
-from azure.cli.core.azclierror import RequiredArgumentMissingError
+from azure.cli.command_modules.batch._validators import require_json_object
+from azure.cli.core.azclierror import InvalidArgumentValueError, RequiredArgumentMissingError
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
 from azure.cli.core.profiles import get_sdk, ResourceType
 from azure.cli.core._profile import Profile
@@ -450,6 +451,7 @@ def replace_task(client, job_id=None, task_id=None, json_file=None, max_task_ret
 
     if json_file:
         json_obj = get_file_json(json_file)
+        require_json_object(json_obj)
         param = None
         try:
             param = BatchTask(json_obj)
@@ -503,6 +505,7 @@ def replace_pool(client,
                  start_task_resource_files=None, start_task_wait_for_success=None):
     if json_file:
         json_obj = get_file_json(json_file)
+        require_json_object(json_obj)
         param = None
         try:
             param = BatchPoolReplaceContent(json_obj)
@@ -549,6 +552,8 @@ def create_task(client,
         json_obj = get_file_json(json_file)
 
         if isinstance(json_obj, list):
+            if not all(isinstance(json_task, dict) for json_task in json_obj):
+                raise InvalidArgumentValueError('Each task in --json-file must be a JSON object.')
             for json_task in json_obj:
                 tasks.append(BatchTaskCreateContent(json_task).as_dict())
         else:
@@ -559,7 +564,7 @@ def create_task(client,
                     task_collection = BatchTaskGroup(json_obj)
                     tasks = task_collection.value
                 except (DeserializationError, TypeError, AttributeError):
-                    raise ValueError(f"JSON file '{json_file}' is not formatted correctly.")
+                    raise InvalidArgumentValueError(f"JSON file '{json_file}' is not formatted correctly.")
     else:
         if command_line is None or task_id is None:
             raise RequiredArgumentMissingError("Missing required arguments. Either --json-file, "
