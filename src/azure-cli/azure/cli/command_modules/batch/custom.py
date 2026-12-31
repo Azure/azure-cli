@@ -146,9 +146,16 @@ def update_account(client, resource_group_name, account_name,
                  public_network_access=public_network_access,
                  auto_storage=properties))
 
-    return client.update(resource_group_name=resource_group_name,
-                         account_name=account_name,
-                         parameters=parameters)
+    account = client.update(resource_group_name=resource_group_name,
+                            account_name=account_name,
+                            parameters=parameters)
+    # Auto-storage can only have used a managed identity if the account has one. az doesn't know whether it did.
+    if storage_account and account.identity and account.identity.type != ResourceIdentityType.NONE:
+        logger.warning("'--storage-account' makes auto-storage use storage account keys, not the Batch account's "
+                       "managed identity. To use the managed identity, open the Batch account in the Azure portal, and "
+                       "under 'Storage account', set 'Authentication mode' and, if your nodes use auto-storage, 'Node "
+                       "identity reference'.")
+    return account
 
 
 def assign_batch_identity(cmd, client, resource_group_name, account_name, mi_system_assigned=None,

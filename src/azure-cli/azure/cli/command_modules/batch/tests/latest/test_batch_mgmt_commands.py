@@ -607,6 +607,31 @@ class TestBatchAccountRequestBodies(unittest.TestCase):
     def test_batch_account_set_tags(self):
         self.assertEqual(self._sent('batch account set -g rg -n acc --tags x=y', 'update'), {'tags': {'x': 'y'}})
 
+    def test_batch_account_set_storage_account_with_managed_identity(self):
+        storage_id = ('/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/'
+                      'Microsoft.Storage/storageAccounts/storage1')
+        storage = {'properties': {'autoStorage': {'storageAccountId': storage_id, 'authenticationMode': 'StorageKeys'}}}
+        warning = ("'--storage-account' makes auto-storage use storage account keys, not the Batch account's managed "
+                   "identity. To use the managed identity, open the Batch account in the Azure portal, and under "
+                   "'Storage account', set 'Authentication mode' and, if your nodes use auto-storage, 'Node identity "
+                   "reference'.")
+        logger = 'cli.azure.cli.command_modules.batch.custom'
+        for identity, options, body, warned in [
+                ('SystemAssigned', f'--storage-account {storage_id}', storage, True),
+                ('UserAssigned', f'--storage-account {storage_id}', storage, True),
+                ('None', f'--storage-account {storage_id}', storage, False),
+                (None, f'--storage-account {storage_id}', storage, False),
+                ('SystemAssigned', '--tags x=y', {'tags': {'x': 'y'}}, False)]:
+            with self.subTest(identity=identity, options=options):
+                self.client.update.reset_mock()
+                self.client.update.return_value = BatchAccount(
+                    location='eastus', identity=BatchAccountIdentity(type=identity) if identity else None)
+                with self.assertLogs(logger, 'WARNING') if warned else self.assertNoLogs(logger, 'WARNING') as logs:
+                    self.assertEqual(self._sent(f'batch account set -g rg -n acc {options}', 'update'), body)
+
+                if warned:
+                    self.assertEqual([record.getMessage() for record in logs.records], [warning])
+
 
 class TestBatchApplicationRequestBodies(unittest.TestCase):
     """Run `batch application set` with its management client mocked, and check the bodies it sends. They match what
