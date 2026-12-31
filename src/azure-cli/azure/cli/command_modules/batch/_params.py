@@ -30,6 +30,7 @@ from azure.cli.core.commands.parameters import (
 from azure.cli.command_modules.batch._completers import load_supported_images
 from azure.cli.command_modules.batch._validators import (
     application_enabled,
+    application_parameters_format,
     batch_application_package_reference_format,
     datetime_format,
     disk_encryption_configuration_format,
@@ -167,7 +168,7 @@ def load_arguments(self, _):
         c.argument('display_name', help="Specify the display name for the application.")
 
     with self.argument_context('batch application create') as c:
-        c.argument('allow_updates', options_list=('--allow-updates',), action="store_true", help="Specify to indicate whether packages within the application may be overwritten using the same version string. True if flag present.")
+        c.argument('parameters', type=application_parameters_format, help='The properties of the application, as a JSON string or the path of a JSON file. The JSON has the format of the REST API request body, as in the Bash example.')
 
     for command in ['create', 'activate']:
         with self.argument_context(f'batch application package {command}') as c:

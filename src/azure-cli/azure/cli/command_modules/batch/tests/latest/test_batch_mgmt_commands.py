@@ -608,6 +608,48 @@ class TestBatchAccountRequestBodies(unittest.TestCase):
         self.assertEqual(self._sent('batch account set -g rg -n acc --tags x=y', 'update'), {'tags': {'x': 'y'}})
 
 
+class TestBatchApplicationCreateRequest(unittest.TestCase):
+    """Run `batch application create` with only the HTTP call mocked, and check the request it sends."""
+
+    def setUp(self):
+        self.cli = DummyCli(random_config_dir=True)
+        self.addCleanup(self.cli.env_patch.stop)
+        self.addCleanup(rmtree_with_retry, self.cli.config.config_dir)
+        # The command's validator reads the account to check that it has auto-storage
+        mock_auto_storage_check(self)
+
+    def _sent(self, options):
+        """Run the command with the given options and return the request it sends."""
+        from azure.mgmt.batch import BatchManagementClient
+        # The command calls the SDK directly, so this needs a real client
+        client = BatchManagementClient(credential=mock.Mock(), subscription_id='sub')
+        response = mock.Mock(status_code=200)
+        response.json.return_value = {'name': 'app'}
+        command = 'batch application create -g rg -n acc --application-name app'.split() + options
+        with mock.patch.object(_client_factory, 'mgmt_application_client_factory', return_value=client.application), \
+                mock.patch('azure.core.pipeline.Pipeline.run', return_value=mock.Mock(http_response=response)) as run:
+            self.assertEqual(self.cli.invoke(command, out_file=io.StringIO()), 0)
+        run.assert_called_once()
+        return run.call_args.args[0]
+
+    def test_batch_application_create_parameters(self):
+        body = {'properties': {'displayName': 'My app', 'allowUpdates': False}}
+        with tempfile.TemporaryDirectory() as folder:
+            json_file = os.path.join(folder, 'app.json')
+            with open(json_file, 'w') as file:
+                json.dump(body, file)
+            for value in [json.dumps(body), json_file, f'@{json_file}']:
+                with self.subTest(parameters=value):
+                    request = self._sent(['--parameters', value])
+                    self.assertEqual(json.loads(request.content), body)
+                    self.assertEqual(request.headers['Content-Type'], 'application/json')
+
+        # Without properties to set, no body is sent
+        for options in [[], ['--parameters', '{}']]:
+            with self.subTest(options=options):
+                self.assertIsNone(self._sent(options).content)
+
+
 class TestBatchApplicationRequestBodies(unittest.TestCase):
     """Run `batch application set` with its management client mocked, and check the bodies it sends. They match what
     the CLI sent with azure-mgmt-batch 17.3.0: no empty 'properties' object, and --allow-updates as a boolean."""
