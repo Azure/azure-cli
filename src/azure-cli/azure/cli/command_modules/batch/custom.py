@@ -25,6 +25,7 @@ from azure.batch.models import (AffinityInfo, BatchPoolResizeContent, BatchStart
 
 from azure.cli.core.azclierror import RequiredArgumentMissingError
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
+from azure.cli.core.breaking_change import print_conditional_breaking_change
 from azure.cli.core.profiles import get_sdk, ResourceType
 from azure.cli.core._profile import Profile
 from azure.cli.core.util import sdk_no_wait, get_file_json
@@ -102,6 +103,9 @@ def create_account(client,
             encryption_key_source.lower() == "microsoft.keyvault" and not encryption_key_identifier):
         raise RequiredArgumentMissingError("The --encryption-key-identifier property is required when "
                                            "--encryption-key-source is set to Microsoft.KeyVault")
+    if encryption_key_identifier and not encryption_key_source:
+        print_conditional_breaking_change(None, 'encryptionkey', command_name='batch account create',
+                                          custom_logger=logger)
     encryption_key_identifier = KeyVaultProperties(key_identifier=encryption_key_identifier) \
         if encryption_key_identifier else None
     encryption = EncryptionProperties(
@@ -134,6 +138,9 @@ def update_account(client, resource_group_name, account_name,
             encryption_key_identifier):
         raise RequiredArgumentMissingError("The --encryption-key-identifier property is required when "
                                            "--encryption-key-source is set to Microsoft.KeyVault")
+    if encryption_key_identifier and not encryption_key_source:
+        print_conditional_breaking_change(None, 'encryptionkey', command_name='batch account set',
+                                          custom_logger=logger)
     encryption_key_identifier = KeyVaultProperties(key_identifier=encryption_key_identifier) \
         if encryption_key_identifier else None
     encryption = EncryptionProperties(
@@ -463,6 +470,9 @@ def replace_task(client, job_id=None, task_id=None, json_file=None, max_task_ret
                                           max_task_retry_count=max_task_retry_count)
         param = BatchTask(constraints=constrants)
 
+    # '--if-match *' is always met, so ignoring it makes no difference
+    if if_none_match or (if_match and if_match != '*'):
+        print_conditional_breaking_change(None, 'ifmatch', command_name='batch task reset', custom_logger=logger)
     match_conditions = None
     if if_match:
         match_conditions = MatchConditions.IfNotModified
@@ -478,8 +488,15 @@ def resize_pool(client, pool_id, target_dedicated_nodes=None, target_low_priorit
                 resize_timeout=None, node_deallocation_option=None,
                 if_match=None, if_none_match=None, if_modified_since=None,
                 if_unmodified_since=None, abort=False):
+    # '--if-match *' is always met, so ignoring it makes no difference
+    etag_ignored = if_none_match or (if_match and if_match != '*')
     if abort:
+        if etag_ignored or if_modified_since or if_unmodified_since:
+            print_conditional_breaking_change(None, 'ifmatchabort', command_name='batch pool resize',
+                                              custom_logger=logger)
         return client.stop_pool_resize(pool_id=pool_id)
+    if etag_ignored:
+        print_conditional_breaking_change(None, 'ifmatch', command_name='batch pool resize', custom_logger=logger)
 
     param = BatchPoolResizeContent(target_dedicated_nodes=target_dedicated_nodes,
                                    target_low_priority_nodes=target_low_priority_nodes,
@@ -518,6 +535,10 @@ def replace_pool(client,
         if param.start_task and param.start_task.resource_files is None:
             param.start_task.resource_files = []
     else:
+        if not start_task_command_line and (
+                start_task_environment_settings or start_task_resource_files or start_task_wait_for_success or
+                start_task_max_task_retry_count is not None):
+            print_conditional_breaking_change(None, 'starttask', command_name='batch pool reset', custom_logger=logger)
         if metadata is None:
             metadata = []
         if application_package_references is None:
