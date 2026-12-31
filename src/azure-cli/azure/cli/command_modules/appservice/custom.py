@@ -10668,8 +10668,10 @@ class _FunctionAppStackRuntimeHelper(_AbstractStackRuntimeHelper):
         for r in runtimes:
             if functions_version in r.supported_func_versions:
                 return r
-        raise ValidationError("Could not find a runtime version for runtime {} with functions version {} and os {}"
-                              "Run 'az functionapp list-runtimes' for more details on supported runtimes. ")
+        os = LINUX_OS_NAME if is_linux else WINDOWS_OS_NAME
+        raise ValidationError("Could not find a runtime version for runtime {} with functions version {} and os {}. "
+                              "Run 'az functionapp list-runtimes' for more details on supported runtimes. "
+                              .format(runtime, functions_version, os))
 
     def _get_raw_stacks_from_api(self):
         return list(self._client.provider.get_function_app_stacks(stack_os_type=None))
