@@ -7,6 +7,7 @@ import importlib
 import inspect
 import os
 import re
+import stat
 from enum import Enum
 from typing import get_args, get_type_hints
 
@@ -29,7 +30,7 @@ _UNDERSCORE_CASE = re.compile('(?!^)([A-Z]+)')  # Convert from CamelCase to unde
 # A device or pipe, such as /dev/stdout, or /proc/self/fd/11, which zsh passes for >(command). On Windows,
 # \\.\C:\folder\file is an ordinary file, not a device.
 _DEVICE_PATH = re.compile(r'[\\/]{2}[.?][\\/]((?i:pipe)[\\/])?[^\\/]+' if os.name == 'nt'
-                          else r'(/dev/((fd|pts)/)?|/proc/(self|\d+)/fd/)[^/]+')
+                          else r'//?(dev/((fd|pts)/)?|proc/(self|\d+)/fd/)[^/]+')
 
 
 def _load_model(name):
@@ -70,8 +71,15 @@ def _open_download(path):
     :param str path: The destination path.
     :returns: A binary file object
     """
-    if _DEVICE_PATH.fullmatch(path):
-        return open(path, 'wb')
+    if _DEVICE_PATH.fullmatch(os.path.abspath(path)):
+        try:
+            # Opened without creating or emptying it, in case it's an ordinary file after all
+            device = open(path, 'wb', opener=lambda name, _: os.open(name, os.O_WRONLY))
+            if not stat.S_ISREG(os.fstat(device.fileno()).st_mode):
+                return device
+            device.close()
+        except FileNotFoundError:
+            pass
     try:
         if not os.path.islink(path):  # On Windows, 'x' would create the missing file that a link points to
             return open(path, 'xb')

@@ -308,7 +308,7 @@ class TestBatchFileDownloadCommand(unittest.TestCase):
     @unittest.skipUnless(os.path.isdir('/dev/fd'), 'Needs /dev/fd')
     def test_batch_file_download_to_device(self):
         # Such as --destination /dev/stdout, or >(command) in bash and zsh. It exists, but it's written to.
-        folders = [folder for folder in ('/dev/fd', '/proc/self/fd') if os.path.isdir(folder)]
+        folders = [folder for folder in ('/dev/fd', '//dev//fd', '/proc/self/fd') if os.path.isdir(folder)]
         for command, folder in itertools.product(self.commands, folders):
             with self.subTest(command=command, folder=folder):
                 reader, writer = os.pipe()
@@ -319,6 +319,23 @@ class TestBatchFileDownloadCommand(unittest.TestCase):
 
                 self.assertEqual(exit_code, 0)
                 self.assertEqual(os.read(reader, 100), b'file content')
+
+    @unittest.skipUnless(os.path.isdir('/dev/fd'), 'Needs /dev/fd')
+    def test_batch_file_download_when_device_becomes_file(self):
+        # An ordinary file isn't overwritten, also when it's given as /dev/fd/N
+        for command in self.commands:
+            with self.subTest(command=command), tempfile.TemporaryFile() as file:
+                file.write(b'other content')
+                file.flush()
+                reader, writer = os.pipe()
+                self.addCleanup(os.close, reader)
+                self.addCleanup(os.close, writer)
+
+                exit_code, _ = self._invoke(command, f'/dev/fd/{writer}', lambda: os.dup2(file.fileno(), writer))
+
+                self.assertEqual(exit_code, 1)
+                file.seek(0)
+                self.assertEqual(file.read(), b'other content')
 
 
 class TestBatchFileShowCommand(unittest.TestCase):
