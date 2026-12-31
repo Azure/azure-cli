@@ -20,7 +20,7 @@ def load_arguments_sb(self, _):
         _validate_lock_duration, validate_partner_namespace, validate_premiumsku_capacity
     from azure.cli.command_modules.servicebus.action import AlertAddlocation
 
-    (SkuName, FilterType, TlsVersion) = self.get_models('SkuName', 'FilterType', 'TlsVersion', resource_type=ResourceType.MGMT_SERVICEBUS)
+    (SkuName, FilterType) = self.get_models('SkuName', 'FilterType', resource_type=ResourceType.MGMT_SERVICEBUS)
 
     with self.argument_context('servicebus') as c:
         c.argument('resource_group_name', arg_type=resource_group_name_type)
@@ -39,8 +39,6 @@ def load_arguments_sb(self, _):
         c.argument('mi_user_assigned', arg_group='Managed Identity', nargs='+', help='List of User Assigned Identity ids.')
         c.argument('encryption_config', action=AlertAddEncryption, nargs='+',
                    help='List of KeyVaultProperties objects.')
-        c.argument('minimum_tls_version', options_list=['--minimum-tls-version', '--min-tls'], arg_type=get_enum_type(TlsVersion),
-                   help='The minimum TLS version for the cluster to support, e.g. 1.2')
         c.argument('require_infrastructure_encryption', options_list=['--infra-encryption'],
                    arg_type=get_three_state_flag(),
                    help='A boolean value that indicates whether Infrastructure Encryption (Double Encryption)')
@@ -55,6 +53,9 @@ def load_arguments_sb(self, _):
                    help='The maximum acceptable lag for data replication operations from the primary replica to a quorum of secondary replicas')
         c.argument('ip_address_type', help='The IP address type for the namespace. Determines whether the namespace supports IPv4 only or both IPv4 and IPv6 (dualstack).  Allowed values: DualStack, IPv4.')
     with self.argument_context('servicebus namespace create') as c:
+        c.argument('minimum_tls_version', options_list=['--minimum-tls-version', '--min-tls'],
+                   arg_type=get_enum_type(['1.0', '1.1', '1.2', '1.3']),
+                   help='The minimum TLS version for the namespace to support, e.g. 1.2.')
         c.argument('location', arg_type=get_location_type(self.cli_ctx), validator=get_default_location_from_resource_group)
         c.argument('zone_redundant', options_list=['--zone-redundant'], arg_type=get_three_state_flag(),
                    help='Enabling this property creates a ServiceBus Zone Redundant Namespace in regions supported availability zones')
