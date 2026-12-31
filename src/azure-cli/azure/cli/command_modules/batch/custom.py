@@ -29,6 +29,8 @@ from azure.cli.core.profiles import get_sdk, ResourceType
 from azure.cli.core._profile import Profile
 from azure.cli.core.util import sdk_no_wait, get_file_json
 
+from azure.cli.command_modules.batch._validators import warn_breaking_changes
+
 logger = get_logger(__name__)
 MAX_TASKS_PER_REQUEST = 100
 
@@ -532,6 +534,7 @@ def replace_pool(client,
                                               wait_for_success=start_task_wait_for_success,
                                               max_task_retry_count=start_task_max_task_retry_count,
                                               resource_files=start_task_resource_files)
+    warn_breaking_changes('batch pool reset', {'pool': param})
     client.replace_pool_properties(pool_id=pool_id, pool=param)
     return client.get_pool(pool_id)
 
