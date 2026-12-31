@@ -27,7 +27,7 @@ Always classify by the requested behavior and local evidence in the target modul
 Start with the information available in the prompt and editor context:
 
 - target module, such as `acr` or `acs`
-- target command group, such as `acr`, `acr helm`, `aks safeguards`, or any other module command group
+- target command group, such as `acr`, `aks safeguards`, or any other module command group
 - target command or action, such as `show`, `create`, `login`, `check-health`, or a new action name
 - intended behavior or service operation
 - current file path, if the user is editing one

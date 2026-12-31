@@ -20,8 +20,6 @@ from ._format import (
     task_identity_format,
     taskrun_output_format,
     run_output_format,
-    helm_list_output_format,
-    helm_show_output_format,
     scope_map_output_format,
     token_output_format,
     token_credential_output_format,
@@ -131,10 +129,6 @@ def load_command_table(self, _):
         operations_tmpl='azure.cli.command_modules.acr.taskrun#{}',
         table_transformer=taskrun_output_format,
         client_factory=cf_acr_taskruns
-    )
-
-    acr_helm_util = CliCommandType(
-        operations_tmpl='azure.cli.command_modules.acr.helm#{}'
     )
 
     acr_network_rule_util = CliCommandType(
@@ -365,14 +359,6 @@ def load_command_table(self, _):
     with self.command_group('acr config authentication-as-arm', acr_policy_util, is_preview=True) as g:
         g.show_command('show', 'acr_config_authentication_as_arm_show')
         g.command('update', 'acr_config_authentication_as_arm_update')
-
-    with self.command_group('acr helm', acr_helm_util) as g:
-        g.command('list', 'acr_helm_list', table_transformer=helm_list_output_format)
-        g.show_command('show', 'acr_helm_show', table_transformer=helm_show_output_format)
-        g.command('delete', 'acr_helm_delete')
-        g.command('push', 'acr_helm_push')
-        g.command('repo add', 'acr_helm_repo_add')
-        g.command('install-cli', 'acr_helm_install_cli', is_preview=True)
 
     with self.command_group('acr network-rule', acr_network_rule_util) as g:
         g.command('list', 'acr_network_rule_list')

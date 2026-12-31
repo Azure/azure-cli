@@ -113,19 +113,8 @@ The long summary appears directly under the short summary sentence. Long summari
 
   **Failure to remove locale or `?view=azure-cli-latest` from links causes a build warning in MicrosoftDocs/azure-docs-cli.**
 
-For an example of a long summary, see [az acr helm repo add](https://learn.microsoft.com/cli/azure/acr/helm/repo?#az-acr-helm-repo-add). The Python source code for `az acr helm repo add` is found in [/acr/_help.py](https://github.com/azure/azure-cli/blob/dev/src/azure-cli/azure/cli/command_modules/acr/_help.py):
-
-```python
-helps['acr helm repo add'] = """
-type: command
-short-summary: Add a helm chart repository from an Azure Container Registry through the Helm CLI.
-long-summary: Helm must be installed on your machine.
-examples:
-  - name: Add a helm chart repository from an Azure Container Registry to manage helm charts.
-    text: >
-        az acr helm repo add -n MyRegistry
-"""
-```
+For an example of a long summary, see `helps['acr check-health']` in
+[/acr/_help.py](https://github.com/azure/azure-cli/blob/dev/src/azure-cli/azure/cli/command_modules/acr/_help.py).
 
 For more information on `_help.py` see [Azure CLI Help System](https://github.com/Azure/azure-cli/blob/dev/doc/authoring_help.md).
 
