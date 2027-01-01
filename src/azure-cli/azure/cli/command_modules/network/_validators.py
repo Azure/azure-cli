@@ -908,6 +908,12 @@ class WafConfigExclusionAction(argparse.Action):
         })
 
 
+def _validate_subscription_segment(subscription):
+    # send_raw_request puts the subscription into the URL as is. The other parts are checked when the URL is built.
+    from .private_link_resource_and_endpoint_connections.resource_providers import quote_path_segment
+    quote_path_segment(subscription, 'subscription')
+
+
 def process_private_link_resource_id_argument(cmd, namespace):
     if all([namespace.resource_group_name,
             namespace.name,
@@ -925,6 +931,7 @@ def process_private_link_resource_id_argument(cmd, namespace):
     if not is_valid_resource_id(namespace.id):
         raise CLIError("Resource ID is invalid. Please check it.")
     split_resource_id = parse_resource_id(namespace.id)
+    _validate_subscription_segment(split_resource_id['subscription'])
     cmd.cli_ctx.data['subscription_id'] = split_resource_id['subscription']
     namespace.resource_group_name = split_resource_id['resource_group']
     namespace.name = split_resource_id['name']
@@ -949,6 +956,9 @@ def process_private_endpoint_connection_id_argument(cmd, namespace):
         raise CLIError("usage error: --id / -g -n --type --resource-name")
 
     result = parse_proxy_resource_id(namespace.connection_id)
+    if not result or 'child_name_1' not in result:
+        raise CLIError("Resource ID is invalid. Please check it.")
+    _validate_subscription_segment(result['subscription'])
     cmd.cli_ctx.data['subscription_id'] = result['subscription']
     namespace.resource_group_name = result['resource_group']
     namespace.resource_name = result['name']

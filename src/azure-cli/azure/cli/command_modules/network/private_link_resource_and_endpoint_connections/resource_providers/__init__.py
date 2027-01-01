@@ -5,7 +5,9 @@
 import abc
 import time
 import json
+from urllib.parse import quote
 from knack.log import get_logger
+from azure.cli.core.azclierror import InvalidArgumentValueError
 from azure.cli.core.util import send_raw_request
 
 logger = get_logger(__name__)
@@ -136,50 +138,42 @@ class GeneralPrivateEndpointClient(PrivateEndpointClient):
         return r.json()['properties']['privateEndpointConnections']
 
 
+def quote_path_segment(value, label):
+    """Return the value encoded as exactly one URL path segment, so that it can't change which resource is targeted.
+
+    Quoting alone isn't enough: it leaves '.' and '..' as they are, and they are resolved before the request is sent.
+    """
+    if not value or value in ('.', '..') or any(c in '/\\?#%' or not c.isprintable() for c in value):
+        raise InvalidArgumentValueError(
+            "Invalid {}: '{}'. It can't be empty, '.' or '..', or contain '/', '\\', '?', '#', '%' "
+            "or control characters.".format(label, value))
+    return quote(value, safe='')
+
+
+def _build_resource_path(resource_group_name, namespace_type, resource_name):
+    return "/subscriptions/{{subscriptionId}}/resourceGroups/{}/providers/{}/{}".format(
+        quote_path_segment(resource_group_name, 'resource group name'),
+        namespace_type,
+        quote_path_segment(resource_name, 'resource name'))
+
+
 def _build_connection_url_endpoint(resource_group_name, namespace_type, resource_name, name, api_version):
-    connection_url_endpoint = "/subscriptions/{{subscriptionId}}/" \
-                              "resourceGroups/{resource_group_name}/" \
-                              "providers/{namespace_type}/" \
-                              "{resource_name}/privateEndpointConnections/" \
-                              "{name}?api-version={api_version}".format(resource_group_name=resource_group_name,
-                                                                        namespace_type=namespace_type,
-                                                                        resource_name=resource_name,
-                                                                        name=name,
-                                                                        api_version=api_version)
-    return connection_url_endpoint
+    return "{}/privateEndpointConnections/{}?api-version={}".format(
+        _build_resource_path(resource_group_name, namespace_type, resource_name),
+        quote_path_segment(name, 'private endpoint connection name'),
+        api_version)
 
 
 def _build_link_resource_url_endpoint(resource_group_name, namespace_type, resource_name, api_version):
-    link_resource_url_endpoint = "/subscriptions/{{subscriptionId}}/" \
-                                 "resourceGroups/{resource_group_name}/" \
-                                 "providers/{namespace_type}/" \
-                                 "{resource_name}/privateLinkResources" \
-                                 "?api-version={api_version}".format(resource_group_name=resource_group_name,
-                                                                     namespace_type=namespace_type,
-                                                                     resource_name=resource_name,
-                                                                     api_version=api_version)
-    return link_resource_url_endpoint
+    return "{}/privateLinkResources?api-version={}".format(
+        _build_resource_path(resource_group_name, namespace_type, resource_name), api_version)
 
 
 def _build_connections_url_endpoint(resource_group_name, namespace_type, resource_name, api_version):
-    connections_url_endpoint = "/subscriptions/{{subscriptionId}}/" \
-                               "resourceGroups/{resource_group_name}/" \
-                               "providers/{namespace_type}/" \
-                               "{resource_name}/privateEndpointConnections" \
-                               "?api-version={api_version}".format(resource_group_name=resource_group_name,
-                                                                   namespace_type=namespace_type,
-                                                                   resource_name=resource_name,
-                                                                   api_version=api_version)
-    return connections_url_endpoint
+    return "{}/privateEndpointConnections?api-version={}".format(
+        _build_resource_path(resource_group_name, namespace_type, resource_name), api_version)
 
 
 def _build_resource_url_endpoint(resource_group_name, namespace_type, resource_name, api_version):
-    resource_url_endpoint = "/subscriptions/{{subscriptionId}}/" \
-                            "resourceGroups/{resource_group_name}/" \
-                            "providers/{namespace_type}/" \
-                            "{resource_name}" \
-                            "?api-version={api_version}".format(resource_group_name=resource_group_name,
-                                                                namespace_type=namespace_type,
-                                                                resource_name=resource_name,
-                                                                api_version=api_version)
-    return resource_url_endpoint
+    return "{}?api-version={}".format(
+        _build_resource_path(resource_group_name, namespace_type, resource_name), api_version)
