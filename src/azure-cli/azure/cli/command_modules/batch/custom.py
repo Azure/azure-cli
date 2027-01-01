@@ -25,6 +25,7 @@ from azure.batch.models import (AffinityInfo, BatchPoolResizeContent, BatchStart
 
 from azure.cli.core.azclierror import RequiredArgumentMissingError
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
+from azure.cli.core.breaking_change import print_conditional_breaking_change
 from azure.cli.core.profiles import get_sdk, ResourceType
 from azure.cli.core._profile import Profile
 from azure.cli.core.util import sdk_no_wait, get_file_json
@@ -588,4 +589,27 @@ def create_task(client,
             job_id=job_id,
             task_collection=tasks[i:i + MAX_TASKS_PER_REQUEST])
         submitted_tasks.extend(submission.value)  # pylint: disable=no-member
+    _warn_refused_tasks(tasks, submitted_tasks)
     return submitted_tasks
+
+
+def _warn_refused_tasks(tasks, results):
+    """Azure can refuse tasks of a list although the request succeeds. Name them in a warning. A task that is already in
+    the job doesn't count, as in the SDK, so that a list can be sent again."""
+    def code(result):
+        return getattr(result.error, 'code', None)
+
+    # Batch answers 'ClientError', but its REST reference and the SDK have 'clienterror'. So accept both spellings
+    refused = [result for result in results if code(result) != 'TaskExists' and
+               result.status in ('ClientError', 'ServerError', 'clienterror', 'servererror')]
+    if not refused:
+        return
+    # In the order of the file. The results aren't, because the SDK sends the tasks of each request in reverse order
+    places = {str(task.get('id')): place for place, task in enumerate(tasks)}
+    refused.sort(key=lambda result: places.get(str(result.task_id), len(tasks)))
+    names = ', '.join(f"'{result.task_id}' ({code(result)})" if code(result) else f"'{result.task_id}'"
+                      for result in refused[:3])
+    more = f' and {len(refused) - 3} more' if len(refused) > 3 else ''
+    logger.warning("Azure didn't add %s of %s tasks: %s%s. For details, see 'error' in the JSON output.",
+                   len(refused), len(results), names, more)
+    print_conditional_breaking_change(None, 'refusedtasks', command_name='batch task create', custom_logger=logger)

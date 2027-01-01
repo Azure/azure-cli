@@ -18,6 +18,12 @@ register_command_deprecate(
             "service retired the pool usage metrics API on September 30, 2024, so this command always returns an "
             "error. For more information, see https://github.com/Azure/Batch/issues/140."
 )
+# Printed by create_task (custom.py) only when Azure refuses tasks of a list, after the warning that names them
+register_conditional_breaking_change('refusedtasks', AzCLIOtherChange(
+    'batch task create',
+    f"From {TARGET_TEXT} on, this command will end with an error and exit code 1 if Azure doesn't add all tasks of the "
+    "list in '--json-file'. Tasks that are already in the job don't count as errors.",
+    target_version=TARGET_VERSION))
 
 # Printed by validate_retained_data_option only when the value 'retaineddata' is used
 RETAINED_DATA_TAG = 'retaineddata'

@@ -43,15 +43,17 @@ class TestBatchBreakingChange(unittest.TestCase):
         with mock.patch.dict(upcoming_breaking_changes, clear=True):
             module = runpy.run_module('azure.cli.command_modules.batch._breaking_change')
             self.assertEqual(module['TARGET_VERSION'], '2.100.0')
-            self.assertEqual(sorted(upcoming_breaking_changes), [
+            # The pre-announcements tested in this file. Other test files check their own.
+            names = [
                 'batch account create.truefalse',
                 'batch application set.truefalse',
                 'batch node delete.retaineddata',
                 'batch node reboot.retaineddata',
                 'batch pool resize.retaineddata',
-                'batch pool usage-metrics list'])
-            for name, changes in upcoming_breaking_changes.items():
-                self.assertEqual(len(changes), 1)
+                'batch pool usage-metrics list']
+            for name in names:
+                changes = upcoming_breaking_changes[name]
+                self.assertEqual(len(changes), 1, name)
                 # A fixed version number: the default report skips date targets, and the next window can move
                 self.assertIsInstance(changes[0].target_version, ExactVersion)
                 self.assertEqual(changes[0].target_version.version(), '2.100.0')
