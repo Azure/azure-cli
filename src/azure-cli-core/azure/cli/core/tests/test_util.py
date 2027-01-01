@@ -14,7 +14,7 @@ import json
 import platform
 
 from azure.cli.core.util import \
-    (get_file_json, truncate_text, shell_safe_json_parse, b64_to_hex, hash_string, random_string,
+    (get_file_json, get_file_yaml, truncate_text, shell_safe_json_parse, b64_to_hex, hash_string, random_string,
      open_page_in_browser, can_launch_browser, handle_exception, ConfiguredDefaultSetter, send_raw_request,
      should_disable_connection_verify, parse_proxy_resource_id, get_az_user_agent, get_az_rest_user_agent,
     _get_parent_proc_name, is_wsl, run_cmd, run_az_cmd, roughly_parse_command, is_same_origin,
@@ -56,6 +56,21 @@ class TestUtils(unittest.TestCase):
             except Exception as ex:  # pylint: disable=broad-except
                 self.assertTrue(str(ex).find(
                     'contains error: Expecting value: line 1 column 1 (char 0)'))
+
+    def test_load_invalid_yaml_from_file(self):
+        from knack.util import CLIError
+        import yaml
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, 'input.yaml')
+            for content in ('key: [1, 2', 'key: value: extra', 'key: !unknown value'):
+                with self.subTest(content=content):
+                    with open(path, 'w', encoding='utf-8') as stream:
+                        stream.write(content)
+                    with self.assertRaises(CLIError) as error:
+                        get_file_yaml(path)
+                    self.assertIn(path, str(error.exception))
+                    self.assertIsInstance(error.exception.__cause__, yaml.YAMLError)
 
     def test_truncate_text(self):
         expected = 'stri [...]'

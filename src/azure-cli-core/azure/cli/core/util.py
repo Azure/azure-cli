@@ -568,7 +568,7 @@ def get_file_yaml(file_path, throw_on_empty=True):
         return None
     try:
         return yaml.safe_load(content)
-    except yaml.parser.ParserError as ex:
+    except yaml.YAMLError as ex:
         raise CLIError("Failed to parse file '{}' with exception:\n{}".format(file_path, ex)) from ex
 
 
