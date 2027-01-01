@@ -907,17 +907,19 @@ class NetworkAppGatewayDefaultScenarioTest(ScenarioTest):
     def test_network_app_gateway_with_defaults(self, resource_group):
         self.cmd('network vnet create -n vnet1 -g {rg} --address-prefix 10.0.0.0/16')
         self.cmd('network vnet subnet create -n subnet1 -g {rg} --vnet-name vnet1 --address-prefix 10.0.0.0/24 --default-outbound-access false')
-        self.cmd('network public-ip create -g {rg} -n pubip1 --sku standard --ip-tags FirstPartyUsage=/NonProd')
+        self.cmd('network public-ip create -g {rg} -n pubip1 --sku standard')
         self.cmd('network application-gateway create -g {rg} -n ag1 --sku Standard_v2 --priority 1001 --vnet-name vnet1 --subnet subnet1 --public-ip-address pubip1 --enable-fips false')
         self.cmd('network application-gateway show --resource-group {rg} --name ag1', checks=self.check('enableFips', False))
         self.cmd('network application-gateway update -g {rg} -n ag1 --no-wait')
         self.cmd('network application-gateway update -g {rg} -n ag1 --no-wait '
-                 '--capacity 3 --tags foo=doo --http2 Disabled --enable-fips true')
+                 '--capacity 3 --tags foo=doo --http2 Disabled --enable-fips true '
+                 '--disable-default-server-header-in-response true')
         self.cmd('network application-gateway wait -g {rg} -n ag1 --updated')
 
         ag_list = self.cmd('network application-gateway list --resource-group {rg}', checks=[
             self.check('type(@)', 'array'),
-            self.check("length([?resourceGroup == '{}']) == length(@)".format(resource_group), True)
+            self.check("length([?resourceGroup == '{}']) == length(@)".format(resource_group), True),
+            self.check("[?name=='ag1'] | [0].globalConfiguration.disableDefaultServerHeaderInResponse", True),
         ]).get_output_in_json()
         ag_count = len(ag_list)
 
@@ -929,7 +931,10 @@ class NetworkAppGatewayDefaultScenarioTest(ScenarioTest):
             self.check("enableHttp2", False),
             self.check("enableFips", True),
             self.check("contains(defaultPredefinedSslPolicy, 'AppGwSslPolicy')", True),
+            self.check('globalConfiguration.disableDefaultServerHeaderInResponse', True),
         ])
+        self.cmd('network application-gateway update -g {rg} -n ag1 --disable-default-server-header-in-response false',
+                 checks=self.check('globalConfiguration.disableDefaultServerHeaderInResponse', False))
         self.cmd('network application-gateway show-backend-health -g {rg} -n ag1')
 
         self.cmd('network application-gateway stop --resource-group {rg} -n ag1')
