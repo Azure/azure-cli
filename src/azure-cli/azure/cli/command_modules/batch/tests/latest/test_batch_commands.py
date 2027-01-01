@@ -5,7 +5,9 @@
 
 import io
 import json
+import logging
 import os
+import runpy
 import shlex
 import unittest
 import datetime
@@ -22,7 +24,9 @@ from azure.batch import models, BatchClient
 from azure.batch._operations._patch import BatchClientOperationsMixin
 from azure.core.credentials import AzureNamedKeyCredential
 
+from azure.cli.core.breaking_change import upcoming_breaking_changes
 from azure.cli.core.mock import DummyCli
+from azure.cli.command_modules.batch import _breaking_change
 from azure.cli.command_modules.batch import _validators
 from azure.cli.command_modules.batch import _command_type
 from azure.cli.core.util import rmtree_with_retry
@@ -34,6 +38,12 @@ class TestObj:  # pylint: disable=too-few-public-methods
 
 class TestBatchValidators(unittest.TestCase):
     # pylint: disable=protected-access
+
+    OTHER_ACCOUNT_WARNING = (
+        "This command goes to Batch account 'test1', not to 'test2', because it uses the endpoint that 'az batch "
+        "account login' or 'az config' saved. From 2.100.0 (June 2027) on, it will stop with an error instead. To use "
+        "'test2', add its {}, or log in to it with 'az batch account login'. To keep using 'test1', correct "
+        "'--account-name'.")
 
     def __init__(self, methodName):
         super().__init__(methodName)
@@ -169,6 +179,106 @@ class TestBatchValidators(unittest.TestCase):
         self.assertFalse(hasattr(ns, 'start_range'))
         self.assertFalse(hasattr(ns, 'end_range'))
         self.assertEqual(ns.ocp_range, "bytes=11-22")
+
+    def test_batch_validate_client_parameters_saved_endpoint(self):
+        cli = DummyCli(random_config_dir=True)
+        self.addCleanup(cli.env_patch.stop)
+        self.addCleanup(rmtree_with_retry, cli.config.config_dir)
+        environment = {name: value for name, value in os.environ.items() if not name.startswith('AZURE_BATCH_')}
+        endpoint, endpoint_2 = 'https://test1.westus.batch.azure.com', 'https://test2.westus.batch.azure.com'
+        gateway, key = 'https://gateway.contoso.com', 'ZmFrZV9hY29jdW50X2tleQ=='
+        # What `az batch account login` saves for test1, without and with --shared-key-auth
+        login = {'account': 'test1', 'endpoint': endpoint, 'auth_mode': 'aad'}
+        key_login = {**login, 'auth_mode': 'shared_key', 'access_key': key}
+        test1, test2 = {'account_name': 'test1'}, {'account_name': 'test2'}
+        resource_id = '/subscriptions/0/resourceGroups/test1/providers/Microsoft.Batch/batchAccounts/'
+        add_endpoint = "endpoint with '--account-endpoint'"
+        add_both = "endpoint and key with '--account-endpoint' and '--account-key'"
+        logger = 'cli.azure.cli.command_modules.batch._validators'
+        for config, options, environ, used, missing in [
+                (login, test2, {}, endpoint, add_endpoint),
+                (login, {**test2, 'account_key': key}, {}, endpoint, add_endpoint),
+                (login, test2, {'AZURE_BATCH_ACCESS_KEY': key}, endpoint, add_endpoint),
+                (login, test2, {'AZURE_BATCH_ACCOUNT': 'test2'}, endpoint, add_endpoint),
+                (login, {'account_name': resource_id + 'test2'}, {}, endpoint, add_endpoint),
+                (login, {'account_name': 'test2\r'}, {}, endpoint, add_endpoint),
+                (key_login, test2, {}, endpoint, add_both),
+                (key_login, {**test2, 'account_key': key}, {}, endpoint, add_endpoint),
+                # No warning: the command goes to the account in --account-name
+                (login, {'account_name': 'TEST1'}, {}, endpoint, None),
+                (login, {'account_name': resource_id + 'test1'}, {}, endpoint, None),
+                (login, {'account_name': 'test1.westus.batch.azure.com'}, {}, endpoint, None),
+                (login, {'account_name': ' test1\r\n'}, {}, endpoint, None),
+                (login, {'account_name': "'test1'"}, {}, endpoint, None),
+                (login, {'account_name': '"test1"'}, {}, endpoint, None),
+                (login, test1, {'AZURE_BATCH_ACCOUNT': 'test2'}, endpoint, None),
+                ({**login, 'endpoint': endpoint_2}, test2, {}, endpoint_2, None),
+                # No warning: the endpoint is given too, so it isn't the saved one
+                (login, {**test2, 'account_endpoint': endpoint}, {}, endpoint, None),
+                (login, test2, {'AZURE_BATCH_ENDPOINT': endpoint}, endpoint, None),
+                # No warning: the variable can be older than the login
+                (login, {}, {'AZURE_BATCH_ACCOUNT': 'test2'}, endpoint, None),
+                # No warning: this endpoint doesn't show its account
+                ({**login, 'endpoint': gateway}, test2, {}, gateway, None)]:
+            with self.subTest(config=config, options=options, environ=environ):
+                cli.config.remove_option('batch', 'access_key')
+                for name, value in config.items():
+                    cli.config.set_value('batch', name, value)
+                ns = mock.Mock(**{'account_name': None, 'account_key': None, 'account_endpoint': None, **options})
+                with mock.patch.dict(os.environ, {**environment, **environ}, clear=True), \
+                        mock.patch('azure.cli.core._profile.Profile.get_login_credentials',
+                                   return_value=(mock.Mock(), None, None)), \
+                        self.assertLogs(logger, 'WARNING') if missing else self.assertNoLogs(logger, 'WARNING') as logs:
+                    _validators.validate_client_parameters(mock.Mock(cli_ctx=cli), ns)
+
+                if missing:
+                    self.assertEqual([record.getMessage() for record in logs.records],
+                                     [self.OTHER_ACCOUNT_WARNING.format(missing)])
+                self.assertEqual(ns.account_endpoint, used)
+
+    def test_batch_other_account_announcement(self):
+        # The list of upcoming breaking changes has it once, for all commands, with a fixed version number
+        with mock.patch.dict(upcoming_breaking_changes, clear=True):
+            runpy.run_path(_breaking_change.__file__)
+            changes = [(str(change.target_version), change.message)
+                       for change in upcoming_breaking_changes['batch.otheraccount']]
+        self.assertEqual(changes, [('in 2.100.0', (
+            "If you give no endpoint, commands with an '--account-endpoint' option, such as 'az batch pool delete', "
+            "use the one that 'az batch account login' or 'az config' saved, even if you name another account with "
+            "'--account-name'. From 2.100.0 (June 2027) on, they will stop with an error in that case. To use the "
+            "account that you name, add its endpoint with '--account-endpoint' (and its key, if you use keys), or log "
+            "in to it with 'az batch account login'. To keep using the saved account, correct '--account-name'."))])
+
+        # Until then, the command still runs. It prints one announcement, only to stderr, and none with
+        # --only-show-errors.
+        cli = DummyCli(random_config_dir=True)
+        self.addCleanup(cli.env_patch.stop)
+        self.addCleanup(rmtree_with_retry, cli.config.config_dir)
+        cli.config.set_value('batch', 'endpoint', 'https://test1.westus.batch.azure.com')
+        environ = {name: value for name, value in os.environ.items()
+                   if not name.startswith('AZURE_BATCH_') and name != 'AZURE_CORE_ONLY_SHOW_ERRORS'}
+        command = 'batch pool delete --pool-id pool1 --account-name test2 --yes'
+        response = mock.Mock(http_response=mock.Mock(status_code=202, headers={}))
+        for option, announced in [
+                ('', ['WARNING: ' + self.OTHER_ACCOUNT_WARNING.format("endpoint with '--account-endpoint'")]),
+                ('--only-show-errors', [])]:
+            # The CLI adds the handlers that print its warnings only if there are none yet, such as pytest's
+            with self.subTest(option=option), mock.patch.dict(os.environ, environ, clear=True), \
+                    mock.patch.multiple(logging.root, handlers=[], level=logging.WARNING), \
+                    mock.patch.multiple(logging.getLogger('cli'), handlers=[], level=logging.NOTSET, propagate=True), \
+                    mock.patch.object(cli, 'only_show_errors', False), \
+                    mock.patch('azure.cli.core._profile.Profile.get_login_credentials',
+                               return_value=(mock.Mock(), None, None)), \
+                    mock.patch('azure.core.pipeline.Pipeline.run', return_value=response) as run, \
+                    mock.patch('sys.stdout', new_callable=io.StringIO) as stdout, \
+                    mock.patch('sys.stderr', new_callable=io.StringIO) as stderr:
+                exit_code = cli.invoke(f'{command} {option}'.split(), out_file=stdout)
+
+                self.assertEqual((exit_code, stdout.getvalue()), (0, ''))
+                self.assertEqual([line for line in stderr.getvalue().splitlines() if '2.100.0' in line], announced)
+                request = run.call_args.args[0]
+                self.assertEqual((request.method, request.url.split('?')[0]),
+                                 ('DELETE', 'https://test1.westus.batch.azure.com/pools/pool1'))
 
     def test_batch_validate_file_destination(self):
         ns = TestObj()
