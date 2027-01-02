@@ -2736,6 +2736,18 @@ def _type_to_property_name(key):
     return type_dict[key.lower()]
 
 
+def _open_output_file(path, mode):
+    """Open a file for writing without following a symbolic link. A new file is readable by its owner only."""
+    import errno
+    import os
+
+    # O_NOFOLLOW doesn't exist on Windows, so check there as well.
+    if os.path.islink(path):
+        raise OSError(errno.ELOOP, "The output path is a symbolic link", path)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
+    return os.fdopen(os.open(path, flags, 0o600), mode)
+
+
 def export_zone(cmd, resource_group_name, zone_name, file_name=None):  # pylint: disable=too-many-branches
     from time import localtime, strftime
 
@@ -2830,7 +2842,7 @@ def export_zone(cmd, resource_group_name, zone_name, file_name=None):  # pylint:
     print(zone_file_content)
     if file_name:
         try:
-            with open(file_name, 'w') as f:
+            with _open_output_file(file_name, 'w') as f:
                 f.write(zone_file_content)
         except OSError:
             raise CLIError('Unable to export to file: {}'.format(file_name))
@@ -3848,7 +3860,7 @@ def download_generated_loa_as_pdf(cmd,
 
     from azure.cli.core.azclierror import FileOperationError
     try:
-        with open(file_path, 'wb') as f:
+        with _open_output_file(file_path, 'wb') as f:
             f.write(encoded_content)
     except OSError as ex:
         raise FileOperationError(ex)

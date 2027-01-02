@@ -3,6 +3,9 @@
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 
+import os
+import stat
+import tempfile
 from types import SimpleNamespace
 import unittest
 
@@ -10,7 +13,7 @@ from copy import deepcopy
 from unittest import mock
 
 from azure.cli.core.aaz import AAZUndefined
-from azure.cli.core.azclierror import ArgumentUsageError
+from azure.cli.core.azclierror import ArgumentUsageError, FileOperationError, InvalidArgumentValueError
 from knack.util import CLIError
 
 
@@ -329,6 +332,141 @@ class TestVpnConnectionCertAuthNoSharedKey(unittest.TestCase):
         with self.assertRaises(CLIError) as ctx:
             process_vpn_connection_create_namespace(cmd, namespace)
         self.assertIn('--shared-key is required', str(ctx.exception))
+
+
+class TestPrivateEndpointConnectionUrl(unittest.TestCase):
+    PROVIDER = 'Microsoft.Storage/storageAccounts'
+    CONNECTION_ID = ('/subscriptions/{}/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/account'
+                     '/privateEndpointConnections/{}')
+
+    INVALID_SEGMENTS = [
+        '',
+        '.',
+        '..',
+        '../other',
+        '../../other?api-version=2024-07-01#',
+        '..\\other',
+        '%2e%2e',
+        '%2e%2e%2fother',
+        'name?api-version=2024-07-01',
+        'name#',
+        'name\t',
+        '.\n.',
+    ]
+
+    def setUp(self):
+        from azure.cli.command_modules.network.private_link_resource_and_endpoint_connections import (
+            custom, resource_providers)
+        self.custom = custom
+        custom.register_providers()
+        self.cmd = mock.MagicMock()
+        patcher = mock.patch.object(resource_providers, 'send_raw_request')
+        self.send = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _operations(self, resource_group_name='rg', resource_name='account', name='connection'):
+        connection = (self.cmd, resource_group_name, resource_name, self.PROVIDER, name)
+        resource = (self.cmd, resource_group_name, resource_name, self.PROVIDER)
+        return [
+            lambda: self.custom.show_private_endpoint_connection(*connection),
+            lambda: self.custom.remove_private_endpoint_connection(*connection),
+            lambda: self.custom.approve_private_endpoint_connection(*connection),
+            lambda: self.custom.reject_private_endpoint_connection(*connection),
+        ], [
+            lambda: self.custom.list_private_endpoint_connection(*resource),
+            lambda: self.custom.list_private_link_resource(*resource),
+        ]
+
+    def test_invalid_segment_sends_no_request(self):
+        for value in self.INVALID_SEGMENTS:
+            on_connection, _ = self._operations(name=value)
+            by_resource = sum(self._operations(resource_name=value), [])
+            by_group = sum(self._operations(resource_group_name=value), [])
+            for operation in on_connection + by_resource + by_group:
+                with self.subTest(value=value), self.assertRaises(InvalidArgumentValueError):
+                    operation()
+        self.send.assert_not_called()
+
+    def test_ordinary_names_are_unchanged(self):
+        name = 'account.7c5f1f0c-connection_1'
+        self.custom.remove_private_endpoint_connection(self.cmd, 'my-rg_1.test', 'account', self.PROVIDER, name)
+
+        self.send.assert_called_once_with(
+            self.cmd.cli_ctx, 'delete',
+            '/subscriptions/{subscriptionId}/resourceGroups/my-rg_1.test/providers/Microsoft.Storage/storageAccounts/'
+            'account/privateEndpointConnections/' + name + '?api-version=2019-06-01')
+
+    def test_other_characters_are_encoded(self):
+        self.custom.remove_private_endpoint_connection(
+            self.cmd, 'rg (test)', 'account', self.PROVIDER, '{subscriptionId}&a=b')
+
+        url = self.send.call_args[0][2]
+        self.assertIn('/resourceGroups/rg%20%28test%29/', url)
+        self.assertIn('/privateEndpointConnections/%7BsubscriptionId%7D%26a%3Db?api-version=', url)
+
+    def test_connection_id(self):
+        from azure.cli.command_modules.network._validators import process_private_endpoint_connection_id_argument
+
+        def process(connection_id):
+            namespace = SimpleNamespace(resource_group_name=None, name=None, resource_provider=None,
+                                        resource_name=None, connection_id=connection_id)
+            self.cmd.cli_ctx.data = {}
+            process_private_endpoint_connection_id_argument(self.cmd, namespace)
+            return namespace
+
+        namespace = process(self.CONNECTION_ID.format('sub', 'connection'))
+        self.assertEqual(
+            ('rg', 'account', self.PROVIDER, 'connection'),
+            (namespace.resource_group_name, namespace.resource_name, namespace.resource_provider, namespace.name))
+        self.assertEqual('sub', self.cmd.cli_ctx.data['subscription_id'])
+
+        for subscription in ('..', 'sub?a=b#', '%2e%2e'):
+            with self.subTest(subscription=subscription), self.assertRaises(InvalidArgumentValueError):
+                process(self.CONNECTION_ID.format(subscription, 'connection'))
+        for invalid_id in ('not-an-id', self.CONNECTION_ID.format('sub', 'c').rsplit('/', 2)[0]):
+            with self.subTest(invalid_id=invalid_id), self.assertRaises(CLIError):
+                process(invalid_id)
+
+
+class TestOutputFile(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = os.path.join(directory.name, 'loa.pdf')
+        self.target = os.path.join(directory.name, 'target')
+
+    def _download(self):
+        from azure.cli.command_modules.network.custom import download_generated_loa_as_pdf
+
+        with mock.patch('azure.cli.command_modules.network.aaz.latest.network.express_route.port.GenerateLoa') as loa:
+            loa.return_value.return_value = {'encodedContent': 'bmV3DQo='}
+            download_generated_loa_as_pdf(mock.MagicMock(), 'rg', 'port', 'customer', self.path)
+
+    def _read(self, path):
+        with open(path, 'rb') as f:
+            return f.read()
+
+    def test_existing_file_is_replaced(self):
+        with open(self.path, 'wb') as f:
+            f.write(b'longer old content')
+        self._download()
+        self.assertEqual(b'new\r\n', self._read(self.path))
+
+    @unittest.skipIf(os.name == 'nt', 'File modes are not enforced on Windows')
+    def test_new_file_is_private(self):
+        self._download()
+        self.assertEqual(0o600, stat.S_IMODE(os.stat(self.path).st_mode))
+
+    def test_symbolic_link_is_not_followed(self):
+        with open(self.target, 'wb') as f:
+            f.write(b'old')
+        try:
+            os.symlink(self.target, self.path)
+        except OSError:
+            self.skipTest('Creating symbolic links is not allowed here')
+        with self.assertRaises(FileOperationError):
+            self._download()
+        self.assertEqual(b'old', self._read(self.target))
 
 
 if __name__ == '__main__':
