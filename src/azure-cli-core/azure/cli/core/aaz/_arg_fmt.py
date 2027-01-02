@@ -316,7 +316,7 @@ class AAZFloatArgFormat(AAZBaseArgFormat):
         assert isinstance(data, float)
 
         if self._multiple_of is not None:
-            q = int(data / self._multiple_of)
+            q = math.floor(data / self._multiple_of)
             if not math.isclose(data, q * self._multiple_of, rel_tol=self._rel_tol) and \
                     not math.isclose(data, (q + 1) * self._multiple_of, rel_tol=self._rel_tol):
                 raise AAZInvalidArgValueError(
