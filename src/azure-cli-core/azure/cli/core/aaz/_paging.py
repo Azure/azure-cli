@@ -45,11 +45,11 @@ class AAZPageIterator:  # pylint: disable=too-many-instance-attributes
         self._curr_link = self._next_link
         curr_page, self._next_link = self._extract_result()
 
-        if self._total is None:
-            return iter(curr_page)
-
-        start = self._start  # record 1st time only
+        start = self._start  # The token offset applies only to the first page.
         self._start = 0
+        if self._total is None:
+            return iter(curr_page[start:] if start else curr_page)
+
         self._curr_size = len(curr_page)
         self._total -= self._curr_size
 
@@ -61,7 +61,7 @@ class AAZPageIterator:  # pylint: disable=too-many-instance-attributes
 
 class AAZPaged:
     def __init__(self, executor, extract_result, cli_ctx, token=None, limit=None):
-        if isinstance(limit, int) and isinstance(token, str):
+        if isinstance(token, str):
             next_token = json.loads(token)
         else:
             next_token = {"next_link": None, "offset": 0}  # default value
