@@ -61,6 +61,23 @@ class TestAAZPaging(unittest.TestCase):
         )
         self.assertTrue(list(paged) == ["e", "f", "g", "h"])
 
+    def test_aaz_paging_with_token_without_limit(self):
+        pages = {
+            None: (["a", "b"], "page2"),
+            "page2": (["c", "d"], "page3"),
+            "page3": (["e", "f"], AAZUndefined)
+        }
+        requests = []
+        paged = AAZPaged(
+            executor=requests.append,
+            extract_result=lambda: pages[requests[-1]],
+            cli_ctx=DummyCli(),
+            token='{"next_link": "page2", "offset": 1}'
+        )
+
+        self.assertEqual(list(paged), ["d", "e", "f"])
+        self.assertEqual(requests, ["page2", "page3"])
+
     def test_aaz_paging_iterator(self):
         data_by_pages = [
             (["a", "b", "c"], 1),
