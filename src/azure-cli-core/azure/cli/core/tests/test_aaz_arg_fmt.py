@@ -349,6 +349,20 @@ class TestAAZArgBaseFmt(unittest.TestCase):
         args = self.format_arg(schema, {"int1": None})
         self.assertEqual(args.int1, None)
 
+    def test_float_multiple_of_negative_decimal(self):
+        from azure.cli.core.aaz import AAZFloatArg, AAZFloatArgFormat
+
+        schema = AAZArgumentsSchema()
+        schema.number = AAZFloatArg(fmt=AAZFloatArgFormat(multiple_of=0.1))
+
+        for number in (-0.3, 0.3, -0.4, 0.0):
+            with self.subTest(number=number):
+                args = self.format_arg(schema, {"number": number})
+                self.assertEqual(args.number, number)
+
+        with self.assertRaises(azclierror.InvalidArgumentValueError):
+            self.format_arg(schema, {"number": -0.31})
+
     def test_float_fmt(self):
         from azure.cli.core.aaz import AAZFloatArg, AAZFloatArgFormat
 
